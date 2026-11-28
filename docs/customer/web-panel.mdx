@@ -576,7 +576,7 @@ it (`?tab=routes` selects the routing tab).
 
 A customer who holds more than one subscription gets a row of tabs above the
 card, one per subscription, each with its name and its remaining days in the
-colour of its phase — so the row is the overview, and the subscription about to
+colour of its phase, the selected one outlined — so the row is the overview, and the subscription about to
 lapse is visible without opening it. The tabs follow the number of subscriptions
 rather than the setting: a customer holding two under a single-subscription
 setting is a migration state, and hiding the second would strand it. The choice
@@ -750,6 +750,22 @@ the checkout's own picker refuses it). The periods arrive priced in `periods`
 on `GET /plans`; the card works nothing out but the saving, and the checkout's
 picker uses the same rule.
 
+The checkout shows its periods as cards rather than a list to open: every one on
+screen with its price, the same saving, and — for three, six, and twelve months —
+what it comes to a month, rounded to a whole unit of the currency. That figure is
+a reading of the price the server set; the quote remains the only total. The
+promo code is a link that opens its field, since most purchases have none, and
+the price breakdown appears only when there is something to break down — a
+discount, an add-on, a wallet share, or a credit.
+
+A renewal does not pass through the plan page, which has nothing to decide for a
+plan the customer already holds. **Renew** on the dashboard leads to
+`/account/checkout?renew={planVersionId}` (with `&subscription={id}` where the
+customer holds several), and the screen opens the extension checkout itself. It
+never replaces a checkout for something else: with one open for another plan, or
+when the server refuses the extension, the customer lands on the plan page, which
+says what would be discarded or why the plan is not available.
+
 A checkout is a resumable purchase intent, and a customer has at most one. It is
 shared with the bot: opening a checkout in a browser deletes one left open in a
 chat in the same transaction, and a partial unique index in the database enforces
@@ -804,8 +820,17 @@ confirming a price the catalogue has since moved away from.
 </Steps>
 
 Confirming a checkout creates an order and charges nothing. Starting the provider
-payment is a separate step, so a customer who closed the tab between the two
+payment is a separate request, so a customer who closed the tab between the two
 finds an order waiting rather than a payment nobody can account for.
+
+It is one tap all the same. The checkout's button names what is owed — **Pay
+799 ₽** — and redirects to the order with `?provider=…&pay=1`; the order screen
+then starts the payment with that method at once instead of asking for it again.
+Whether the provider's page opens straight away is the method's own setting. The
+automatic start happens only while the order has no payment yet, so a reload or
+a return from the provider does not start another, and it is skipped when the
+method lets the card be saved, because keeping a card is a choice that screen
+still has to ask for.
 
 Confirmation also applies the operator's
 [required-channel gate](/operations/required-channels), for a customer with a

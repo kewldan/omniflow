@@ -7674,7 +7674,8 @@
           "placeholder": "Enter a code",
           "apply": "Apply",
           "remove": "Remove",
-          "applied": "Applied to this purchase"
+          "applied": "Applied to this purchase",
+          "have": "I have a promo code"
         },
         "wallet": {
           "title": "Wallet",
@@ -7731,7 +7732,8 @@
           "bounds": "From {minimum} to {maximum}"
         },
         "discardKeep": "Back to the purchase",
-        "discardTitle": "Cancel this purchase?"
+        "discardTitle": "Cancel this purchase?",
+        "pay": "Pay {amount}"
       },
       "orders": {
         "title": "Orders",
@@ -7856,7 +7858,8 @@
           "nothingDue": "Nothing more was owed on this order.",
           "saveMethod": "Save this card for automatic renewal",
           "saveMethodHint": "Only a reference from the payment provider is kept — never the card number. You can remove it at any time under Auto-renew.",
-          "manualTitle": "How to pay by transfer"
+          "manualTitle": "How to pay by transfer",
+          "autoStarting": "Opening the payment…"
         },
         "amounts": {
           "title": "Amounts",
@@ -8117,7 +8120,8 @@
       "days": "Days ({min}–{max})",
       "perDay": "{price} a day",
       "apply": "Apply",
-      "best": "best price"
+      "best": "best price",
+      "perMonth": "≈ {price} a month"
     },
     "terms": {
       "title": "Terms of service",

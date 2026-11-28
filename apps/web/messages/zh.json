@@ -7590,7 +7590,8 @@
           "placeholder": "输入优惠码",
           "apply": "使用",
           "remove": "移除",
-          "applied": "已应用于本次购买"
+          "applied": "已应用于本次购买",
+          "have": "我有优惠码"
         },
         "wallet": {
           "title": "钱包",
@@ -7647,7 +7648,8 @@
           "bounds": "{minimum} 至 {maximum}"
         },
         "discardKeep": "返回购买",
-        "discardTitle": "取消此次购买？"
+        "discardTitle": "取消此次购买？",
+        "pay": "支付 {amount}"
       },
       "orders": {
         "title": "订单",
@@ -7772,7 +7774,8 @@
           "nothingDue": "此订单已无待付金额。",
           "saveMethod": "保存此卡用于自动续费",
           "saveMethodHint": "仅保存支付渠道提供的引用标识，绝不保存卡号。您可以随时在“自动续费”中将其移除。",
-          "manualTitle": "如何通过转账支付"
+          "manualTitle": "如何通过转账支付",
+          "autoStarting": "正在打开支付页面…"
         },
         "amounts": {
           "title": "金额",
@@ -8032,7 +8035,8 @@
       "days": "天数（{min}–{max}）",
       "perDay": "每天 {price}",
       "apply": "应用",
-      "best": "最优价格"
+      "best": "最优价格",
+      "perMonth": "≈ 每月 {price}"
     },
     "terms": {
       "title": "服务条款",

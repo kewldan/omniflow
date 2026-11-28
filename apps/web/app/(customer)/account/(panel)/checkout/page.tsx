@@ -66,8 +66,9 @@ export default function CheckoutPage() {
   const router = useRouter();
   const describeProblem = useProblemMessage();
   const [discarding, setDiscarding] = useState(false);
+  const opening = useRenewalEntry({ checkout, loading, missing, mutate });
 
-  if (loading) {
+  if (loading || opening) {
     return <ListSkeleton rows={3} />;
   }
   // Having no checkout open is the ordinary state of a customer who is not
@@ -121,6 +122,91 @@ export default function CheckoutPage() {
   return <Checkout checkout={checkout} reload={mutate} />;
 }
 
+/**
+ * The way in from "Renew": `/account/checkout?renew=<planVersionId>`, with
+ * `&subscription=<id>` where the customer holds several.
+ *
+ * A renewal has nothing to decide on the plan's own page — the plan is the one
+ * already held — so the dashboard's button comes straight here and this opens
+ * the checkout the plan page would have opened. It never replaces a checkout
+ * for something else: that case goes to the plan page, which says what would be
+ * thrown away before the customer agrees to it. A refusal goes there too,
+ * because that page is where ineligibility is explained.
+ *
+ * Returns true while the checkout is being opened, so the screen shows a
+ * skeleton rather than "nothing in progress" about a purchase half a second
+ * from existing.
+ */
+function useRenewalEntry({
+  checkout,
+  loading,
+  missing,
+  mutate,
+}: {
+  checkout: CheckoutView | null;
+  loading: boolean;
+  missing: boolean;
+  mutate: (value?: CheckoutView, options?: { revalidate?: boolean }) => Promise<unknown>;
+}): boolean {
+  const router = useRouter();
+  // Read once, from the address itself: the hook for it would make this static
+  // route wait on a suspense boundary for a parameter most visits do not carry.
+  const [entry, setEntry] = useState<{ plan: string; subscription: string } | null | undefined>(
+    undefined,
+  );
+  const started = useRef(false);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const plan = query.get("renew") ?? "";
+    setEntry(plan ? { plan, subscription: query.get("subscription") ?? "" } : null);
+  }, []);
+
+  useEffect(() => {
+    if (!entry || loading || started.current) {
+      return;
+    }
+    started.current = true;
+    const planPage = `/account/store/${encodeURIComponent(entry.plan)}?operation=extension`;
+    if (checkout) {
+      const same =
+        checkout.planVersionId === entry.plan &&
+        checkout.operation === "extension" &&
+        (!entry.subscription || checkout.subscriptionId === entry.subscription);
+      if (same) {
+        router.replace("/account/checkout");
+        setEntry(null);
+      } else {
+        router.replace(planPage);
+      }
+      return;
+    }
+    if (!missing) {
+      // The open checkout could not be read; the screen below says so.
+      setEntry(null);
+      return;
+    }
+    apiFetch<CheckoutView>("/v1/account/checkout", {
+      body: JSON.stringify({
+        newSubscription: false,
+        operation: "extension",
+        periodDays: 0,
+        planVersionId: entry.plan,
+        subscriptionId: entry.subscription,
+      }),
+      method: "POST",
+    })
+      .then(async (opened) => {
+        await mutate(opened, { revalidate: false });
+        router.replace("/account/checkout");
+        setEntry(null);
+      })
+      .catch(() => router.replace(planPage));
+  }, [checkout, entry, loading, missing, mutate, router]);
+
+  return entry !== null;
+}
+
 function Checkout({
   checkout,
   reload,
@@ -132,6 +218,7 @@ function Checkout({
   const router = useRouter();
   const revalidateCommerce = useRevalidateCommerce();
   const money = useMoney();
+  const compactMoney = useMoney({ trimZeroFraction: true });
   const period = usePeriodLabel();
   const describeProblem = useProblemMessage();
   const describeCode = useProblemCode();
@@ -200,7 +287,12 @@ function Checkout({
       void revalidateCommerce();
       // The chosen method travels to the order screen because a freshly created
       // order has no payment intent yet, and so no provider of its own to read.
-      router.push(`/account/orders/${order.id}?provider=${encodeURIComponent(checkout.provider)}`);
+      // `pay` asks the order screen to start the payment at once: the button
+      // here already said "Pay", and asking for it a second time on the next
+      // screen was a step with one possible answer.
+      router.push(
+        `/account/orders/${order.id}?provider=${encodeURIComponent(checkout.provider)}&pay=1`,
+      );
     } catch (failure) {
       confirmation.settle(failure);
       // The same refusal the bot shows before "Pay": the channels to join,
@@ -247,6 +339,9 @@ function Checkout({
   // An unfinished server choice blocks the same way: the server has said what
   // it still needs, and Confirm waits for it.
   const blocked = unresolved || (needsPayment && !checkout.provider) || checkout.targetRequired;
+  const hasPeriods = Boolean(
+    checkout.periods && (checkout.periods.choices.length > 0 || checkout.periods.custom),
+  );
 
   return (
     <div className="animate-step-in space-y-5" aria-busy={busy}>
@@ -260,9 +355,13 @@ function Checkout({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-semibold text-[19px] tracking-[-0.02em]">{checkout.plan.name}</h1>
-            <p className="mt-1 text-[12.5px] text-subtle-foreground">
-              {period(checkout.plan.billingPeriod, checkout.plan.durationSeconds)}
-            </p>
+            {/* The plan's own period only where there is no picker below to
+                say it; with one, the header repeated its first line. */}
+            {!hasPeriods && (
+              <p className="mt-1 text-[12.5px] text-subtle-foreground">
+                {period(checkout.plan.billingPeriod, checkout.plan.durationSeconds)}
+              </p>
+            )}
           </div>
           <Badge variant="outline">
             {checkout.plan.kind === "trial"
@@ -287,11 +386,6 @@ function Checkout({
 
       {checkout.addons.length > 0 && (
         <AddonPicker checkout={checkout} disabled={busy} onToggle={apply} />
-      )}
-
-      {/* A trial costs nothing to begin with, so a code has nothing to take off. */}
-      {checkout.plan.kind !== "trial" && (
-        <PromoField checkout={checkout} disabled={busy} onApply={apply} />
       )}
 
       {/* An empty wallet has nothing to spend, so the control that would spend it
@@ -324,18 +418,28 @@ function Checkout({
       {/* Nothing left to pay is nothing to choose a method for. */}
       {needsPayment && <ProviderPicker checkout={checkout} disabled={busy} onChange={patch} />}
 
-      <section className="space-y-2">
-        <SectionLabel>{translate("checkout.total")}</SectionLabel>
-        <div className="rounded-lg border border-border bg-card p-4">
-          {checkout.quoteAvailable ? (
-            <QuoteBreakdown quote={checkout.quote} />
-          ) : (
-            <p className="text-[12.5px] text-muted-foreground leading-relaxed" role="status">
-              {translate("checkout.squads.incomplete")}
-            </p>
-          )}
-        </div>
-      </section>
+      {/* A trial costs nothing to begin with, so a code has nothing to take off. */}
+      {checkout.plan.kind !== "trial" && (
+        <PromoField checkout={checkout} disabled={busy} onApply={apply} />
+      )}
+
+      {/* A breakdown of one line — the price, and the same price again as the
+          total — says nothing the pay button under it does not. It appears
+          when there is something to break down. */}
+      {(!checkout.quoteAvailable || !plainQuote(checkout.quote)) && (
+        <section className="space-y-2">
+          <SectionLabel>{translate("checkout.total")}</SectionLabel>
+          <div className="rounded-lg border border-border bg-card p-4">
+            {checkout.quoteAvailable ? (
+              <QuoteBreakdown quote={checkout.quote} />
+            ) : (
+              <p className="text-[12.5px] text-muted-foreground leading-relaxed" role="status">
+                {translate("checkout.squads.incomplete")}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       {checkout.squadSelection.required && (
         <p
@@ -385,7 +489,11 @@ function Checkout({
         <Button className="w-full" disabled={busy || blocked} onClick={confirm} size="lg">
           {checkout.plan.kind === "trial"
             ? translate("plan.activate")
-            : translate(needsPayment ? "checkout.confirm" : "checkout.confirmFree")}
+            : needsPayment && checkout.quoteAvailable
+              ? translate("checkout.pay", {
+                  amount: compactMoney(checkout.quote.externalMinor, checkout.quote.currency),
+                })
+              : translate(needsPayment ? "checkout.confirm" : "checkout.confirmFree")}
         </Button>
         {blocked && !checkout.targetRequired && !unresolved && (
           <p className="px-1 text-center text-[11.5px] text-warning" role="status">
@@ -404,12 +512,13 @@ function Checkout({
             </a>
           </p>
         )}
+        {/* The way out, not a second headline: a red outline the size of the
+            pay button competed with it for the same tap. */}
         <Button
-          className="w-full"
+          className="w-full text-muted-foreground"
           disabled={busy}
           onClick={() => setDiscarding(true)}
-          size="lg"
-          variant="destructive-outline"
+          variant="ghost"
         >
           {translate("checkout.discard")}
         </Button>
@@ -429,6 +538,22 @@ function Checkout({
         title={translate("checkout.discardTitle")}
       />
     </div>
+  );
+}
+
+/**
+ * Whether the quote is the plan's price and nothing else — no add-on, discount,
+ * wallet share, or credit. Not a pricing rule: it only decides whether there
+ * are rows worth printing.
+ */
+function plainQuote(quote: CheckoutView["quote"]): boolean {
+  return (
+    quote.addonMinor === 0 &&
+    quote.discountMinor === 0 &&
+    quote.walletAppliedMinor === 0 &&
+    (quote.creditAppliedMinor ?? 0) === 0 &&
+    (quote.creditToWalletMinor ?? 0) === 0 &&
+    quote.externalMinor === quote.subtotalMinor
   );
 }
 
@@ -690,6 +815,22 @@ function PromoField({
     defaultValues: { code: "" },
     resolver: zodResolver(promoSchema),
   });
+  // Most purchases have no code, and an empty field with its own heading sat
+  // between the price and the way to pay. It opens when asked for, and stays
+  // open once a code has been tried.
+  const [asked, setAsked] = useState(false);
+
+  if (!asked && !checkout.promoCode && !checkout.promoRejection) {
+    return (
+      <button
+        className="px-1 font-medium text-[13px] text-accent-foreground underline-offset-2 hover:underline"
+        onClick={() => setAsked(true)}
+        type="button"
+      >
+        {translate("checkout.promo.have")}
+      </button>
+    );
+  }
 
   return (
     <section className="space-y-2">
