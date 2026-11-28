@@ -2,13 +2,13 @@
 
 import { Button } from "@omniflow/ui/button";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 import useSWR from "swr";
 
 import { DeviceList } from "@/components/account/device-list";
 import { AccountNotice, ListSkeleton } from "@/components/account/state";
 import type { AccountSubscription } from "@/components/account/subscription-card";
 import { type ApiError, fetcher } from "@/lib/api";
+import { useSelectedSubscription } from "@/lib/selected-subscription";
 
 type Overview = { subscriptions: AccountSubscription[]; showSwitcher: boolean };
 
@@ -25,7 +25,8 @@ export default function DevicesPage() {
     "/v1/account/overview",
     fetcher,
   );
-  const [subscriptionId, setSubscriptionId] = useState<string | null>(null);
+  // Shared with the dashboard, whose devices tile leads here.
+  const [subscriptionId, setSubscriptionId] = useSelectedSubscription();
 
   const subscriptions = overview?.subscriptions ?? [];
   const active = subscriptions.find((item) => item.id === subscriptionId) ?? subscriptions[0];

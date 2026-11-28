@@ -83,7 +83,7 @@ is not on a phone.
 
 | Tab | Route | What it holds |
 | --- | --- | --- |
-| Subscriptions | `/account` | The dashboard: one card per subscription; a single one opened out with its devices |
+| Subscriptions | `/account` | The dashboard: one subscription opened out, with a tab per subscription when there are several |
 | Store | `/account/store` | Plans, the resume-checkout banner, order history, the shop |
 | Wallet | `/account/wallet` | Balances, top-up, the ledger |
 | Support | `/account/support` | Tickets, the FAQ page when one is published, announcements |
@@ -535,8 +535,12 @@ The dashboard answers the question customers open it with: is my subscription
 working, and how long is left. Everything else on the page is reachable from
 there rather than competing with it.
 
-Each card carries a coloured phase dot, a phase sentence, the plan name, the
-remaining days as the headline figure, device usage, and a traffic meter. The
+One subscription is on screen at a time, as a card: the remaining days as the
+headline figure, a coloured phase dot with the phase sentence, when it was last
+connected, traffic and devices as two tiles, and — where the plan can renew by
+itself — whether automatic renewal is on, as a line that leads to its settings.
+The devices tile says how many slots are free and leads to `/account/devices`;
+the list itself is no longer on the dashboard. The
 phase vocabulary is the customer-facing one — `active`, `expiring_soon`, `grace`,
 `limited`, `provisioning`, `none`, `disabled`, `expired`, `failed` — and it is
 what both surfaces render, rather than the internal subscription status.
@@ -553,11 +557,31 @@ one that was never provisioned offers **Browse plans**. The same decision drives
 the primary control on `/account/subscriptions/{id}`, where link rotation is
 shown only once something has been provisioned.
 
-The subscription switcher appears when the installation allows concurrent
-subscriptions, and also whenever the customer actually holds more than one even
-if the setting is off: a customer holding two subscriptions under a
-single-subscription setting is a migration state, and hiding the switcher there
-would strand one of them.
+The dashboard card has room for the runner-up as well, and which control leads
+depends on the phase. An active subscription leads with **Connect** (**Add a
+device** once something is connected) and keeps **Renew** beside it; one that is
+`expiring_soon` or in `grace` leads with **Renew**; a `limited` one leads with
+**Add traffic**, which opens the subscription's own page where a reset or more
+traffic is bought. **Renew** goes straight to the customer's plan with the
+extension chosen when the catalogue names exactly one plan they hold and may
+extend, and to the store otherwise — always the store when concurrent
+subscriptions are on, because a held plan does not say which subscription is
+meant.
+
+Under the card, when the [smart subscription](/features/smart-subscription) is
+on, a block says what the customer's VPN is currently set to do — which server
+the app picks, the first of the service's routing rules and where they send
+traffic, whether whitelist mode is on — and each line opens the tab that changes
+it (`?tab=routes` selects the routing tab).
+
+A customer who holds more than one subscription gets a row of tabs above the
+card, one per subscription, each with its name and its remaining days in the
+colour of its phase — so the row is the overview, and the subscription about to
+lapse is visible without opening it. The tabs follow the number of subscriptions
+rather than the setting: a customer holding two under a single-subscription
+setting is a migration state, and hiding the second would strand it. The choice
+is kept for the browser session, so the devices screen opens on the same
+subscription and coming back does not jump to the first one.
 
 Traffic is shown as a bar and, above it, as a sentence — the textual equivalent
 is visible to everyone rather than hidden for assistive technology, and the bar
