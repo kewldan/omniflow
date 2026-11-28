@@ -1059,6 +1059,45 @@ accept. A file attached in Telegram stays with Telegram and is named rather than
 offered for download, because offering a download that cannot work is worse than
 saying where the file lives.
 
+### What the support screens show
+
+`/account/support` opens with a check-up rather than with a form, because most
+people arrive with one question — why is the VPN not working — and the answer
+is often already on their own record. The card reads what the dashboard reads
+and names what is wrong, with the control that fixes it:
+
+| Line | What it reports |
+| --- | --- |
+| Service | Active maintenance or an incident; otherwise how many servers answer, and which do not |
+| Subscription | Its phase — active, ending, lapsed, out of traffic, awaiting payment — with renew, pay, or add traffic |
+| Devices | No device connected yet, places used, or every place taken with a link to free one |
+| Connection | Online now, last seen, or never connected |
+
+The card claims only what it has. With nothing wrong it says the customer's side
+is in order, not that the VPN works — the panel cannot see their network. A
+server list that could not be read is a line left out, not a line that says
+"fine", and the connection line is dropped while usage figures are stale.
+
+A conversation with an unread reply is lifted above the check-up under **You
+have a reply**. **Write to support** follows the check-up and steps back to an
+outlined button when the check-up found the cause, so the fix leads and the
+form does not.
+
+A conversation is drawn as a chat. It opens at the first unread reply, or at its
+end when there is none. The customer's turns sit on the right, the desk's on the
+left and are signed once per run; each turn carries its time, and a label
+separates the days. One composer stays above the navigation: a paperclip, a
+field that grows with the text, and a send control. A chosen file is shown above
+the field and travels with the message as one send. `Ctrl`/`Cmd`+`Enter` sends;
+`Enter` alone is a new line. The character count appears only within 200
+characters of the limit, and a refused file says why in place — its size against
+the limit, or its type against the allowed ones. A sent turn appearing in the
+thread is the confirmation; there is no toast.
+
+**Close conversation** sits beside the status in the header. A closed
+conversation replaces the composer with **Reopen**, and a finished one asks for
+a mark as five stars, given with one tap.
+
 ### News
 
 `/account/news` lists published announcements with a category badge —

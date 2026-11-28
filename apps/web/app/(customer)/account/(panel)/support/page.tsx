@@ -1,16 +1,17 @@
 "use client";
 
 import { Button } from "@omniflow/ui/button";
-import { ChevronRight, CircleHelp, Megaphone, Plus } from "lucide-react";
+import { ChevronRight, CircleHelp, Megaphone, MessageSquarePlus } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 
 import { useAccountLive } from "@/components/account/live-updates";
 import { AccountNotice, ListSkeleton, SectionLabel } from "@/components/account/state";
 import { SupportAlerts } from "@/components/account/support/browser-notifications";
+import { Checkup } from "@/components/account/support/checkup";
 import { TicketRow } from "@/components/account/support/ticket-row";
 import {
   SUPPORT_LIMITS_KEY,
@@ -42,10 +43,13 @@ function ticketPageKey(index: number, previous: SupportTicketPage | null) {
 /**
  * The support desk's front page.
  *
- * It answers two questions in the order a customer asks them: is there an answer
- * waiting for me, and how do I ask something new. The quota only becomes visible
- * when it starts to matter — a limit announced to somebody with one conversation
- * open is a rule about nothing.
+ * It answers three questions in the order a customer asks them: is there an
+ * answer waiting for me, is the trouble something the panel can already see,
+ * and how do I ask. The second used to be the desk's first reply — "your
+ * subscription ended on the 26th" — a day later than the customer needed it;
+ * now it is on the page they came to write from. The quota only becomes
+ * visible when it starts to matter: a limit announced to somebody with one
+ * conversation open is a rule about nothing.
  */
 export default function SupportTicketsPage() {
   const translate = useTranslations("account.support");
@@ -72,6 +76,8 @@ export default function SupportTicketsPage() {
   // know it before it is pressed rather than after the request is refused.
   const { data: limits } = useSWR<SupportLimits, ApiError>(SUPPORT_LIMITS_KEY, fetcher);
 
+  const [verdict, setVerdict] = useState<"ok" | "warn" | "bad">("ok");
+
   const pages = data ?? [];
   const tickets = pages.flatMap((page) => page.items);
   const hasMore = Boolean(pages.at(-1)?.nextCursor);
@@ -87,18 +93,29 @@ export default function SupportTicketsPage() {
   // narrower promise is the safe one.
   const telegramLinked = pages[0]?.telegramLinked ?? false;
 
+  // An answer that has not been read comes before everything: it is the one
+  // thing on this page somebody is waiting for.
+  const answered = tickets.filter((ticket) => ticket.unreadCount > 0);
+  const rest = tickets.filter((ticket) => ticket.unreadCount === 0);
+
   return (
     <div className="animate-step-in space-y-4">
       <SupportAlerts />
 
-      <header className="space-y-1">
-        <h1 className="font-semibold text-[19px] tracking-[-0.02em]">
-          {translate("tickets.title")}
-        </h1>
-        <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-          {translate(telegramLinked ? "tickets.subtitle" : "tickets.subtitleWebOnly")}
-        </p>
-      </header>
+      <h1 className="font-semibold text-[19px] tracking-[-0.02em]">{translate("title")}</h1>
+
+      {answered.length > 0 && (
+        <section className="space-y-2">
+          <SectionLabel>{translate("tickets.answered")}</SectionLabel>
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-primary/40 bg-card">
+            {answered.map((ticket) => (
+              <TicketRow key={ticket.id} ticket={ticket} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <Checkup onVerdict={setVerdict} />
 
       {quotaReached && limits && (
         <div
@@ -115,19 +132,31 @@ export default function SupportTicketsPage() {
       {/* Two branches rather than one control that changes shape: an anchor
           cannot be disabled, and a link that is styled as unavailable while still
           navigating is the worst of both. */}
-      {quotaReached ? (
-        <Button className="w-full" disabled size="lg">
-          <Plus aria-hidden />
-          {translate("tickets.new")}
-        </Button>
-      ) : (
-        <Button asChild className="w-full" size="lg">
-          <Link href="/account/support/new">
-            <Plus aria-hidden />
-            {translate("tickets.new")}
-          </Link>
-        </Button>
-      )}
+      <div className="space-y-1.5">
+        {quotaReached ? (
+          <Button className="w-full" disabled size="lg">
+            <MessageSquarePlus aria-hidden />
+            {translate("tickets.write")}
+          </Button>
+        ) : (
+          // With the cause found, the fix above is the main control and writing
+          // is the way out for when it was not that after all.
+          <Button
+            asChild
+            className="w-full"
+            size="lg"
+            variant={verdict === "bad" ? "outline" : "default"}
+          >
+            <Link href="/account/support/new">
+              <MessageSquarePlus aria-hidden />
+              {translate("tickets.write")}
+            </Link>
+          </Button>
+        )}
+        <p className="px-1 text-center text-[12.5px] text-muted-foreground leading-relaxed">
+          {translate(telegramLinked ? "tickets.subtitle" : "tickets.subtitleWebOnly")}
+        </p>
+      </div>
 
       {isLoading ? (
         <ListSkeleton />
@@ -138,17 +167,11 @@ export default function SupportTicketsPage() {
           title={translate("tickets.error")}
           variant={error.status === 503 ? "offline" : "danger"}
         />
-      ) : tickets.length === 0 ? (
-        <AccountNotice
-          description={translate(
-            telegramLinked ? "tickets.emptyDescription" : "tickets.emptyDescriptionWebOnly",
-          )}
-          title={translate("tickets.empty")}
-        />
-      ) : (
-        <>
+      ) : rest.length === 0 ? null : (
+        <section className="space-y-2">
+          <SectionLabel>{translate("tickets.title")}</SectionLabel>
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-            {tickets.map((ticket) => (
+            {rest.map((ticket) => (
               <TicketRow key={ticket.id} ticket={ticket} />
             ))}
           </ul>
@@ -163,7 +186,7 @@ export default function SupportTicketsPage() {
               {loadingMore ? translate("tickets.loading") : translate("tickets.loadMore")}
             </Button>
           )}
-        </>
+        </section>
       )}
 
       {/* Help a customer looks for before writing, or after: the operator's

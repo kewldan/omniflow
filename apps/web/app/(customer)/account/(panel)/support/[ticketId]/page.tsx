@@ -2,20 +2,18 @@
 
 import { Button, buttonVariants } from "@omniflow/ui/button";
 import { ConfirmDialog } from "@omniflow/ui/confirm-dialog";
-import { Textarea } from "@omniflow/ui/input";
 import { Label } from "@omniflow/ui/label";
 import { cn } from "@omniflow/ui/lib/utils";
 import { toast } from "@omniflow/ui/toast";
-import { ArrowRight, Paperclip } from "lucide-react";
+import { ArrowRight, ArrowUp, FileText, ImageIcon, Paperclip, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { useSupportProblem } from "@/components/account/problems";
 import { AccountNotice, ListSkeleton } from "@/components/account/state";
-import { AttachmentLimits } from "@/components/account/support/composer";
-import { ConversationTurns } from "@/components/account/support/conversation";
+import { ConversationTurns, NEW_TURNS_ID } from "@/components/account/support/conversation";
 import { TicketStatusBadge } from "@/components/account/support/ticket-row";
 import {
   SUPPORT_LIMITS_KEY,
@@ -44,7 +42,6 @@ function isTicketListKey(key: unknown): boolean {
  */
 export default function SupportTicketPage() {
   const translate = useTranslations("account.support");
-  const format = useFormatter();
   const describeProblem = useSupportProblem();
   const { ticketId } = useParams<{ ticketId: string }>();
   const { mutate: mutateGlobal } = useSWRConfig();
@@ -95,6 +92,26 @@ export default function SupportTicketPage() {
       .catch(() => undefined);
   }, [conversationKey, data, mutateGlobal, ticketId]);
 
+  // A conversation opens where the customer left off: at the first turn they
+  // have not read, or at the latest one, the way a messenger does. The page
+  // used to open at the top, a scroll away from both.
+  const end = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!data || placed.current || opened.current !== ticketId) {
+      return;
+    }
+    placed.current = true;
+    requestAnimationFrame(() => {
+      const unread = document.getElementById(NEW_TURNS_ID);
+      if (unread) {
+        unread.scrollIntoView({ block: "center" });
+      } else {
+        end.current?.scrollIntoView({ block: "end" });
+      }
+    });
+  }, [data, ticketId]);
+
   async function runTicketAction(action: "close" | "reopen") {
     setBusy(true);
     try {
@@ -143,17 +160,23 @@ export default function SupportTicketPage() {
         <h1 className="font-semibold text-[18px] leading-snug tracking-[-0.02em]">
           {ticket.subject}
         </h1>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <TicketStatusBadge status={ticket.status} />
-          <span className="text-[12.5px] text-subtle-foreground">
-            {translate("ticket.opened", {
-              date: format.dateTime(new Date(ticket.createdAt), {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              }),
-            })}
-          </span>
+          {/* No "created on": the thread's first day says when it began. */}
+          <span className="flex-1" />
+          {/* Up here, beside the state it changes: under the reply box it was a
+              red button the size of Send, one thumb's slip below it. */}
+          {ticket.open && (
+            <Button
+              className="shrink-0 text-muted-foreground"
+              disabled={busy}
+              onClick={() => setConfirmClose(true)}
+              size="sm"
+              variant="ghost"
+            >
+              {translate("ticket.close")}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -199,21 +222,20 @@ export default function SupportTicketPage() {
       />
 
       {ticket.canReply ? (
-        <div className="space-y-5">
-          <ReplyForm conversationKey={conversationKey} onSent={mutate} />
-          {limits && (
-            <AttachmentForm
-              limits={limits}
-              onSent={async () => {
-                // An upload is a message: it moves the ticket in the list the
-                // same way a typed reply does, so the list is revalidated too.
-                await mutate();
-                await mutateGlobal(isTicketListKey);
-              }}
-              ticketId={ticketId}
-            />
-          )}
-        </div>
+        <Composer
+          conversationKey={conversationKey}
+          limits={limits}
+          onSent={async () => {
+            // A reply or an upload moves the ticket in the list as well.
+            await mutate();
+            await mutateGlobal(isTicketListKey);
+            // After the new turn has been laid out, not before.
+            requestAnimationFrame(() =>
+              end.current?.scrollIntoView({ behavior: "smooth", block: "end" }),
+            );
+          }}
+          ticketId={ticketId}
+        />
       ) : (
         !ticket.mergedIntoTicketId && (
           <div className="space-y-3 rounded-lg border border-border bg-card px-4 py-3.5">
@@ -227,18 +249,10 @@ export default function SupportTicketPage() {
           </div>
         )
       )}
-
-      {ticket.open && (
-        <Button
-          className="w-full"
-          disabled={busy}
-          onClick={() => setConfirmClose(true)}
-          size="lg"
-          variant="destructive-outline"
-        >
-          {translate("ticket.close")}
-        </Button>
-      )}
+      {/* The end of the thread, for scrolling to. Its margin is the composer's
+          own offset from the bottom: without it the newest turn stops under the
+          composer instead of above it. */}
+      <div aria-hidden ref={end} style={{ scrollMarginBottom: 104 }} />
 
       <ConfirmDialog
         cancelLabel={translate("actions.cancel")}
@@ -256,87 +270,28 @@ export default function SupportTicketPage() {
 }
 
 /**
- * The reply box.
+ * The message box, pinned above the tab bar the way a messenger pins it.
  *
- * It is a form rather than a textarea with a button beside it so that Enter
- * behaves the way the platform expects and so that the browser's own validation
- * and autofill machinery applies. Send stays disabled on empty input rather than
- * posting a blank turn the operator would have to interpret.
+ * One box sends both things a customer sends: text, or a file with text beside
+ * it. They used to be two forms under the thread — a reply with its own label
+ * and full-width button, then a second form that grew a note field and a second
+ * send button once a file was chosen — and the box sat at the end of the page,
+ * a scroll past every turn.
+ *
+ * The limits are applied in the browser the moment a file is picked — the
+ * server checks them again, because nothing in a browser is a boundary — and a
+ * refusal names this file's size or type and the installation's rule, before a
+ * slow connection spends a minute on it.
  */
-function ReplyForm({
+function Composer({
   conversationKey,
-  onSent,
-}: {
-  conversationKey: string;
-  onSent: () => Promise<unknown>;
-}) {
-  const translate = useTranslations("account.support");
-  const describeProblem = useSupportProblem();
-  const { mutate: mutateGlobal } = useSWRConfig();
-  const idempotencyKey = useContentKey();
-  const fieldId = useId();
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const body = message.trim();
-    if (!body) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await apiFetch(`${conversationKey}/messages`, {
-        body: JSON.stringify({ message: body }),
-        headers: { "Idempotency-Key": idempotencyKey(body) },
-        method: "POST",
-      });
-      setMessage("");
-      await onSent();
-      await mutateGlobal(isTicketListKey);
-      toast.success(translate("ticket.sent"));
-    } catch (replyError) {
-      toast.error(describeProblem(replyError));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="space-y-2" onSubmit={submit}>
-      <Label htmlFor={fieldId}>{translate("ticket.reply")}</Label>
-      <Textarea
-        className="min-h-24"
-        disabled={busy}
-        id={fieldId}
-        onChange={(event) => setMessage(event.target.value)}
-        placeholder={translate("ticket.replyPlaceholder")}
-        value={message}
-      />
-      <Button className="w-full" disabled={busy || !message.trim()} size="lg" type="submit">
-        {busy ? translate("ticket.sending") : translate("ticket.send")}
-      </Button>
-    </form>
-  );
-}
-
-/**
- * The attachment control.
- *
- * At rest it is one quiet button under the reply box: a card with a heading,
- * the limits, a note field, and a send button on every visit made the
- * conversation hard to find. Choosing a file opens the rest. The limits are
- * applied in the browser the moment a file is picked — the server checks them
- * again, because nothing in a browser is a boundary — and a refusal names this
- * file's size or type and the installation's rule, before a slow connection
- * spends a minute on it.
- */
-function AttachmentForm({
   limits,
   onSent,
   ticketId,
 }: {
-  limits: SupportLimits;
+  conversationKey: string;
+  /** Absent until the limits have loaded; attaching waits for them. */
+  limits?: SupportLimits;
   onSent: () => Promise<unknown>;
   ticketId: string;
 }) {
@@ -344,21 +299,27 @@ function AttachmentForm({
   const describeProblem = useSupportProblem();
   const formatBytes = useBytes();
   const idempotencyKey = useContentKey();
+  const fieldId = useId();
   const fileId = useId();
-  const noteId = useId();
-  // The picker is remounted rather than reset through a ref: the shared Input
-  // primitive takes no ref, and a file input only fires `change` when the value
-  // actually differs — so a customer who shrinks a rejected file and picks the
-  // same name again would otherwise get no event at all.
+  const [message, setMessage] = useState("");
+  // The picker is remounted rather than reset through a ref: a file input only
+  // fires `change` when the value actually differs — so a customer who shrinks
+  // a rejected file and picks the same name again would otherwise get no event.
   const [pickerKey, setPickerKey] = useState(0);
   const [file, setFile] = useState<File | null>(null);
-  const [note, setNote] = useState("");
   const [rejection, setRejection] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  /** As tall as what is typed, up to a few lines; then it scrolls. */
+  function fit(element: HTMLTextAreaElement) {
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 132)}px`;
+  }
 
   function chooseFile(chosen: File | null) {
     setRejection(null);
-    if (!chosen) {
+    if (!chosen || !limits) {
       setFile(null);
       return;
     }
@@ -382,29 +343,42 @@ function AttachmentForm({
     setFile(chosen);
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!file) {
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const body = message.trim();
+    if (busy || (!body && !file)) {
       return;
     }
     setBusy(true);
     try {
-      // The key is derived from the file and the note, so a double-tapped Send
-      // or a replayed form reaches the message that already exists, while a
-      // different file or a rewritten note is a new upload.
-      await uploadSupportAttachment(
-        ticketId,
-        file,
-        note,
-        idempotencyKey(`${file.name}|${file.size}|${file.lastModified}|${note.trim()}`),
-      );
+      if (file) {
+        // The key is derived from the file and the text, so a double-tapped
+        // Send reaches the message that already exists, while a different file
+        // or a rewritten line is a new upload.
+        await uploadSupportAttachment(
+          ticketId,
+          file,
+          body,
+          idempotencyKey(`${file.name}|${file.size}|${file.lastModified}|${body}`),
+        );
+      } else {
+        await apiFetch(`${conversationKey}/messages`, {
+          body: JSON.stringify({ message: body }),
+          headers: { "Idempotency-Key": idempotencyKey(body) },
+          method: "POST",
+        });
+      }
+      setMessage("");
       setFile(null);
-      setNote("");
       setPickerKey((generation) => generation + 1);
+      if (field.current) {
+        field.current.style.height = "";
+      }
+      // The turn appearing in the thread is the confirmation; a toast on top
+      // of every line sent was a messenger that congratulates you for typing.
       await onSent();
-      toast.success(translate("attachments.uploaded"));
-    } catch (uploadError) {
-      toast.error(describeProblem(uploadError));
+    } catch (sendError) {
+      toast.error(describeProblem(sendError));
     } finally {
       setBusy(false);
     }
@@ -412,42 +386,12 @@ function AttachmentForm({
 
   return (
     <form
-      className={cn("space-y-2.5", file && "rounded-lg border border-border bg-card p-4")}
+      className="sticky bottom-[88px] z-20 space-y-2 rounded-xl border border-border bg-card/95 p-2 shadow-lg backdrop-blur has-[textarea:focus-visible]:border-primary md:bottom-4"
       onSubmit={submit}
     >
-      {file && <AttachmentLimits limits={limits} />}
-
-      {/* The native control stays — it is what opens the system picker and
-          what assistive technology announces — but its own button and "No file
-          chosen" text are drawn by the browser in the browser's language, so a
-          Russian page said "Choose File". It is visually hidden behind a label
-          styled as a button, and the chosen name is shown below in our words. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          accept={limits.allowedMediaTypes.join(",")}
-          aria-describedby={rejection ? `${fileId}-error` : undefined}
-          aria-invalid={rejection ? true : undefined}
-          className="peer sr-only"
-          disabled={busy}
-          id={fileId}
-          key={pickerKey}
-          onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
-          type="file"
-        />
-        <Label
-          className={cn(
-            buttonVariants({ size: "sm", variant: file ? "outline" : "ghost" }),
-            "cursor-pointer peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
-          )}
-          htmlFor={fileId}
-        >
-          <Paperclip aria-hidden />
-          {translate(file ? "attachments.chooseAnother" : "attachments.title")}
-        </Label>
-      </div>
       {rejection && (
         <p
-          className="text-[12px] text-destructive leading-relaxed"
+          className="px-1 text-[12px] text-destructive leading-relaxed"
           id={`${fileId}-error`}
           role="alert"
         >
@@ -455,33 +399,117 @@ function AttachmentForm({
         </p>
       )}
       {file && (
-        <p className="text-[12.5px] text-subtle-foreground">
-          {translate("attachments.selected", { name: file.name, size: formatBytes(file.size) })}
+        <p className="flex items-center gap-2 px-1 text-[12.5px]">
+          {/* Drawn as it will appear in the thread, so it reads as "this goes
+              with the message", not as a second attach control. A long name
+              gives way; the size does not. */}
+          {file.type.startsWith("image/") ? (
+            <ImageIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          )}
+          <span className="min-w-0 flex-1 truncate font-medium">{file.name}</span>
+          <span className="shrink-0 text-muted-foreground">{formatBytes(file.size)}</span>
+          <Button
+            aria-label={translate("attachments.remove")}
+            disabled={busy}
+            onClick={() => {
+              setFile(null);
+              setPickerKey((generation) => generation + 1);
+            }}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden />
+          </Button>
         </p>
       )}
-
-      {file && (
-        <>
-          <Label className="pt-1" htmlFor={noteId}>
-            {translate("attachments.note")}
-          </Label>
-          <Textarea
-            className="min-h-16"
-            disabled={busy}
-            id={noteId}
-            maxLength={limits.maxMessageLength}
-            onChange={(event) => setNote(event.target.value)}
-            value={note}
-          />
-
-          <Button disabled={busy || !file} size="sm" type="submit">
-            {busy ? translate("attachments.uploading") : translate("attachments.upload")}
-          </Button>
-        </>
+      {/* The count shows up only when the end is near: a chat line is rarely
+          four thousand characters, and a counter under every "thanks" is noise.
+          `maxLength` stops the typing; this says why. */}
+      {limits && limits.maxMessageLength - message.length <= COUNT_FROM && (
+        <p aria-live="polite" className="px-1 text-[12px] text-subtle-foreground">
+          {translate("new.remaining", {
+            count: Math.max(0, limits.maxMessageLength - message.length),
+          })}
+        </p>
       )}
+      <div className="flex items-end gap-1.5">
+        {limits && (
+          <>
+            {/* The native control stays — it is what opens the system picker and
+                what assistive technology announces — hidden behind a label
+                drawn as a button, because the browser draws its own button and
+                "No file chosen" in the browser's language. */}
+            <input
+              accept={limits.allowedMediaTypes.join(",")}
+              aria-describedby={rejection ? `${fileId}-error` : undefined}
+              aria-invalid={rejection ? true : undefined}
+              className="peer sr-only"
+              disabled={busy}
+              id={fileId}
+              key={pickerKey}
+              onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
+              type="file"
+            />
+            <Label
+              className={cn(
+                buttonVariants({ size: "icon", variant: "ghost" }),
+                "shrink-0 cursor-pointer peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+              )}
+              htmlFor={fileId}
+              title={translate("attachments.title")}
+            >
+              <Paperclip aria-hidden />
+              <span className="sr-only">{translate("attachments.title")}</span>
+            </Label>
+          </>
+        )}
+        <Label className="sr-only" htmlFor={fieldId}>
+          {translate("ticket.reply")}
+        </Label>
+        {/* A bare field: the box around the whole composer is its frame, and
+            the shared one would draw a second box and a second focus ring
+            inside it. */}
+        <textarea
+          className="min-h-9 w-full flex-1 bg-transparent px-2 py-2 text-sm placeholder:text-subtle-foreground focus-visible:outline-none disabled:opacity-50"
+          disabled={busy}
+          id={fieldId}
+          maxLength={limits?.maxMessageLength}
+          onChange={(event) => {
+            setMessage(event.target.value);
+            fit(event.target);
+          }}
+          onKeyDown={(event) => {
+            // Enter is a new line, as it is on a phone; with the modifier it sends.
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              void submit();
+            }
+          }}
+          placeholder={translate("ticket.replyPlaceholder")}
+          ref={field}
+          rows={1}
+          style={{ resize: "none" }}
+          value={message}
+        />
+        <Button
+          aria-label={translate("ticket.send")}
+          className="shrink-0"
+          disabled={busy || (!message.trim() && !file)}
+          size="icon"
+          title={translate("ticket.send")}
+          type="submit"
+        >
+          <ArrowUp aria-hidden />
+        </Button>
+      </div>
     </form>
   );
 }
+
+/** How many characters before the limit the composer starts counting down. */
+const COUNT_FROM = 200;
 
 /**
  * The customer's mark for a finished conversation, from 1 to 5, given once.
@@ -503,12 +531,16 @@ function RatingCard({
   const translate = useTranslations("account.support.rating");
   const describeProblem = useSupportProblem();
   const [busy, setBusy] = useState(false);
+  // The star under the pointer or the keyboard: it and the ones before it fill,
+  // so the mark is seen before it is given.
+  const [aim, setAim] = useState(0);
 
   if (rating !== undefined) {
     return (
-      <p className="rounded-lg border border-border bg-card px-4 py-3 text-[12.5px] text-muted-foreground">
-        {translate("given", { rating })}
-      </p>
+      <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+        <Stars filled={rating} />
+        <p className="text-[12.5px] text-muted-foreground">{translate("given", { rating })}</p>
+      </div>
     );
   }
   if (!canRate) {
@@ -544,20 +576,49 @@ function RatingCard({
           {translate("description")}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {[1, 2, 3, 4, 5].map((mark) => (
+      {/* Five stars in a row, each a control of its own: one tap gives the
+          mark. They touch, so the preview does not blink between two of them. */}
+      <div className="flex">
+        {MARKS.map((mark) => (
           <Button
             aria-label={translate("mark", { mark })}
             disabled={busy}
             key={mark}
+            onBlur={() => setAim(0)}
             onClick={() => void rate(mark)}
-            size="sm"
-            variant="outline"
+            onFocus={() => setAim(mark)}
+            onPointerEnter={() => setAim(mark)}
+            onPointerLeave={() => setAim(0)}
+            size="icon"
+            variant="ghost"
           >
-            {mark} ⭐
+            <Star
+              aria-hidden
+              className={cn(
+                "size-6",
+                mark <= aim ? "fill-current text-warning" : "text-subtle-foreground",
+              )}
+            />
           </Button>
         ))}
       </div>
     </section>
+  );
+}
+
+const MARKS = [1, 2, 3, 4, 5];
+
+/** A mark already given, drawn the way it was chosen. */
+function Stars({ filled }: { filled: number }) {
+  return (
+    <span aria-hidden className="flex shrink-0 gap-1 text-warning">
+      {MARKS.map((mark) => (
+        <Star
+          className={mark <= filled ? "fill-current" : "text-subtle-foreground"}
+          key={mark}
+          size={16}
+        />
+      ))}
+    </span>
   );
 }

@@ -7186,9 +7186,6 @@
       "tickets": {
         "title": "Your conversations",
         "subtitle": "Answered here and in Telegram — whichever you open first.",
-        "new": "New conversation",
-        "empty": "No conversations yet",
-        "emptyDescription": "Ask us anything. The reply arrives here and in Telegram, and reading it in one place clears it in the other.",
         "unread": "{count, plural, =1 {1 new reply} other {# new replies}}",
         "messages": "{count, plural, =1 {1 message} other {# messages}}",
         "loadMore": "Show older conversations",
@@ -7198,7 +7195,8 @@
         "error": "Conversations could not be loaded",
         "errorDescription": "The list could not be read just now. Try again in a moment.",
         "subtitleWebOnly": "Answered here. Link Telegram in the bot to get replies pushed to your chat as well.",
-        "emptyDescriptionWebOnly": "Ask us anything. The reply arrives here; open the Telegram bot with this account if you would also like it pushed to your chat."
+        "write": "Write to support",
+        "answered": "You have a reply"
       },
       "new": {
         "title": "Start a conversation",
@@ -7225,12 +7223,9 @@
         "error": "This conversation could not be loaded",
         "errorDescription": "It could not be read just now. Try again in a moment.",
         "newDivider": "New since you opened this",
-        "opened": "Opened {date}",
         "reply": "Your reply",
         "replyPlaceholder": "Write a reply",
         "send": "Send",
-        "sending": "Sending",
-        "sent": "Reply sent",
         "cannotReply": "This conversation no longer accepts replies",
         "cannotReplyDescription": "Reopen it to continue, or start a new conversation.",
         "close": "Close conversation",
@@ -7244,17 +7239,12 @@
         "mergedDescription": "Everything you wrote was moved into another conversation, and that is where the answer will arrive.",
         "mergedLink": "Open the conversation it moved to",
         "empty": "Nothing here yet",
-        "emptyDescription": "The first message will appear as soon as it is stored."
+        "emptyDescription": "The first message will appear as soon as it is stored.",
+        "today": "Today",
+        "yesterday": "Yesterday"
       },
       "attachments": {
         "title": "Attach a file",
-        "hint": "Up to {size} each. Accepted: {types}.",
-        "choose": "Choose a file",
-        "selected": "{name} · {size}",
-        "note": "Message to send with the file (optional)",
-        "upload": "Send file",
-        "uploading": "Sending",
-        "uploaded": "File sent",
         "unnamed": "Attachment",
         "download": "Download",
         "remote": "Sent through Telegram",
@@ -7262,10 +7252,8 @@
         "tooLargeLocal": "That file is {size}, which is over the {limit} limit here.",
         "mediaTypeLocal": "Files of type {type} are not accepted. Accepted: {types}.",
         "downloading": "Downloading",
-        "perTicket": "Up to {count} files per conversation.",
-        "chooseAnother": "Choose another file",
-        "none": "No file chosen yet",
-        "voice": "Voice message"
+        "voice": "Voice message",
+        "remove": "Remove the file"
       },
       "news": {
         "title": "Announcements",
@@ -7465,6 +7453,26 @@
         "mark": "Rate {mark} out of 5",
         "thanks": "Thank you for the rating!",
         "given": "Your rating: {rating} out of 5. Thank you!"
+      },
+      "title": "Support",
+      "check": {
+        "title": {
+          "ok": "Everything is in order on your side",
+          "warn": "Something to look at",
+          "bad": "This looks like the cause"
+        },
+        "hint": {
+          "ok": "If the VPN still does not work, refresh the subscription in the app and pick another server. If that does not help, write to us.",
+          "warn": "Check what is marked below. If that is not it, write to us.",
+          "bad": "Your subscription shows it. Fix it and the VPN will work."
+        },
+        "maintenance": "Maintenance is under way",
+        "serversUp": "{count, plural, one {# server is working} other {All # servers are working}}",
+        "serversDown": "{count, plural, one {# server of {total} is not answering} other {# servers of {total} are not answering}}: {names}. Pick another in the app.",
+        "noDevices": "No device has been connected yet",
+        "devicesFull": "{limit, plural, one {The # place is taken} other {All # places are taken}} — a new device will not connect",
+        "freePlace": "Free one",
+        "neverOnline": "No connection yet"
       }
     },
     "commerce": {
