@@ -62,24 +62,42 @@ window.
     `/account/subscriptions/{id}/connect`. The screen also accepts a `?platform=`
     query, so a link into it can preselect a platform.
   </Step>
-  <Step title="Pick a platform">
-    The picker offers iOS, Android, Windows, macOS and Linux, in that fixed
-    order. An unknown or empty platform falls back to the first one rather than
-    erroring.
+  <Step title="This device, or another">
+    The screen opens on the device it is being read on: the browser's user agent
+    says which platform that is, and on Android which model, and the picture at
+    the top is drawn from it. **Another device** shows the catalogue's platforms
+    instead — iOS, Android, Windows, macOS and Linux by default. An unknown or
+    empty platform falls back to the first one rather than erroring, and a
+    platform the catalogue does not document is not offered as "this device".
   </Step>
-  <Step title="Follow the three steps">
-    Install the first recommended application for that platform; press the button
-    that adds the subscription; if nothing opens, copy the link and paste it into
-    the application. The steps name the actual application rather than "your VPN
-    app", because the customer has to find it in a store.
+  <Step title="Install the app">
+    The first application for the platform is marked as recommended and chosen;
+    the others are one tap away. The step names the actual application, with its
+    icon, rather than "your VPN app", because the customer has to find it in a
+    store. An operator's own instructions for the client stand in for the
+    generic line.
   </Step>
-  <Step title="Hand the link over">
-    Press the **Open in …** button for the client you installed, point a second
-    device's camera at
-    the QR code, or press **Copy** and paste the link manually. All three carry
-    the same string.
+  <Step title="Add the subscription">
+    On this device, press **Add to …**: the deep link hands the subscription to
+    the application. If nothing opens, copy the link and paste it in. For another
+    device the step is a QR code and the link — to scan with a phone or a tablet,
+    to carry over by hand to a computer or a television, which is told so.
+  </Step>
+  <Step title="Turn the VPN on">
+    Once the subscription has been handed over, the screen watches the device
+    list — for up to four minutes, ever less often — and says **Device
+    connected**, drawing the new device, when one appears that was not there
+    before. After a minute without one it says what to check. Where devices are
+    not counted for the plan it never sees one, and the hint is all it shows.
   </Step>
 </Steps>
+
+The device in the picture is a mock-up, not a claim: the shell is drawn from
+the platform and model (`lib/device-frame.ts`), and its screen shows the home
+screen with the client's icon, then the client open, then connected. The icons
+of the clients the panel knows — Happ, INCY, v2RayTun, Hiddify, Streisand — are
+kept under `public/clients` and found by the name the catalogue gives; any other
+client is drawn with its initial.
 
 ### From the Telegram bot
 
@@ -211,11 +229,16 @@ directly. Devices belong to a subscription rather than to an account, so when a
 customer holds more than one the screen shows buttons above the list to switch
 between them.
 
-Each row shows an icon chosen from the platform the client reported (a laptop for
-mac, Windows or Linux, a tablet for a pad, a phone otherwise), the device model
-the client reported about itself — or "Unknown device" when it reported nothing —
-and a date. Below the list: "One link works on every device. Disconnecting frees
-the slot immediately."
+Each row draws the device as what it is. The model the client reported is read
+into a silhouette — the faces of the iPhone, the common Android cutouts, tablets,
+laptops, monitors, televisions, a headset — and a model that cannot be placed is
+drawn as the plainest device of its platform, never guessed at. Beside it: the
+model, or "Unknown device" when the client reported nothing; the system version
+and the VPN client with its version, read from the client's user agent; the day
+the device was first registered and the day it was last seen. Above the list the
+subscription's places are lined up: the devices in them, then the free ones as
+dashed outlines that lead to connecting another. Below it: "One link works on
+every device. Disconnecting frees the slot immediately."
 
 ### What is deliberately not shown
 
