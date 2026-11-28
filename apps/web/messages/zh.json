@@ -7113,9 +7113,6 @@
       "tickets": {
         "title": "我的对话",
         "subtitle": "在这里和 Telegram 中均可查看回复——在哪边先打开都可以。",
-        "new": "新对话",
-        "empty": "暂无对话",
-        "emptyDescription": "有任何问题都可以问我们。回复会同时出现在这里和 Telegram 中，在一处阅读后另一处也会标记为已读。",
         "unread": "{count, plural, =1 {1 条新回复} other {# 条新回复}}",
         "messages": "{count, plural, =1 {1 条消息} other {# 条消息}}",
         "loadMore": "显示更早的对话",
@@ -7125,7 +7122,8 @@
         "error": "对话加载失败",
         "errorDescription": "暂时无法读取列表，请稍后重试。",
         "subtitleWebOnly": "回复会显示在这里。在机器人中绑定 Telegram，即可同时在聊天中收到回复推送。",
-        "emptyDescriptionWebOnly": "有任何问题都可以问我们。回复会显示在这里；如果您也希望在聊天中收到推送，请用此账户打开 Telegram 机器人。"
+        "write": "联系支持",
+        "answered": "您有新回复"
       },
       "new": {
         "title": "发起对话",
@@ -7152,12 +7150,9 @@
         "error": "无法加载此对话",
         "errorDescription": "暂时无法读取，请稍后重试。",
         "newDivider": "以下为您打开后的新消息",
-        "opened": "创建于 {date}",
         "reply": "您的回复",
         "replyPlaceholder": "输入回复",
         "send": "发送",
-        "sending": "正在发送",
-        "sent": "回复已发送",
         "cannotReply": "此对话已不再接受回复",
         "cannotReplyDescription": "重新打开以继续，或发起新的对话。",
         "close": "关闭对话",
@@ -7171,17 +7166,12 @@
         "mergedDescription": "您发送的所有内容已移至另一个对话，答复将在那里发出。",
         "mergedLink": "打开合并后的对话",
         "empty": "暂无内容",
-        "emptyDescription": "第一条消息保存后将立即显示在这里。"
+        "emptyDescription": "第一条消息保存后将立即显示在这里。",
+        "today": "今天",
+        "yesterday": "昨天"
       },
       "attachments": {
         "title": "添加附件",
-        "hint": "每个文件不超过 {size}。支持格式：{types}。",
-        "choose": "选择文件",
-        "selected": "{name}（{size}）",
-        "note": "随文件发送的消息（可选）",
-        "upload": "发送文件",
-        "uploading": "正在发送",
-        "uploaded": "文件已发送",
         "unnamed": "附件",
         "download": "下载",
         "remote": "通过 Telegram 发送",
@@ -7189,10 +7179,8 @@
         "tooLargeLocal": "该文件大小为 {size}，超过此处 {limit} 的上限。",
         "mediaTypeLocal": "不支持 {type} 类型的文件。支持格式：{types}。",
         "downloading": "正在下载",
-        "perTicket": "每个对话最多 {count} 个文件。",
-        "chooseAnother": "选择其他文件",
-        "none": "尚未选择文件",
-        "voice": "语音消息"
+        "voice": "语音消息",
+        "remove": "移除文件"
       },
       "news": {
         "title": "公告",
@@ -7392,6 +7380,26 @@
         "mark": "评 {mark} 分（满分 5）",
         "thanks": "感谢您的评分！",
         "given": "您的评分：{rating} 分（满分 5）。谢谢！"
+      },
+      "title": "支持",
+      "check": {
+        "title": {
+          "ok": "您这边一切正常",
+          "warn": "有需要留意的地方",
+          "bad": "问题可能在这里"
+        },
+        "hint": {
+          "ok": "如果 VPN 仍然无法使用，请在应用中刷新订阅并换一台服务器。仍未解决请联系我们。",
+          "warn": "请查看下方标出的项目。如果不是这个原因，请联系我们。",
+          "bad": "从您的订阅可以看出原因。处理后 VPN 即可使用。"
+        },
+        "maintenance": "正在进行维护",
+        "serversUp": "{count, plural, other {全部 # 台服务器运行正常}}",
+        "serversDown": "{count, plural, other {{total} 台服务器中有 # 台无响应}}：{names}。请在应用中换一台。",
+        "noDevices": "尚未连接任何设备",
+        "devicesFull": "{limit, plural, other {# 个名额已全部占用}} — 新设备将无法连接",
+        "freePlace": "释放名额",
+        "neverOnline": "尚无连接记录"
       }
     },
     "commerce": {

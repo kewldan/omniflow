@@ -232,9 +232,12 @@ test.describe("customer panel", () => {
     await expect(page).toHaveURL(/\/account\/support\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(subject);
 
-    // The picker is ours, in the panel's language, not the browser's own
-    // "Choose File / No file chosen". At rest it is one button: the limits,
-    // the note, and the send button appear once a file is chosen.
+    // The thread is a chat: one composer with one send control. The picker is
+    // ours, in the panel's language, not the browser's own "Choose File / No
+    // file chosen", and a file travels with the message instead of having a
+    // form and a "Send file" button of its own.
+    await expect(page.getByLabel("Your reply")).toBeVisible();
+    await expect(page.getByRole("button", { exact: true, name: "Send" })).toHaveCount(1);
     const picker = page.locator('input[type="file"]');
     if (await picker.count()) {
       await expect(page.getByText("Attach a file", { exact: true }).first()).toBeVisible();
