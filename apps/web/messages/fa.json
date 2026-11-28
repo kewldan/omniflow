@@ -6261,15 +6261,13 @@
       "saved": "منطقه زمانی روی {zone} تنظیم شد"
     },
     "dashboard": {
-      "subscriptions": "اشتراک‌های من",
       "switcher": "انتخاب اشتراک",
-      "all": "همه",
       "empty": "هنوز اشتراکی ندارید",
       "emptyDescription": "پس از خرید، اشتراک با ترافیک، دستگاه‌ها و تاریخ انقضایش اینجا نمایش داده می‌شود.",
       "emptyAction": "مشاهده طرح‌ها"
     },
     "subscription": {
-      "days": "روز",
+      "days": "{count, plural, one {روز} other {روز}}",
       "connect": "اتصال",
       "openOrder": "باز کردن سفارش",
       "renew": "تمدید",
@@ -6303,7 +6301,21 @@
         "payment_pending": "در انتظار پرداخت — سفارش منتظر پرداخت است"
       },
       "onlineNow": "هم‌اکنون متصل",
-      "lastOnline": "آخرین اتصال {when}"
+      "lastOnline": "آخرین اتصال {when}",
+      "connectAnother": "افزودن دستگاه",
+      "addTraffic": "افزودن ترافیک",
+      "manageShort": "مدیریت",
+      "devicesFree": "{count} جای خالی",
+      "devicesFull": "همه جاها پر است",
+      "autoRenew": {
+        "title": "تمدید خودکار",
+        "on": "روشن · {source}",
+        "off": "خاموش",
+        "wallet": "از موجودی",
+        "card": "از کارت"
+      },
+      "tabPending": "در انتظار پرداخت",
+      "tabInactive": "غیرفعال"
     },
     "devices": {
       "title": "دستگاه‌های متصل",
@@ -8199,7 +8211,17 @@
       "pickTitle": "کدام اشتراک را تنظیم کنیم؟",
       "pickNone": "اشتراک متصلی ندارید",
       "pickNoneDescription": "پس از خرید و اتصال اشتراک، سرورها و مسیرها اینجا نمایش داده می‌شوند.",
-      "pickError": "بارگذاری اشتراک‌ها ممکن نشد"
+      "pickError": "بارگذاری اشتراک‌ها ممکن نشد",
+      "summary": {
+        "title": "تنظیمات فعلی VPN",
+        "configure": "تنظیم",
+        "server": "سرور",
+        "on": "روشن",
+        "off": "خاموش",
+        "direct": "بدون VPN",
+        "proxy": "از طریق VPN",
+        "block": "مسدود"
+      }
     }
   },
   "pages": {

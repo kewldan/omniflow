@@ -6261,15 +6261,13 @@
       "saved": "时区已设为 {zone}"
     },
     "dashboard": {
-      "subscriptions": "我的订阅",
       "switcher": "选择订阅",
-      "all": "全部",
       "empty": "暂无订阅",
       "emptyDescription": "购买后，订阅及其流量、设备和到期时间会显示在这里。",
       "emptyAction": "浏览套餐"
     },
     "subscription": {
-      "days": "天",
+      "days": "{count, plural, other {天}}",
       "connect": "连接",
       "openOrder": "打开订单",
       "renew": "续费",
@@ -6303,7 +6301,21 @@
         "payment_pending": "待支付——订单正在等待付款"
       },
       "onlineNow": "当前已连接",
-      "lastOnline": "最近连接：{when}"
+      "lastOnline": "最近连接：{when}",
+      "connectAnother": "添加设备",
+      "addTraffic": "增加流量",
+      "manageShort": "管理",
+      "devicesFree": "剩余 {count} 个",
+      "devicesFull": "名额已满",
+      "autoRenew": {
+        "title": "自动续费",
+        "on": "已开启 · {source}",
+        "off": "已关闭",
+        "wallet": "余额支付",
+        "card": "银行卡支付"
+      },
+      "tabPending": "待支付",
+      "tabInactive": "未生效"
     },
     "devices": {
       "title": "已连接的设备",
@@ -8199,7 +8211,17 @@
       "pickTitle": "要设置哪个订阅？",
       "pickNone": "没有已连接的订阅",
       "pickNoneDescription": "购买并连接订阅后，这里会出现服务器与路由。",
-      "pickError": "无法加载订阅"
+      "pickError": "无法加载订阅",
+      "summary": {
+        "title": "VPN 当前设置",
+        "configure": "设置",
+        "server": "服务器",
+        "on": "已开启",
+        "off": "已关闭",
+        "direct": "不走 VPN",
+        "proxy": "通过 VPN",
+        "block": "已拦截"
+      }
     }
   },
   "pages": {

@@ -28,6 +28,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
@@ -284,6 +285,8 @@ export function SmartSubscriptionScreen({ subscriptionId }: { subscriptionId: st
   // only once it refreshes the subscription.
   const [justSaved, setJustSaved] = useState(false);
   const [intro, setIntro] = useIntro();
+  // The dashboard's summary links to the tab a line belongs to.
+  const initialTab = useSearchParams().get("tab") === "routes" ? "routes" : "servers";
 
   useEffect(() => {
     if (data) {
@@ -357,7 +360,7 @@ export function SmartSubscriptionScreen({ subscriptionId }: { subscriptionId: st
       </div>
       {intro && <IntroCard onClose={() => setIntro(false)} />}
       {justSaved && !dirty && <SavedCard onClose={() => setJustSaved(false)} />}
-      <Tabs defaultValue="servers">
+      <Tabs defaultValue={initialTab}>
         <TabsList className="w-full">
           <TabsTrigger className="flex-1" value="servers">
             {translate("tabServers")}

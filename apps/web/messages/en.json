@@ -6334,15 +6334,13 @@
       "saved": "Timezone set to {zone}"
     },
     "dashboard": {
-      "subscriptions": "My subscriptions",
       "switcher": "Choose a subscription",
-      "all": "All",
       "empty": "No subscription yet",
       "emptyDescription": "Once you buy one it appears here with its traffic, devices, and expiry.",
       "emptyAction": "Browse plans"
     },
     "subscription": {
-      "days": "days",
+      "days": "{count, plural, one {day} other {days}}",
       "connect": "Connect",
       "openOrder": "Open the order",
       "renew": "Renew",
@@ -6376,7 +6374,21 @@
         "payment_pending": "Payment pending — the order is waiting to be paid"
       },
       "onlineNow": "Connected now",
-      "lastOnline": "Last connected {when}"
+      "lastOnline": "Last connected {when}",
+      "connectAnother": "Add a device",
+      "addTraffic": "Add traffic",
+      "manageShort": "Manage",
+      "devicesFree": "{count} free",
+      "devicesFull": "All slots taken",
+      "autoRenew": {
+        "title": "Auto-renew",
+        "on": "On · {source}",
+        "off": "Off",
+        "wallet": "from balance",
+        "card": "from card"
+      },
+      "tabPending": "Awaiting payment",
+      "tabInactive": "Not active"
     },
     "devices": {
       "title": "Connected devices",
@@ -8335,7 +8347,17 @@
       "pickTitle": "Which subscription to set up?",
       "pickNone": "No connected subscription",
       "pickNoneDescription": "Servers and routing appear once a subscription is bought and connected.",
-      "pickError": "Your subscriptions could not be loaded"
+      "pickError": "Your subscriptions could not be loaded",
+      "summary": {
+        "title": "How your VPN works",
+        "configure": "Configure",
+        "server": "Server",
+        "on": "On",
+        "off": "Off",
+        "direct": "Without VPN",
+        "proxy": "Through VPN",
+        "block": "Blocked"
+      }
     }
   },
   "pages": {

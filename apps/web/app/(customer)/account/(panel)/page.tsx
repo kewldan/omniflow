@@ -4,24 +4,22 @@ import { Button } from "@omniflow/ui/button";
 import { cn } from "@omniflow/ui/lib/utils";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
 import useSWR from "swr";
-import { DeviceList } from "@/components/account/device-list";
-import { SmartSubscriptionEntry } from "@/components/account/smart-subscription-entry";
+import type { PlanCatalogue } from "@/components/account/commerce/types";
+import { SmartSummary } from "@/components/account/smart-summary";
 import {
   AccountNotice,
   ListSkeleton,
-  SectionLabel,
   ServiceNotice,
   StaleDataNotice,
 } from "@/components/account/state";
 import {
   type AccountSubscription,
-  primaryAction,
-  SubscriptionCard,
+  phaseTone,
   SubscriptionHero,
 } from "@/components/account/subscription-card";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
+import { useSelectedSubscription } from "@/lib/selected-subscription";
 
 type Overview = {
   customer: { id: string; locale: "en" | "ru"; timezone: string; status: string };
@@ -46,18 +44,19 @@ type Overview = {
  * working, and how long is left. Everything else on the page is reachable from
  * here rather than competing with it.
  *
- * Most customers have exactly one subscription, so when one is on screen —
- * the only one, or the one picked in the switcher — the dashboard opens it out:
- * status, expiry, traffic, and its devices with removal, without a second
- * screen. Several at once stay compact cards.
+ * One subscription is on screen at a time, opened out: status, expiry, traffic,
+ * devices, renewal, and what the VPN is set to do, all within one phone screen.
+ * A customer with several switches between them with tabs that already carry
+ * each one's state, so nothing has to be scrolled through to find the one that
+ * is about to lapse.
  */
 export default function AccountDashboard() {
   const translate = useTranslations("account");
-  const { data, error, isLoading, isValidating, mutate } = useSWR<Overview, ApiError>(
+  const { data, error, isLoading, isValidating } = useSWR<Overview, ApiError>(
     "/v1/account/overview",
     fetcher,
   );
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useSelectedSubscription();
 
   if (isLoading) {
     return <ListSkeleton />;
@@ -99,13 +98,10 @@ export default function AccountDashboard() {
     );
   }
 
-  // The switcher appears only when the installation allows concurrent
-  // subscriptions. A single-subscription installation gets exactly the one-screen
-  // experience it had before, with no selection step to dismiss.
-  const active =
-    data.showSwitcher && selected
-      ? data.subscriptions.filter((subscription) => subscription.id === selected)
-      : data.subscriptions;
+  // A remembered choice can outlive its subscription; the first one stands in.
+  const current =
+    data.subscriptions.find((subscription) => subscription.id === selected) ??
+    data.subscriptions[0];
 
   return (
     <div className="space-y-4">
@@ -119,39 +115,25 @@ export default function AccountDashboard() {
       {data.recovery && <RecoveryCard recovery={data.recovery} />}
       <ReminderCards />
 
-      {data.showSwitcher && data.subscriptions.length > 1 && (
-        <SubscriptionSwitcher
+      {/* The count decides, not the installation's setting: a customer left
+          with two subscriptions by a migration needs the way to the second. */}
+      {data.subscriptions.length > 1 && (
+        <SubscriptionTabs
           onSelect={setSelected}
-          selected={selected}
+          selected={current.id}
           subscriptions={data.subscriptions}
         />
       )}
 
-      {/* With one subscription the page heading already says what this is;
-          the section label and its count of one only repeated it. */}
-      {data.subscriptions.length > 1 && (
-        <div className="flex items-baseline justify-between">
-          <SectionLabel>{translate("dashboard.subscriptions")}</SectionLabel>
-          <span className="font-medium text-[12px] text-subtle-foreground" data-numeric>
-            {data.subscriptions.length}
-          </span>
-        </div>
-      )}
-
       {/* aria-busy lets assistive technology know a background refresh is in
           flight without interrupting whatever it is reading. */}
-      <section aria-busy={isValidating} className="space-y-3">
-        {active.length === 1 ? (
-          <SubscriptionHome
-            degraded={data.degraded}
-            onDevicesChanged={() => void mutate()}
-            subscription={active[0]}
-          />
-        ) : (
-          active.map((subscription) => (
-            <SubscriptionCard key={subscription.id} subscription={subscription} />
-          ))
-        )}
+      <section aria-busy={isValidating}>
+        <SubscriptionHome
+          key={current.id}
+          single={!data.showSwitcher}
+          subscription={current}
+          tabbed={data.subscriptions.length > 1}
+        />
       </section>
     </div>
   );
@@ -160,81 +142,134 @@ export default function AccountDashboard() {
 /**
  * A single subscription, opened out.
  *
- * The subscription as one card with its days left as the headline, followed by
- * its devices. The device list is shown only for
- * a subscription that can be connected: an unpaid, lapsed, or unprovisioned one
- * has no devices to manage, and its card already says what to do instead. It is
- * left out while Remnawave is unreachable too — the stale-data notice above
- * already says so, and a second notice in the list would repeat it.
+ * The subscription as one card with its days left as the headline, then what
+ * its VPN is set to do. The devices are a tile on the card that leads to their
+ * own screen: listed here they pushed everything else below the fold, and three
+ * red "Disconnect" buttons were the loudest thing on the page.
  */
 function SubscriptionHome({
-  degraded,
-  onDevicesChanged,
+  single,
   subscription,
+  tabbed,
 }: {
-  degraded: boolean;
-  onDevicesChanged: () => void;
+  /** The installation keeps one subscription per customer. */
+  single: boolean;
   subscription: AccountSubscription;
+  /** The subscription was picked from the tabs, which already name it. */
+  tabbed: boolean;
 }) {
   return (
-    <div className="space-y-5">
-      <SubscriptionHero subscription={subscription} />
-      {/* The way into the subscription's own servers and routing, here as well
-          as on the subscription's page: the dashboard is where a phone lands. */}
-      <SmartSubscriptionEntry
-        provisioned={subscription.provisioned}
-        subscriptionId={subscription.id}
+    <div className="space-y-4">
+      <SubscriptionHero
+        named={!tabbed}
+        renewHref={useRenewHref(single)}
+        subscription={subscription}
       />
-      {primaryAction(subscription) === "connect" && !degraded && (
-        <DeviceList embedded onChanged={onDevicesChanged} subscription={subscription} />
-      )}
+      <SmartSummary provisioned={subscription.provisioned} subscriptionId={subscription.id} />
     </div>
   );
 }
 
 /**
- * The subscription selector.
+ * Where "Renew" leads.
  *
- * It is a group of toggle buttons rather than a select: there are rarely more
- * than a handful, and seeing all of them at once with their state is the point.
+ * Straight to the customer's own plan with the extension already chosen, when
+ * the catalogue names exactly one plan they hold and may extend; the store
+ * otherwise. With several subscriptions a held plan does not say which one is
+ * meant, so those installations keep the store, where the choice is made. The
+ * catalogue is the same one the store tab reads, so this also has it ready.
  */
-function SubscriptionSwitcher({
+function useRenewHref(single: boolean): string {
+  const { data } = useSWR<PlanCatalogue, ApiError>(single ? "/v1/account/plans" : null, fetcher, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  const held = (data?.items ?? []).filter(
+    (plan) => plan.held && plan.eligible && plan.operations.includes("extension"),
+  );
+  return held.length === 1
+    ? `/account/store/${held[0].planVersionId}?operation=extension`
+    : "/account/store";
+}
+
+/**
+ * The subscriptions as tabs.
+ *
+ * Each tab says how its subscription is doing — the days left, in the colour
+ * of its state — so the row is the overview the list of cards used to be, in
+ * one line instead of a screen per subscription. Two or three share the width;
+ * more scroll sideways rather than shrink below a readable name.
+ *
+ * Toggle buttons rather than ARIA tabs: there is one panel, re-rendered, and
+ * the pressed state says everything a screen reader needs.
+ */
+function SubscriptionTabs({
   onSelect,
   selected,
   subscriptions,
 }: {
-  onSelect: (id: string | null) => void;
-  selected: string | null;
+  onSelect: (id: string) => void;
+  selected: string;
   subscriptions: AccountSubscription[];
 }) {
   const translate = useTranslations("account");
+  // `min-w-0`: a fieldset is as wide as its content by default, which pushed a
+  // third tab off the screen instead of letting the row scroll.
   return (
-    <fieldset className="flex flex-wrap gap-2">
+    <fieldset className="flex min-w-0 gap-1 overflow-x-auto rounded-xl bg-secondary p-1 [scrollbar-width:none]">
       <legend className="sr-only">{translate("dashboard.switcher")}</legend>
-      <Button
-        aria-pressed={selected === null}
-        className={cn(selected === null && "border-primary")}
-        onClick={() => onSelect(null)}
-        size="sm"
-        variant={selected === null ? "secondary" : "outline"}
-      >
-        {translate("dashboard.all")}
-      </Button>
-      {subscriptions.map((subscription) => (
-        <Button
-          aria-pressed={selected === subscription.id}
-          className={cn(selected === subscription.id && "border-primary")}
-          key={subscription.id}
-          onClick={() => onSelect(subscription.id)}
-          size="sm"
-          variant={selected === subscription.id ? "secondary" : "outline"}
-        >
-          {subscription.label}
-        </Button>
-      ))}
+      {subscriptions.map((subscription) => {
+        const tone = phaseTone(subscription);
+        const pressed = subscription.id === selected;
+        return (
+          <button
+            aria-pressed={pressed}
+            className={cn(
+              "flex min-h-12 min-w-[6.5rem] flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-1.5 text-left transition-colors",
+              "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
+              "border",
+              pressed ? "border-border bg-card shadow-sm" : "border-transparent hover:bg-card/50",
+            )}
+            key={subscription.id}
+            onClick={() => onSelect(subscription.id)}
+            type="button"
+          >
+            <span
+              className={cn(
+                "w-full truncate font-medium text-[14px]",
+                !pressed && "text-muted-foreground",
+              )}
+            >
+              {subscription.label}
+            </span>
+            <span
+              className={cn(
+                "flex items-center gap-1.5 text-[12.5px]",
+                tone === "ok" ? "text-muted-foreground" : TAB_TONE[tone].text,
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn("size-1.5 shrink-0 rounded-full", TAB_TONE[tone].dot)}
+              />
+              {subscription.pendingOrderId
+                ? translate("subscription.tabPending")
+                : subscription.daysLeft > 0
+                  ? `${subscription.daysLeft} ${translate("subscription.days", { count: subscription.daysLeft })}`
+                  : translate("subscription.tabInactive")}
+            </span>
+          </button>
+        );
+      })}
     </fieldset>
   );
 }
+
+const TAB_TONE = {
+  bad: { dot: "bg-destructive", text: "text-destructive" },
+  ok: { dot: "bg-primary", text: "text-foreground" },
+  warn: { dot: "bg-warning", text: "text-warning" },
+} as const;
 
 /**
  * Brings back a subscription that ended recently — the web side of the bot's
