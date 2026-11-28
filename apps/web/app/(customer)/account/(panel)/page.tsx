@@ -130,7 +130,6 @@ export default function AccountDashboard() {
       <section aria-busy={isValidating}>
         <SubscriptionHome
           key={current.id}
-          single={!data.showSwitcher}
           subscription={current}
           tabbed={data.subscriptions.length > 1}
         />
@@ -148,12 +147,9 @@ export default function AccountDashboard() {
  * red "Disconnect" buttons were the loudest thing on the page.
  */
 function SubscriptionHome({
-  single,
   subscription,
   tabbed,
 }: {
-  /** The installation keeps one subscription per customer. */
-  single: boolean;
   subscription: AccountSubscription;
   /** The subscription was picked from the tabs, which already name it. */
   tabbed: boolean;
@@ -162,7 +158,7 @@ function SubscriptionHome({
     <div className="space-y-4">
       <SubscriptionHero
         named={!tabbed}
-        renewHref={useRenewHref(single)}
+        renewHref={useRenewHref(subscription, tabbed)}
         subscription={subscription}
       />
       <SmartSummary provisioned={subscription.provisioned} subscriptionId={subscription.id} />
@@ -173,23 +169,31 @@ function SubscriptionHome({
 /**
  * Where "Renew" leads.
  *
- * Straight to the customer's own plan with the extension already chosen, when
- * the catalogue names exactly one plan they hold and may extend; the store
- * otherwise. With several subscriptions a held plan does not say which one is
- * meant, so those installations keep the store, where the choice is made. The
- * catalogue is the same one the store tab reads, so this also has it ready.
+ * Straight to the checkout for the customer's own plan, when the catalogue
+ * names exactly one plan they hold, may extend, and that is this subscription's
+ * — the checkout opens itself from the link. The store otherwise. The
+ * subscription says only its plan's name, so with several subscriptions the
+ * name is what ties one to a plan; the server still decides whether that
+ * extension is allowed. The catalogue is the same one the store tab reads, so
+ * this also has it ready.
  */
-function useRenewHref(single: boolean): string {
-  const { data } = useSWR<PlanCatalogue, ApiError>(single ? "/v1/account/plans" : null, fetcher, {
+function useRenewHref(subscription: AccountSubscription, several: boolean): string {
+  const { data } = useSWR<PlanCatalogue, ApiError>("/v1/account/plans", fetcher, {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   });
   const held = (data?.items ?? []).filter(
-    (plan) => plan.held && plan.eligible && plan.operations.includes("extension"),
+    (plan) =>
+      plan.held &&
+      plan.eligible &&
+      plan.operations.includes("extension") &&
+      (!several || plan.name === subscription.plan),
   );
-  return held.length === 1
-    ? `/account/store/${held[0].planVersionId}?operation=extension`
-    : "/account/store";
+  if (held.length !== 1) {
+    return "/account/store";
+  }
+  const target = several ? `&subscription=${encodeURIComponent(subscription.id)}` : "";
+  return `/account/checkout?renew=${encodeURIComponent(held[0].planVersionId)}${target}`;
 }
 
 /**
@@ -216,7 +220,7 @@ function SubscriptionTabs({
   // `min-w-0`: a fieldset is as wide as its content by default, which pushed a
   // third tab off the screen instead of letting the row scroll.
   return (
-    <fieldset className="flex min-w-0 gap-1 overflow-x-auto rounded-xl bg-secondary p-1 [scrollbar-width:none]">
+    <fieldset className="flex min-w-0 gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1 [scrollbar-width:none]">
       <legend className="sr-only">{translate("dashboard.switcher")}</legend>
       {subscriptions.map((subscription) => {
         const tone = phaseTone(subscription);
@@ -228,7 +232,10 @@ function SubscriptionTabs({
               "flex min-h-12 min-w-[6.5rem] flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-1.5 text-left transition-colors",
               "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
               "border",
-              pressed ? "border-border bg-card shadow-sm" : "border-transparent hover:bg-card/50",
+              // The card's own ground under every tab, selected or not: the
+              // warning and danger tones are text here, and on the grey track
+              // this row used to have they fell short of 4.5:1 in the light theme.
+              pressed ? "border-primary bg-accent/40" : "border-transparent hover:bg-well",
             )}
             key={subscription.id}
             onClick={() => onSelect(subscription.id)}

@@ -8,7 +8,7 @@ import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import {
   FulfillmentNote,
@@ -50,6 +50,25 @@ const LIVE_PHASES = ["pending", "awaiting_action", "succeeded", "provisioning"];
 
 /** Order states the API will still cancel; anything later has money against it. */
 const CANCELLABLE = ["draft", "pending"];
+
+/**
+ * Starts the payment once, on arrival from the checkout.
+ *
+ * Mounted only while the order has no payment yet, so a reload or a return
+ * from the provider's page — when the intent already exists — does not start
+ * another; the ref covers the re-renders in between.
+ */
+function AutoStart({ onStart }: { onStart: () => void }) {
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per arrival; the callback is a new function every render.
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      onStart();
+    }
+  }, []);
+  return null;
+}
 
 /**
  * One order, from payment to provisioning.
@@ -107,6 +126,7 @@ export default function OrderPage() {
       : data.payment.provider
     : data?.preferredProvider || "";
   const urlProvider = search.get("provider") ?? "";
+  const autoPay = search.get("pay") === "1";
   useEffect(() => {
     if (chosenProvider) {
       return;
@@ -306,9 +326,16 @@ export default function OrderPage() {
                 onClick={startPayment}
                 size="lg"
               >
-                {translate("order.payment.start")}
+                {busy && autoPay
+                  ? translate("order.payment.autoStarting")
+                  : translate("order.payment.start")}
               </Button>
             )}
+            {/* Straight from the checkout, whose button already said "Pay": the
+                method is the one chosen there, so the payment starts without a
+                second tap. A card that could be saved is left to the customer,
+                because keeping it is a decision this page still has to ask. */}
+            {autoPay && Boolean(chosenChoice) && !saveable && <AutoStart onStart={startPayment} />}
           </section>
         )
       )}
