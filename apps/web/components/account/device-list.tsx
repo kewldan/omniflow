@@ -4,57 +4,49 @@ import { Button } from "@omniflow/ui/button";
 import { ConfirmDialog } from "@omniflow/ui/confirm-dialog";
 import { Input } from "@omniflow/ui/input";
 import { toast } from "@omniflow/ui/toast";
-import { Laptop, Smartphone, TabletSmartphone } from "lucide-react";
+import { Unplug } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import useSWR from "swr";
 
+import { DeviceFrameArt } from "@/components/account/device-frame";
 import { ReauthNotice, useReauthentication } from "@/components/account/reauth";
 import { AccountNotice, ListSkeleton, SectionLabel } from "@/components/account/state";
 import type { AccountSubscription } from "@/components/account/subscription-card";
 import { useAccount } from "@/lib/account-session";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
+import { systemLabel } from "@/lib/client-apps";
+import { deviceFrame } from "@/lib/device-frame";
 
 type Device = {
   handle: string;
   name?: string;
   platform?: string;
+  /** The system version as the client reported it. */
+  osVersion?: string;
+  /** The VPN client and its version, "Happ 4.12.0". */
+  app?: string;
+  /** When the device was first registered; absent when the panel does not say. */
+  firstSeen?: string;
   lastSeen: string;
   /** The customer's own name for the device. */
   alias?: string;
 };
-/** Picks an icon from the platform the client reported, defaulting to a phone. */
-function deviceIcon(platform: string | undefined) {
-  const value = (platform ?? "").toLowerCase();
-  if (value.includes("mac") || value.includes("win") || value.includes("linux")) {
-    return Laptop;
-  }
-  if (value.includes("pad") || value.includes("tablet")) {
-    return TabletSmartphone;
-  }
-  return Smartphone;
-}
+
+/** How many places the line-up at the top draws; the count under it has the rest. */
+const LINEUP = 5;
 
 /**
  * A subscription's connected devices, with renaming and removal.
  *
- * The devices screen shows it on its own, with the count as the headline. The
- * dashboard embeds it under the subscription when there is only one: most
- * customers have exactly one, and sending them to a second screen to free a
- * slot was a detour. Embedded, the count is left to the subscription above it
- * and the empty state leaves connecting to the Connect button.
+ * Each device is drawn as what it is — the model its client reported, read into
+ * a silhouette by `deviceFrame` — so a customer recognises their own phone
+ * before they read its name. The line-up at the top is the subscription's
+ * places: the devices in them, then the free ones as dashed outlines that lead
+ * to connecting another.
  */
-export function DeviceList({
-  embedded = false,
-  onChanged,
-  subscription,
-}: {
-  embedded?: boolean;
-  /** Called after a removal, so a screen showing the device count can refresh it. */
-  onChanged?: () => void;
-  subscription: AccountSubscription;
-}) {
+export function DeviceList({ subscription }: { subscription: AccountSubscription }) {
   const translate = useTranslations("account");
   const format = useFormatter();
   const key = `/v1/account/subscriptions/${subscription.id}/devices`;
@@ -73,7 +65,6 @@ export function DeviceList({
     try {
       await apiFetch(`${key}/${encodeURIComponent(handle)}`, { method: "DELETE" });
       await mutate();
-      onChanged?.();
       toast.success(translate("devices.removed"));
     } catch (removeError) {
       toast.error((removeError as ApiError).message);
@@ -105,7 +96,6 @@ export function DeviceList({
     try {
       await apiFetch(`${key}?confirm=true`, { method: "DELETE" });
       await mutate();
-      onChanged?.();
       toast.success(translate("devices.removedAll"));
     } catch (removeError) {
       // A stale session is a distinct outcome with a distinct remedy: the
@@ -120,7 +110,7 @@ export function DeviceList({
   }
 
   if (isLoading) {
-    return <ListSkeleton rows={embedded ? 2 : undefined} />;
+    return <ListSkeleton />;
   }
   if (error) {
     // A subscription that is not provisioned yet has no device list to read, and
@@ -151,6 +141,13 @@ export function DeviceList({
   }
 
   const devices = data?.items ?? [];
+  const day = (value: string) =>
+    format.dateTime(new Date(value), { day: "numeric", month: "short" });
+  const connect = `/account/subscriptions/${subscription.id}/connect`;
+  // Places still empty; none to draw where the plan does not count them.
+  const free = subscription.devices.unlimited
+    ? 0
+    : Math.max(0, (subscription.devices.limit ?? 0) - devices.length);
   const usage = subscription.devices.unlimited
     ? translate("subscription.devicesUnlimited", { used: devices.length })
     : translate("subscription.devicesUsed", {
@@ -160,34 +157,48 @@ export function DeviceList({
 
   return (
     <div className="space-y-4">
-      {/* Embedded, the subscription right above already says how many slots
-          are taken, so the list starts at its heading. */}
-      {embedded ? (
-        <SectionLabel>{translate("devices.title")}</SectionLabel>
-      ) : (
-        <>
-          <div className="rounded-lg border border-border bg-card p-4">
-            <div className="flex items-baseline justify-between">
-              <span className="font-bold text-[30px] leading-none tracking-[-0.04em]" data-numeric>
-                {devices.length}
-              </span>
-              <span className="text-[12.5px] text-subtle-foreground">{usage}</span>
-            </div>
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        {(devices.length > 0 || free > 0) && (
+          <div className="flex items-end justify-center gap-1">
+            {devices.slice(0, LINEUP).map((device) => (
+              <DeviceFrameArt
+                className="shrink-0 animate-rise"
+                frame={deviceFrame(device.platform, device.name)}
+                key={device.handle}
+                size={56}
+              />
+            ))}
+            {Array.from(
+              { length: Math.min(free, LINEUP - Math.min(devices.length, LINEUP)) },
+              (_, index) => (
+                <Link
+                  aria-label={translate("devices.connect")}
+                  className="shrink-0 rounded-lg"
+                  href={connect}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: empty places have no identity
+                  key={index}
+                >
+                  <DeviceFrameArt frame={deviceFrame("", "")} ghost size={56} />
+                </Link>
+              ),
+            )}
           </div>
-          <SectionLabel>{translate("devices.title")}</SectionLabel>
-        </>
-      )}
+        )}
+        <div className="flex items-baseline justify-between">
+          <span className="font-bold text-[30px] leading-none tracking-[-0.04em]" data-numeric>
+            {devices.length}
+          </span>
+          <span className="text-[12.5px] text-subtle-foreground">{usage}</span>
+        </div>
+      </div>
+      <SectionLabel>{translate("devices.title")}</SectionLabel>
 
       {devices.length === 0 ? (
         <AccountNotice
           action={
-            embedded ? undefined : (
-              <Button asChild>
-                <Link href={`/account/subscriptions/${subscription.id}/connect`}>
-                  {translate("devices.connect")}
-                </Link>
-              </Button>
-            )
+            <Button asChild>
+              <Link href={connect}>{translate("devices.connect")}</Link>
+            </Button>
           }
           description={translate("devices.emptyDescription")}
           title={translate("devices.empty")}
@@ -197,12 +208,13 @@ export function DeviceList({
         // a stack of boxes read as a grid of squares.
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
           {devices.map((device) => {
-            const Icon = deviceIcon(device.platform);
             return (
               <li className="flex animate-rise items-center gap-3 px-4 py-3" key={device.handle}>
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
-                  <Icon aria-hidden className="size-[19px] text-muted-foreground" />
-                </span>
+                <DeviceFrameArt
+                  className="shrink-0"
+                  frame={deviceFrame(device.platform, device.name)}
+                  size={56}
+                />
                 <div className="min-w-0 flex-1">
                   {renaming === device.handle ? (
                     <form
@@ -236,29 +248,43 @@ export function DeviceList({
                       {device.alias || device.name || translate("devices.unknown")}
                     </button>
                   )}
-                  {/* The model, when a name of the customer's own replaced it,
-                      and the date, on one line. A date, not a timestamp: the
-                      customer needs to recognise their own device, not to be
-                      handed a movement log. */}
+                  {/* What tells two devices apart: the model, when a name of
+                      the customer's own replaced it, then the system and the
+                      client that runs on it. */}
                   <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
                     {[
                       device.alias && device.name ? device.name : null,
-                      format.dateTime(new Date(device.lastSeen), {
-                        day: "numeric",
-                        month: "short",
-                      }),
+                      systemLabel(device.platform, device.osVersion),
+                      device.app,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  {/* Dates, not timestamps: the customer needs to recognise
+                      their own device, not to be handed a movement log. */}
+                  <p className="truncate text-[12.5px] text-subtle-foreground">
+                    {[
+                      device.firstSeen
+                        ? translate("devices.added", { date: day(device.firstSeen) })
+                        : null,
+                      translate("devices.active", { date: day(device.lastSeen) }),
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
                 </div>
+                {/* An icon, so the lines beside it have room to say which
+                    device this is; the dialog that follows names the action. */}
                 <Button
+                  aria-label={translate("devices.remove")}
+                  className="shrink-0"
                   disabled={busy}
                   onClick={() => setPendingHandle(device.handle)}
-                  size="sm"
+                  size="icon"
+                  title={translate("devices.remove")}
                   variant="destructive-ghost"
                 >
-                  {translate("devices.remove")}
+                  <Unplug aria-hidden />
                 </Button>
               </li>
             );
@@ -281,11 +307,9 @@ export function DeviceList({
         </Button>
       )}
 
-      {!embedded && (
-        <p className="rounded-lg border border-border bg-card p-4 text-[12.5px] text-muted-foreground leading-relaxed">
-          {translate("devices.hint")}
-        </p>
-      )}
+      <p className="rounded-lg border border-border bg-card p-4 text-[12.5px] text-muted-foreground leading-relaxed">
+        {translate("devices.hint")}
+      </p>
 
       <ConfirmDialog
         cancelLabel={translate("actions.cancel")}

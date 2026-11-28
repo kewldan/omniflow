@@ -611,9 +611,12 @@ itself. The overview carries it as `recovery`.
 
 ### Connecting a device
 
-The connect screen exists to move one string onto another device. It offers a
-deep link per documented client, a QR code rendered in the browser, and the raw
-link with a copy button. The client list comes from the same table the bot
+The connect screen exists to move one string onto another device, in three
+numbered steps: install the application, add the subscription, turn the VPN on.
+It opens on the device it is read on, offers a deep link to the chosen client —
+or, for another device, a QR code rendered in the browser and the raw link with
+a copy button — and then watches the device list to say when the new device has
+connected. The client list comes from the same table the bot
 renders, so a customer who reads one recommendation in the chat and a different
 one in the browser is impossible by construction.
 
@@ -645,7 +648,9 @@ device. A device is named by an opaque handle — a truncated digest the server
 resolves back by hashing its own current list — so removing one never requires
 the caller to hold the identifier being acted on. Last-seen is a date rather than
 a precise instant: enough to recognise your own laptop, not enough to build a
-movement log from.
+movement log from. The system version, the VPN client with its version, and the
+day the device was first registered are returned for the same purpose (`osVersion`,
+`app`, `firstSeen`).
 
 Subscription links are credentials, so the connect screen fetches one on demand
 rather than the dashboard carrying it, and the QR code is generated in the
