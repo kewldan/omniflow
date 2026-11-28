@@ -20,12 +20,21 @@ import (
 // the server can resolve back, the name is whatever the client reported about
 // itself, and the timestamp is a date rather than a precise last-seen instant —
 // enough for the customer to recognise their own laptop, not enough to build a
-// movement log out of.
+// movement log out of. The system version, the application, and the day the
+// device first connected are there for the same reason: two phones of one
+// model are told apart by what runs on them and when they were added.
 type Device struct {
 	Handle   string
 	Name     string
 	Platform string
-	LastSeen time.Time
+	// OSVersion is the system version as the client reported it; may be empty.
+	OSVersion string
+	// App is the VPN client and its version, "Happ 4.12.0"; empty when the
+	// client did not name itself.
+	App string
+	// FirstSeen is when the device was first registered; zero when unknown.
+	FirstSeen time.Time
+	LastSeen  time.Time
 	// Alias is the customer's own name for the device, kept by Omniflow
 	// beside the panel's list. Empty when they never named it.
 	Alias string
@@ -128,13 +137,41 @@ func projectDevices(devices remnawave.Devices) []Device {
 	projected := make([]Device, 0, len(devices.Devices))
 	for _, device := range devices.Devices {
 		projected = append(projected, Device{
-			Handle:   commerce.DeviceHandle(device.HWID),
-			Name:     firstNonEmpty(device.DeviceModel, device.Platform),
-			Platform: derefString(device.Platform),
-			LastSeen: device.UpdatedAt.UTC(),
+			Handle:    commerce.DeviceHandle(device.HWID),
+			Name:      firstNonEmpty(device.DeviceModel, device.Platform),
+			Platform:  derefString(device.Platform),
+			OSVersion: strings.TrimSpace(derefString(device.OSVersion)),
+			App:       clientApp(derefString(device.UserAgent)),
+			FirstSeen: device.CreatedAt.UTC(),
+			LastSeen:  device.UpdatedAt.UTC(),
 		})
 	}
 	return projected
+}
+
+// clientApp reads a VPN client's name and version out of its user agent.
+//
+// The clients in use agree on the first two fields and on nothing after them —
+// "Happ/4.12.0/ios/2606121423535", "INCY/3.9.9/android Dalvik/2.1.0" — so only
+// those are read. An agent that does not start with a name answers "", and one
+// without a version answers the name alone: a line the customer reads has to
+// be something the client said, not something guessed from the rest.
+func clientApp(userAgent string) string {
+	fields := strings.SplitN(strings.TrimSpace(userAgent), "/", 3)
+	name := strings.TrimSpace(fields[0])
+	// A browser that fetched the link calls itself Mozilla; that is not a client.
+	if name == "" || name == "Mozilla" || utf8.RuneCountInString(name) > 32 ||
+		strings.ContainsAny(name, " \t(;") {
+		return ""
+	}
+	if len(fields) < 2 {
+		return name
+	}
+	version, _, _ := strings.Cut(strings.TrimSpace(fields[1]), " ")
+	if version == "" || utf8.RuneCountInString(version) > 16 || !strings.ContainsAny(version[:1], "0123456789") {
+		return name
+	}
+	return name + " " + version
 }
 
 // RemoveDevice disconnects one device by its handle.

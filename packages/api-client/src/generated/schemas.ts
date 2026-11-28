@@ -13390,6 +13390,20 @@ export const ListAccountDevicesResponse = zod.object({
       handle: zod.string().describe("Opaque reference. Never the hardware identifier."),
       name: zod.string().optional(),
       platform: zod.string().optional(),
+      osVersion: zod
+        .string()
+        .optional()
+        .describe("The system version as the client reported it; empty when it did not."),
+      app: zod
+        .string()
+        .optional()
+        .describe(
+          "The VPN client and its version, read from its user agent, e.g. `Happ 4.12.0`; empty when the client did not name itself.",
+        ),
+      firstSeen: zod.iso
+        .datetime({ offset: true })
+        .optional()
+        .describe("When the device was first registered; absent when the panel does not say."),
       lastSeen: zod.iso.datetime({ offset: true }),
       alias: zod
         .string()

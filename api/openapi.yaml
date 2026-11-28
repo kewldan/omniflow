@@ -11020,6 +11020,9 @@ components:
               handle: {type: string, description: "Opaque reference. Never the hardware identifier."}
               name: {type: string}
               platform: {type: string}
+              osVersion: {type: string, description: "The system version as the client reported it; empty when it did not."}
+              app: {type: string, description: "The VPN client and its version, read from its user agent, e.g. `Happ 4.12.0`; empty when the client did not name itself."}
+              firstSeen: {type: string, format: date-time, description: "When the device was first registered; absent when the panel does not say."}
               lastSeen: {type: string, format: date-time}
               alias: {type: string, description: "The customer's own name for the device; empty when unnamed."}
     AccountMoney:

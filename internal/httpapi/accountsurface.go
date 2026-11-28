@@ -521,10 +521,17 @@ func (handlers *AccountHandlers) listDevices(writer http.ResponseWriter, request
 	}
 	items := make([]map[string]any, 0, len(devices))
 	for _, device := range devices {
-		items = append(items, map[string]any{
+		item := map[string]any{
 			"handle": device.Handle, "name": device.Name, "platform": device.Platform, "alias": device.Alias,
+			"osVersion": device.OSVersion, "app": device.App,
 			"lastSeen": device.LastSeen.Format(time.RFC3339),
-		})
+		}
+		// A panel that reports no registration time sends the zero instant,
+		// which would read as a device added in the year one.
+		if !device.FirstSeen.IsZero() && device.FirstSeen.Year() > 2000 {
+			item["firstSeen"] = device.FirstSeen.Format(time.RFC3339)
+		}
+		items = append(items, item)
 	}
 	writeJSON(writer, http.StatusOK, map[string]any{"items": items})
 }

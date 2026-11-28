@@ -6854,11 +6854,20 @@ type AccountDeviceList struct {
 		// Alias The customer's own name for the device; empty when unnamed.
 		Alias *string `json:"alias,omitempty"`
 
+		// App The VPN client and its version, read from its user agent, e.g. `Happ 4.12.0`; empty when the client did not name itself.
+		App *string `json:"app,omitempty"`
+
+		// FirstSeen When the device was first registered; absent when the panel does not say.
+		FirstSeen *time.Time `json:"firstSeen,omitempty"`
+
 		// Handle Opaque reference. Never the hardware identifier.
 		Handle   string    `json:"handle"`
 		LastSeen time.Time `json:"lastSeen"`
 		Name     *string   `json:"name,omitempty"`
-		Platform *string   `json:"platform,omitempty"`
+
+		// OsVersion The system version as the client reported it; empty when it did not.
+		OsVersion *string `json:"osVersion,omitempty"`
+		Platform  *string `json:"platform,omitempty"`
 	} `json:"items"`
 }
 
