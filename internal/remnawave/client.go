@@ -290,11 +290,15 @@ type Devices struct {
 }
 
 type Device struct {
-	HWID        string    `json:"hwid"`
-	Platform    *string   `json:"platform"`
-	OSVersion   *string   `json:"osVersion"`
-	DeviceModel *string   `json:"deviceModel"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	HWID        string  `json:"hwid"`
+	Platform    *string `json:"platform"`
+	OSVersion   *string `json:"osVersion"`
+	DeviceModel *string `json:"deviceModel"`
+	// UserAgent is what the VPN client called itself when it last fetched the
+	// subscription: its name, its version, then whatever else it adds.
+	UserAgent *string   `json:"userAgent"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Error codes the panel puts in the `errorCode` field of a failure body. Only

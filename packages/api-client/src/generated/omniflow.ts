@@ -5917,6 +5917,12 @@ export type AccountDeviceListItemsItem = {
   handle: string;
   name?: string;
   platform?: string;
+  /** The system version as the client reported it; empty when it did not. */
+  osVersion?: string;
+  /** The VPN client and its version, read from its user agent, e.g. `Happ 4.12.0`; empty when the client did not name itself. */
+  app?: string;
+  /** When the device was first registered; absent when the panel does not say. */
+  firstSeen?: string;
   lastSeen: string;
   /** The customer's own name for the device; empty when unnamed. */
   alias?: string;
