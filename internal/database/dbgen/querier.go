@@ -3045,6 +3045,9 @@ type Querier interface {
 	// The customer's own locale and timezone. Both are validated in Go against the
 	// supported set before they reach here.
 	UpdateAccountProfile(ctx context.Context, arg UpdateAccountProfileParams) (User, error)
+	// The customer's timezone alone, leaving the locale and the bot's language
+	// preference as they are. The zone is validated in Go before it reaches here.
+	UpdateAccountTimezone(ctx context.Context, arg UpdateAccountTimezoneParams) (User, error)
 	// Preferences are merged rather than replaced, so a panel that only knows about
 	// one key cannot silently drop the others when it saves.
 	UpdateAdminUserPreferences(ctx context.Context, arg UpdateAdminUserPreferencesParams) (AdminUser, error)

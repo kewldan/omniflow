@@ -230,9 +230,9 @@ and `start == end` means there is no window at all — which is how turning quie
 hours off is expressed on both surfaces.
 
 <Note>
-  The timezone the window is evaluated in is the account's, and the customer
-  preferences screen neither shows nor changes it. A customer setting 23:00–08:00
-  in the browser is setting it in whatever timezone their account already carries.
+  The timezone the window is evaluated in is the account's. The cabinet stores the
+  device's zone for an account still on `UTC` the first time it loads, and the
+  preferences screen and the bot's settings both let the customer change it.
 </Note>
 
 ### The frequency cap

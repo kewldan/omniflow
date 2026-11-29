@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, type ReactNode, useContext, useEffect, useMemo } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import useSWR, { preload } from "swr";
 
-import { type ApiError, fetcher } from "./api";
+import { type ApiError, apiFetch, fetcher } from "./api";
+import { detectedTimeZone, zoneToAdopt } from "./browser-timezone";
 
 /** Mirrors the AccountCustomer schema in api/openapi.yaml. */
 export type AccountCustomer = {
@@ -84,6 +85,27 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     preload(ACCOUNT_OVERVIEW, fetcher).catch(() => undefined);
   }, []);
+
+  // An account still on the UTC it started with takes the browser's zone, so
+  // the bot writes its dates in the customer's own time. One attempt per page
+  // load: a refusal is not worth repeating on every revalidation. The request
+  // sends no locale, which leaves the language — and the bot's "follow
+  // Telegram" — as it is.
+  const adoptTried = useRef(false);
+  const storedZone = data?.customer.status === "active" ? data.customer.timezone : undefined;
+  useEffect(() => {
+    if (adoptTried.current || storedZone === undefined) {
+      return;
+    }
+    const zone = zoneToAdopt(storedZone, detectedTimeZone());
+    if (!zone) {
+      return;
+    }
+    adoptTried.current = true;
+    apiFetch("/v1/account/me", { body: JSON.stringify({ timezone: zone }), method: "PATCH" })
+      .then(() => mutate())
+      .catch(() => undefined);
+  }, [storedZone, mutate]);
 
   const value = useMemo<AccountState>(
     () => ({

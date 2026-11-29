@@ -10775,7 +10775,8 @@ components:
                 again.
     AccountProfileInput:
       type: object
-      required: [locale, timezone]
+      description: Without a locale only the timezone changes; the language and the bot's language preference stay as they are.
+      required: [timezone]
       properties:
         locale: {type: string, enum: [ru, en]}
         timezone: {type: string}

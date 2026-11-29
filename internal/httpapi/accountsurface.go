@@ -53,9 +53,17 @@ func (handlers *AccountHandlers) updateProfile(writer http.ResponseWriter, reque
 	if !decodeJSON(writer, request, &body) {
 		return
 	}
-	updated, err := handlers.account.UpdateProfile(
-		request.Context(), principal.Customer.ID, body.Locale, body.Timezone,
-	)
+	// A body without a locale changes the timezone alone: the panel sends one
+	// when it adopts the browser's zone, and must not touch the language.
+	var updated accountpg.Customer
+	var err error
+	if body.Locale == "" {
+		updated, err = handlers.account.UpdateTimezone(request.Context(), principal.Customer.ID, body.Timezone)
+	} else {
+		updated, err = handlers.account.UpdateProfile(
+			request.Context(), principal.Customer.ID, body.Locale, body.Timezone,
+		)
+	}
 	if handlers.writeAccountError(writer, request, err) {
 		return
 	}

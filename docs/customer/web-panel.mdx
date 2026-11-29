@@ -1260,6 +1260,15 @@ account's current language, because that route takes both and a timezone change
 must not reset the language. Every account starts on `UTC`, which is why the
 control is next to the window it governs rather than on the profile screen.
 
+An account still on `UTC` does not wait for that screen: the first time the
+cabinet — in a browser or as the Telegram Mini App — loads it, it stores the
+zone the device reports, once per page load. That request sends the timezone
+without a locale, and `PATCH /v1/account/me` then changes the zone alone, so a
+customer whose bot follows Telegram's language keeps that. A zone the customer
+chose is never replaced; only `UTC` is, because it cannot be told apart from
+"never chosen". The bot writes its dates in this zone too, and in the
+installation's `branding.timezone` while the account is still on `UTC`.
+
 Consent is append-only: a change records a new decision with the surface and
 policy version that made it, so the question "when did this person opt in, and
 where" always has an answer, and a row is written on every unsubscribe even when
