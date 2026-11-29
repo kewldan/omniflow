@@ -6690,8 +6690,7 @@
       "contacts": {
         "title": "How we reach you",
         "unavailable": "Contact channels aren't available here",
-        "empty": "No addresses yet",
-        "emptyDescription": "Add an email address, a phone number, or a Telegram username and we'll use it for the messages you allow below.",
+        "emptyDescription": "We reach you through Telegram only. Add an e-mail, a phone or a Telegram name to receive the messages you allow.",
         "valueUnavailable": "Address unavailable",
         "verified": "Verified",
         "unverified": "Not verified",
@@ -6754,7 +6753,14 @@
           "marketing": "Set by the contact addresses above — turn the flag off on each one to withdraw it.",
           "profiling": "Using your history to decide which offers you are shown."
         },
-        "purposeHintUnknown": "Recorded by another part of this service."
+        "purposeHintUnknown": "Recorded by another part of this service.",
+        "provenanceImported": "Accepted in the previous service",
+        "source": {
+          "telegram_bot": "the Telegram bot",
+          "web_panel": "the account",
+          "account_web": "the account",
+          "customer_web": "the account"
+        }
       },
       "export": {
         "title": "Download your data",
@@ -6791,7 +6797,8 @@
         "savedAt": "Prepared at {time} and saved to your device.",
         "redactionsChanged": "The file leaves out more than this page listed. What it actually excludes: {items}",
         "truncated": "These sections were long and were cut short: {sections}. Ask support if you need them in full.",
-        "rateHint": "Up to three exports an hour."
+        "rateHint": "Up to three exports an hour.",
+        "contents": "What the file holds and what it leaves out"
       },
       "deletion": {
         "title": "Delete my account",

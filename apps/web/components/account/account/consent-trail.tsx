@@ -40,6 +40,23 @@ export function ConsentTrail({ consents }: { consents: PrivacyOverview["consents
       : translate("consents.purposeHintUnknown");
   }
 
+  /**
+   * Where and under which terms a decision was recorded, in words. The record
+   * keeps a surface's code — `telegram_bot`, `web_panel`, an importer's own tag
+   * — and the trail used to print it as it was stored.
+   */
+  function provenance(record: { source: string; policyVersion: string }): string {
+    // Carried over from another system: its terms were that system's, and its
+    // version label means nothing here.
+    if (record.source.includes(":")) {
+      return translate("consents.provenanceImported");
+    }
+    const source = translate.has(`consents.source.${record.source}`)
+      ? translate(`consents.source.${record.source}`)
+      : record.source;
+    return translate("consents.provenance", { source, version: record.policyVersion });
+  }
+
   const decided = PURPOSES.filter((purpose) => purpose in consents.current);
   const extra = Object.keys(consents.current).filter(
     (purpose) => !PURPOSES.includes(purpose as (typeof PURPOSES)[number]),
@@ -88,12 +105,7 @@ export function ConsentTrail({ consents }: { consents: PrivacyOverview["consents
                       purpose: purposeLabel(record.purpose),
                     })}
                   </p>
-                  <p className="mt-0.5 text-[12px] text-subtle-foreground">
-                    {translate("consents.provenance", {
-                      source: record.source,
-                      version: record.policyVersion,
-                    })}
-                  </p>
+                  <p className="mt-0.5 text-[12px] text-subtle-foreground">{provenance(record)}</p>
                 </div>
                 <span className="shrink-0 text-[12.5px] text-subtle-foreground">
                   {format.dateTime(new Date(record.occurredAt), {

@@ -16,9 +16,9 @@ import { fetcher } from "@/lib/api";
  * The personal-data screen.
  *
  * Everything a customer can do about the data this installation holds lives on
- * one page, in the order the questions get asked: what state is my account in,
- * how can you reach me, what have I agreed to, what do you actually hold, and
- * how do I leave. Splitting these across routes would make the last one — the
+ * one page, in the order the questions get asked: what state is my account in
+ * — when it is in any but the ordinary one — how can you reach me, what have I
+ * agreed to, what do you actually hold, and how do I leave. Splitting these across routes would make the last one — the
  * one people arrive angry looking for — the hardest to find.
  *
  * Contact channels load themselves rather than arriving with the overview,
@@ -63,10 +63,28 @@ export default function PrivacyPage() {
     );
   }
 
+  // An account in good standing with nothing scheduled has no state to
+  // report, and a card saying so was the first thing on a screen people open
+  // to do something else. Anything else — suspended, deleted, a date set — is
+  // said first.
+  const { retention } = data;
+  const notable =
+    retention.status !== "active" ||
+    Boolean(
+      retention.suspendedAt ||
+        retention.deletedAt ||
+        retention.anonymizedAt ||
+        retention.retentionUntil,
+    );
+
   return (
     <div className="animate-step-in space-y-5">
-      <SectionLabel>{translate("retention.title")}</SectionLabel>
-      <RetentionState retention={data.retention} />
+      {notable && (
+        <>
+          <SectionLabel>{translate("retention.title")}</SectionLabel>
+          <RetentionState retention={retention} />
+        </>
+      )}
 
       <SectionLabel>{translate("contacts.title")}</SectionLabel>
       <Suspense fallback={<ListSkeleton rows={2} />}>

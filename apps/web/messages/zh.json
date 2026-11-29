@@ -6617,8 +6617,7 @@
       "contacts": {
         "title": "联系方式",
         "unavailable": "此处不提供联系渠道",
-        "empty": "暂无地址",
-        "emptyDescription": "添加电子邮箱、手机号或 Telegram 用户名，我们会用它向您发送下方允许的消息。",
+        "emptyDescription": "目前我们只通过 Telegram 与您联系。添加邮箱、电话或 Telegram 用户名，即可接收您允许的消息。",
         "valueUnavailable": "地址不可用",
         "verified": "已验证",
         "unverified": "未验证",
@@ -6681,7 +6680,14 @@
           "marketing": "由上方的联系地址决定——在每个地址上关闭该选项即可撤回。",
           "profiling": "根据您的历史记录决定向您展示哪些优惠。"
         },
-        "purposeHintUnknown": "由本服务的其他部分记录。"
+        "purposeHintUnknown": "由本服务的其他部分记录。",
+        "provenanceImported": "在之前的服务中已同意",
+        "source": {
+          "telegram_bot": "Telegram 机器人",
+          "web_panel": "个人账户",
+          "account_web": "个人账户",
+          "customer_web": "个人账户"
+        }
       },
       "export": {
         "title": "下载您的数据",
@@ -6718,7 +6724,8 @@
         "savedAt": "已于 {time} 生成并保存到您的设备。",
         "redactionsChanged": "文件排除的内容比此页面列出的更多。实际排除的内容：{items}",
         "truncated": "以下部分内容过长，已被截断：{sections}。如需完整内容，请联系客服。",
-        "rateHint": "每小时最多导出三次。"
+        "rateHint": "每小时最多导出三次。",
+        "contents": "文件包含什么、不包含什么"
       },
       "deletion": {
         "title": "删除我的账户",

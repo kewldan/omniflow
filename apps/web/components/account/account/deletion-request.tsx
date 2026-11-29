@@ -175,8 +175,7 @@ export function DeletionRequest({
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div>
-        <p className="font-medium text-[13.5px]">{translate("deletion.title")}</p>
-        <p className="mt-1 text-[12.5px] text-muted-foreground leading-relaxed">
+        <p className="text-[13px] text-muted-foreground leading-relaxed">
           {translate("deletion.description")}
         </p>
         <p className="mt-1.5 text-[12.5px] text-muted-foreground leading-relaxed">

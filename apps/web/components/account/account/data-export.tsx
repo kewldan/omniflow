@@ -119,37 +119,46 @@ export function DataExport({ preview }: { preview: PrivacyOverview["export"] }) 
 
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">
-      <div>
-        <p className="font-medium text-[13.5px]">{translate("export.title")}</p>
-        <p className="mt-1 text-[12.5px] text-muted-foreground leading-relaxed">
-          {translate("export.description")}
-        </p>
-      </div>
+      <p className="text-[13px] text-muted-foreground leading-relaxed">
+        {translate("export.description")}
+      </p>
 
-      <div>
-        <p className="text-[12.5px] text-subtle-foreground">{translate("export.includes")}</p>
-        <ul className="mt-1.5 flex flex-wrap gap-1.5">
-          {preview.sections.map((section) => (
-            <li
-              className="rounded-xs bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground"
-              key={section}
-            >
-              {translate(`export.section.${section}`)}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* What the file holds and what it leaves out is told before it is
+          asked for, as it always was; it is one press away, because the two
+          lists are longer than everything else on this card. */}
+      <details className="group rounded-lg border border-border">
+        <summary className="cursor-pointer px-3 py-2.5 font-medium text-[13px] focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2">
+          {translate("export.contents")}
+        </summary>
+        <div className="space-y-3 border-border border-t px-3 py-3">
+          <div>
+            <p className="text-[12.5px] text-subtle-foreground">{translate("export.includes")}</p>
+            <ul className="mt-1.5 flex flex-wrap gap-1.5">
+              {preview.sections.map((section) => (
+                <li
+                  className="rounded-xs bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground"
+                  key={section}
+                >
+                  {translate(`export.section.${section}`)}
+                </li>
+              ))}
+            </ul>
+          </div>
 
-      <div>
-        <p className="text-[12.5px] text-subtle-foreground">{translate("export.excludes")}</p>
-        <ul className="mt-1.5 space-y-1">
-          {preview.redactions.map((redaction) => (
-            <li className="text-[12.5px] text-muted-foreground leading-relaxed" key={redaction}>
-              {translate(`export.redaction.${redaction}`)}
-            </li>
-          ))}
-        </ul>
-      </div>
+          <div>
+            <p className="text-[12.5px] text-subtle-foreground">{translate("export.excludes")}</p>
+            <ul className="mt-1.5 space-y-1">
+              {preview.redactions.map((redaction) => (
+                <li className="text-[12.5px] text-muted-foreground leading-relaxed" key={redaction}>
+                  {translate.has(`export.redaction.${redaction}`)
+                    ? translate(`export.redaction.${redaction}`)
+                    : redaction}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </details>
 
       {!preview.contactValuesAvailable && (
         <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-[12.5px] leading-relaxed">
