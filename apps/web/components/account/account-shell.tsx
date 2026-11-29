@@ -45,6 +45,8 @@ const UNTITLED_SECTIONS: Record<string, string> = {
   "/account/referrals": "account.referralSwitch.title",
   "/account/referrals/partner": "account.referralSwitch.title",
   "/account/gifts": "nav.gifts",
+  "/account/bonuses": "nav.bonuses",
+  "/account/bonuses/loyalty": "account.loyalty.title",
   "/account/security": "nav.security",
   "/account/wallet": "nav.wallet",
   "/account/renewal": "nav.renewal",
@@ -72,9 +74,10 @@ const SECTIONS: [prefix: string, tab: string][] = [
   ["/account/preferences", "profile"],
   ["/account/security", "profile"],
   ["/account/privacy", "profile"],
-  ["/account/referrals", "profile"],
-  ["/account/gifts", "profile"],
-  ["/account/offers", "profile"],
+  ["/account/bonuses", "bonuses"],
+  ["/account/referrals", "bonuses"],
+  ["/account/gifts", "bonuses"],
+  ["/account/offers", "bonuses"],
   ["/account/renewal", "profile"],
 ];
 
@@ -264,7 +267,7 @@ function DesktopSidebar({
         <span className="text-[12px] text-subtle-foreground">{translate("nav.subtitle")}</span>
       </div>
 
-      <nav aria-label={translate("nav.tabs")} className="flex-1 overflow-y-auto px-3 pb-4">
+      <nav aria-label={translate("nav.tabs")} className="flex-1 overflow-y-auto px-3 pb-2">
         {groups.map((group) => (
           <div key={group.key}>
             {group.key === "main" ? null : (
@@ -283,7 +286,9 @@ function DesktopSidebar({
                     href={item.href}
                     icon={item.icon}
                     key={item.href}
-                    label={translate(navKey(item.key))}
+                    // Under its own heading the rewards overview is named for
+                    // what it is, not a second "Rewards".
+                    label={translate(item.key === "bonuses" ? "nav.overview" : navKey(item.key))}
                     pathname={pathname}
                   />
                 ))}
@@ -524,7 +529,10 @@ function TabBar({ pathname, tabs }: { pathname: string; tabs: typeof TABS }) {
                   </span>
                 )}
               </span>
-              <span className="font-medium text-[11px]">{translate(navKey(tab.key))}</span>
+              {/* Four labels have room for 11px; five do not on a 360px phone. */}
+              <span className="font-medium" style={{ fontSize: tabs.length > 4 ? 10 : 11 }}>
+                {translate(navKey(tab.key))}
+              </span>
             </Link>
           );
         })}

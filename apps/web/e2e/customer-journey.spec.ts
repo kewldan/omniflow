@@ -135,6 +135,8 @@ test.describe("customer journey", () => {
       "/account/support",
       "/account/support/new",
       "/account/news",
+      "/account/bonuses",
+      "/account/bonuses/loyalty",
       "/account/referrals",
       "/account/profile",
       "/account/preferences",

@@ -542,7 +542,7 @@ POST /v1/panel/loyalty/programs
 
 ### Что видит клиент
 
-`/account/referrals` отображает лестницу, ступень клиента, метрику, по которой
+`/account/bonuses/loyalty` отображает лестницу, ступень клиента, метрику, по которой
 принято решение, расстояние до следующей ступени и процент пройденной текущей
 полосы. Он читает тот уровень, который **назван** в позиции, а не пересчитывает
 его, потому что клиент внутри льготного периода удерживает уровень, который его
@@ -601,7 +601,7 @@ POST /v1/panel/loyalty/programs
 снятие попадает в аудит как `panel.loyalty_group.removed`. У клиента может быть
 заработанный уровень и сколько угодно групп;
 `GET /v1/panel/customers/{customerID}/loyalty` возвращает их в `groups`, а
-клиент видит свои на `/account/referrals`.
+клиент видит свои на `/account/bonuses/loyalty`.
 
 ## Что сообщают клиентам и операторам
 
@@ -637,6 +637,6 @@ POST /v1/panel/loyalty/programs
     Другие решения, которыми управляют `risk.read` и `risk.write`.
   </Card>
   <Card title="Веб-панель клиента" icon="browser" href="/ru/customer/web-panel">
-    `/account/referrals` со стороны клиента.
+    `/account/bonuses` и `/account/referrals` со стороны клиента.
   </Card>
 </CardGroup>

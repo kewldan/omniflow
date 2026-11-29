@@ -16,22 +16,15 @@ import { fetcher } from "@/lib/api";
 import { useMoney } from "@/lib/format";
 
 /**
- * The customer's standing on the loyalty ladder.
- *
- * It loads itself rather than taking data from the referral screen around it,
- * because the two programmes are configured independently: an installation can
- * run invites with no tiers, or tiers with no invites, and neither screen should
- * fail because the other's route did.
+ * How loyalty figures are written: a tier's name in the language being read,
+ * a metric in its own unit, a discount as the percentage a person reads.
+ * Shared by the ladder below and the rewards overview's summary of it.
  */
-export function LoyaltyStanding() {
+export function useLoyaltyText() {
   const translate = useTranslations("account.account");
   const format = useFormatter();
   const locale = useLocale();
   const money = useMoney();
-  const { data, error, isLoading } = useSWR<LoyaltyStandingResponse, ApiError>(
-    "/v1/account/loyalty",
-    fetcher,
-  );
 
   /** The tier's name in the language being read, not always the English one. */
   function tierName(tier: LoyaltyTier): string {
@@ -56,6 +49,26 @@ export function LoyaltyStanding() {
   function discount(bps: number): string {
     return format.number(bps / 10_000, { maximumFractionDigits: 2, style: "percent" });
   }
+
+  return { discount, metricValue, tierName };
+}
+
+/**
+ * The customer's standing on the loyalty ladder.
+ *
+ * It loads itself rather than taking data from the referral screen around it,
+ * because the two programmes are configured independently: an installation can
+ * run invites with no tiers, or tiers with no invites, and neither screen should
+ * fail because the other's route did.
+ */
+export function LoyaltyStanding() {
+  const translate = useTranslations("account.account");
+  const format = useFormatter();
+  const { discount, metricValue, tierName } = useLoyaltyText();
+  const { data, error, isLoading } = useSWR<LoyaltyStandingResponse, ApiError>(
+    "/v1/account/loyalty",
+    fetcher,
+  );
 
   if (isLoading) {
     return <ListSkeleton rows={2} />;

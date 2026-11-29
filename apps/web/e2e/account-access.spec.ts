@@ -45,6 +45,8 @@ const ACCOUNT_ROUTES = [
   "/account/news",
   "/account/preferences",
   "/account/referrals",
+  "/account/bonuses",
+  "/account/bonuses/loyalty",
   "/account/privacy",
 ];
 
