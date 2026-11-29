@@ -1,16 +1,20 @@
 "use client";
 
 import { Button } from "@omniflow/ui/button";
-import { ShoppingBag } from "lucide-react";
+import { BadgePercent, ReceiptText, ShoppingBag, Tag, Wallet } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 
+import { HubNav, type HubNavItem } from "@/components/account/account/hub-nav";
+import { useLoyaltyText } from "@/components/account/account/loyalty-standing";
+import type { LoyaltyStanding } from "@/components/account/account/types";
 import { PlanCard } from "@/components/account/commerce/plan-card";
 import type { PlanCatalogue } from "@/components/account/commerce/types";
 import { useOpenCheckout } from "@/components/account/commerce/use-checkout";
 import { AccountNotice, ListSkeleton, SectionLabel } from "@/components/account/state";
 import { type ApiError, fetcher } from "@/lib/api";
+import { useMoney } from "@/lib/format";
 import { shopHref, useShopProducts } from "@/lib/shop-products";
 
 /**
@@ -28,11 +32,24 @@ import { shopHref, useShopProducts } from "@/lib/shop-products";
  * rediscovered. There is only ever one, and starting another replaces it, so a
  * customer who wandered off mid-purchase should be offered the way back before
  * they unknowingly throw it away.
+ *
+ * Above the plans is what the customer brings to the purchase: an offer made
+ * to them, the discount their tier gives, the balance in their wallet. Each of
+ * those changes what a plan costs them, and none of them was on this screen —
+ * a customer met their discount for the first time as a line at the checkout.
  */
 export default function StorePage() {
   const translate = useTranslations("account.commerce");
   const { data, error, isLoading } = useSWR<PlanCatalogue, ApiError>("/v1/account/plans", fetcher);
   const { checkout } = useOpenCheckout();
+  // Renewing the only subscription a customer holds asks nothing the plan page
+  // could answer, so that card's button goes to the checkout.
+  const { data: overview } = useSWR<{ subscriptions: unknown[] }, ApiError>(
+    "/v1/account/overview",
+    fetcher,
+    { revalidateOnFocus: false },
+  );
+  const direct = overview?.subscriptions.length === 1;
 
   return (
     <div className="space-y-4">
@@ -50,70 +67,125 @@ export default function StorePage() {
         </section>
       )}
 
-      {/* The order history hangs off the store rather than off a tab of its own:
-          it is where a customer goes to check a purchase they already made, and
-          the store is where they were standing when they made it. */}
-      <div className="flex items-baseline justify-between">
-        <SectionLabel>{translate("store.plans")}</SectionLabel>
-        <Link
-          className="font-semibold text-[13px] text-muted-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-          href="/account/orders"
-        >
-          {translate("store.orders")}
-        </Link>
-      </div>
-      <PlanList error={error} isLoading={isLoading} plans={data?.items} />
+      <Benefits />
 
-      <ShopLink />
+      <SectionLabel>{translate("store.plans")}</SectionLabel>
+      <PlanList direct={direct} error={error} isLoading={isLoading} plans={data?.items} />
+
+      <More />
     </div>
   );
 }
 
 /**
- * The way into the digital-goods catalogue, offered only when there is one.
- *
- * It used to be linked unconditionally, on the reasoning that the shop page is
- * the one that knows whether anything is on sale. That is true and it is why the
- * link was wrong: an installation selling no goods advertised a shop that
- * answered "digital goods are not sold here", so the store contradicted its own
- * destination one tap later. Asking the same question this page asks about plans
- * costs one request and removes the contradiction.
+ * What the customer brings to a purchase: an offer, a standing discount, a
+ * balance. A row each, only for the ones they have; nothing at all for a
+ * customer with none of them.
  */
-function ShopLink() {
-  const translate = useTranslations("account.commerce");
-  const products = useShopProducts();
+function Benefits() {
+  const translate = useTranslations("account");
+  const format = useFormatter();
+  const money = useMoney({ trimZeroFraction: true });
+  const { discount } = useLoyaltyText();
+  const quiet = { revalidateOnFocus: false, shouldRetryOnError: false };
+  const { data: offers } = useSWR<
+    { items?: { id: string; title: string; expiresAt: string }[] },
+    ApiError
+  >("/v1/account/offers", fetcher, quiet);
+  const { data: loyalty } = useSWR<LoyaltyStanding, ApiError>(
+    "/v1/account/loyalty",
+    fetcher,
+    quiet,
+  );
+  const { data: wallet } = useSWR<
+    { balances: { currency: string; availableMinor: number }[]; currency: string },
+    ApiError
+  >("/v1/account/wallet?limit=20", fetcher, quiet);
 
-  if (!products || products.length === 0) {
+  const offer = offers?.items?.[0];
+  const tier = loyalty?.enabled && loyalty.evaluated ? loyalty.tier : undefined;
+  const balance = wallet?.balances.find((item) => item.currency === wallet.currency);
+  const rows: HubNavItem[] = [
+    ...(offer
+      ? [
+          {
+            description: translate("bonuses.offerUntil", {
+              date: format.dateTime(new Date(offer.expiresAt), { day: "numeric", month: "long" }),
+            }),
+            href: "/account/offers",
+            icon: Tag,
+            label: offer.title,
+          },
+        ]
+      : []),
+    ...(tier && tier.discountBps > 0
+      ? [
+          {
+            description: translate("bonuses.discount.auto"),
+            href: "/account/bonuses",
+            icon: BadgePercent,
+            label: translate("commerce.store.discount", { percent: discount(tier.discountBps) }),
+          },
+        ]
+      : []),
+    ...(balance && balance.availableMinor > 0
+      ? [
+          {
+            href: "/account/wallet",
+            icon: Wallet,
+            label: translate("nav.wallet"),
+            value: money(balance.availableMinor, balance.currency),
+          },
+        ]
+      : []),
+  ];
+  if (rows.length === 0) {
     return null;
   }
+  return <HubNav items={rows} label={translate("commerce.store.benefits")} />;
+}
 
+/**
+ * What else the store leads to: the digital goods, where the installation
+ * sells any, and the customer's orders.
+ *
+ * The goods are listed only when there are some — an installation selling none
+ * used to advertise a shop that answered "digital goods are not sold here".
+ * The orders are here because this is where a customer was standing when they
+ * made one.
+ */
+function More() {
+  const translate = useTranslations("account.commerce");
+  const products = useShopProducts();
+  const rows: HubNavItem[] = [
+    ...(products && products.length > 0
+      ? [
+          {
+            description: translate("store.shop.description"),
+            href: shopHref(products),
+            icon: ShoppingBag,
+            label: translate("store.shop.title"),
+          },
+        ]
+      : []),
+    { href: "/account/orders", icon: ReceiptText, label: translate("store.orders") },
+  ];
   return (
     <>
-      <SectionLabel>{translate("store.shop.section")}</SectionLabel>
-      <Link
-        className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-        href={shopHref(products)}
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary">
-          <ShoppingBag aria-hidden className="size-[19px] text-muted-foreground" />
-        </span>
-        <span className="min-w-0">
-          <span className="block font-semibold text-[15px]">{translate("store.shop.title")}</span>
-          <span className="mt-0.5 block text-[12.5px] text-muted-foreground leading-relaxed">
-            {translate("store.shop.description")}
-          </span>
-        </span>
-      </Link>
+      <SectionLabel>{translate("store.more")}</SectionLabel>
+      <HubNav items={rows} label={translate("store.more")} />
     </>
   );
 }
 
 /** The catalogue with its own loading, empty, and error states. */
 function PlanList({
+  direct,
   error,
   isLoading,
   plans,
 }: {
+  direct: boolean;
   error?: ApiError;
   isLoading: boolean;
   plans?: PlanCatalogue["items"];
@@ -143,7 +215,7 @@ function PlanList({
   return (
     <section className="space-y-3">
       {plans.map((plan) => (
-        <PlanCard key={plan.planVersionId} plan={plan} />
+        <PlanCard direct={direct} key={plan.planVersionId} plan={plan} />
       ))}
     </section>
   );

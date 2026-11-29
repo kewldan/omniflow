@@ -7508,7 +7508,7 @@
         "recurring": "Может продлеваться сам",
         "squads": "Серверы на выбор",
         "current": "Ваш тариф",
-        "highlighted": "🔥 Выгодно"
+        "highlighted": "Выгодно"
       },
       "specs": {
         "period": "Период",
@@ -7637,10 +7637,12 @@
           "action": "Продолжить"
         },
         "shop": {
-          "section": "Ещё в продаже",
           "title": "Цифровые товары",
           "description": "Telegram Premium и звёзды — на любой указанный вами аккаунт."
-        }
+        },
+        "discount": "Скидка {percent} по вашему уровню",
+        "benefits": "Ваши скидки и баланс",
+        "more": "Ещё"
       },
       "plan": {
         "gone": "Тариф больше недоступен",
@@ -8154,7 +8156,8 @@
       "perDay": "{price} в день",
       "apply": "Применить",
       "best": "лучшая цена",
-      "perMonth": "≈ {price} в месяц"
+      "perMonth": "≈ {price} в месяц",
+      "perMonthShort": "{price}/мес"
     },
     "terms": {
       "title": "Условия использования",

@@ -124,7 +124,8 @@ export default function CheckoutPage() {
 
 /**
  * The way in from "Renew": `/account/checkout?renew=<planVersionId>`, with
- * `&subscription=<id>` where the customer holds several.
+ * `&subscription=<id>` where the customer holds several and `&period=<days>`
+ * where the store's price list already chose one.
  *
  * A renewal has nothing to decide on the plan's own page — the plan is the one
  * already held — so the dashboard's button comes straight here and this opens
@@ -151,15 +152,25 @@ function useRenewalEntry({
   const router = useRouter();
   // Read once, from the address itself: the hook for it would make this static
   // route wait on a suspense boundary for a parameter most visits do not carry.
-  const [entry, setEntry] = useState<{ plan: string; subscription: string } | null | undefined>(
-    undefined,
-  );
+  const [entry, setEntry] = useState<
+    { period: number; plan: string; subscription: string } | null | undefined
+  >(undefined);
   const started = useRef(false);
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const plan = query.get("renew") ?? "";
-    setEntry(plan ? { plan, subscription: query.get("subscription") ?? "" } : null);
+    // Anything that is not a whole number of days is the plan's own period.
+    const period = Number.parseInt(query.get("period") ?? "", 10);
+    setEntry(
+      plan
+        ? {
+            period: Number.isFinite(period) && period > 0 ? period : 0,
+            plan,
+            subscription: query.get("subscription") ?? "",
+          }
+        : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -190,7 +201,7 @@ function useRenewalEntry({
       body: JSON.stringify({
         newSubscription: false,
         operation: "extension",
-        periodDays: 0,
+        periodDays: entry.period,
         planVersionId: entry.plan,
         subscriptionId: entry.subscription,
       }),

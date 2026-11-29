@@ -7435,7 +7435,7 @@
         "recurring": "Може продовжуватися сам",
         "squads": "Сервери на вибір",
         "current": "Ваш тариф",
-        "highlighted": "🔥 Вигідно"
+        "highlighted": "Вигідно"
       },
       "specs": {
         "period": "Період",
@@ -7553,10 +7553,12 @@
           "action": "Продовжити"
         },
         "shop": {
-          "section": "Ще в продажу",
           "title": "Цифрові товари",
           "description": "Telegram Premium і зірки — на будь-який вказаний вами акаунт."
-        }
+        },
+        "discount": "Знижка {percent} за вашим рівнем",
+        "benefits": "Ваші знижки та баланс",
+        "more": "Ще"
       },
       "plan": {
         "gone": "Тариф більше недоступний",
@@ -8069,7 +8071,8 @@
       "perDay": "{price} на день",
       "apply": "Застосувати",
       "best": "найкраща ціна",
-      "perMonth": "≈ {price} на місяць"
+      "perMonth": "≈ {price} на місяць",
+      "perMonthShort": "{price}/міс"
     },
     "terms": {
       "title": "Умови використання",
