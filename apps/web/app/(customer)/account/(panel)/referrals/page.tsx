@@ -3,9 +3,6 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import useSWR from "swr";
-import { DailyGames } from "@/components/account/account/daily-games";
-import { Engagement } from "@/components/account/account/engagement";
-import { LoyaltyStanding } from "@/components/account/account/loyalty-standing";
 import {
   inviteeReward,
   inviterReward,
@@ -36,9 +33,9 @@ import { useMoney } from "@/lib/format";
  * and its QR. A customer opening this screen for the tenth time wants their
  * link, not a restatement of the offer. Below it, in the order somebody
  * scrolling needs them: what invites have earned, how that is paid out, the
- * withdrawal form, the friends, the history. Contests, games, and loyalty load
- * independently underneath, so an installation running some and not others
- * still gets a coherent page.
+ * withdrawal form, the friends, the history, then contests. Loyalty, the wheel
+ * and the daily games used to trail this page; they are not about inviting
+ * anybody and live on the rewards overview now.
  */
 export default function ReferralsPage() {
   const translate = useTranslations("account.account");
@@ -165,13 +162,6 @@ export default function ReferralsPage() {
       )}
 
       <ReferralContests />
-
-      <Engagement />
-
-      <DailyGames />
-
-      <SectionLabel>{translate("loyalty.title")}</SectionLabel>
-      <LoyaltyStanding />
     </div>
   );
 }

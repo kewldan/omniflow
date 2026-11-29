@@ -6250,7 +6250,9 @@
         "help": "Help",
         "settings": "Settings",
         "about": "About the service"
-      }
+      },
+      "bonuses": "Rewards",
+      "overview": "Overview"
     },
     "actions": {
       "cancel": "Cancel",
@@ -8388,6 +8390,27 @@
         "proxy": "Through VPN",
         "block": "Blocked"
       }
+    },
+    "bonuses": {
+      "discount": {
+        "label": "Your standing discount",
+        "none": "It will start applying by itself.",
+        "auto": "Taken off every payment automatically.",
+        "next": "{remaining} more and the discount becomes {percent}",
+        "top": "This is the highest discount there is.",
+        "details": "Tiers and rules",
+        "upcoming": "Your next discount",
+        "first": "{remaining} more and it is yours"
+      },
+      "offers": "Offers for you",
+      "offerUntil": "until {date}",
+      "invite": {
+        "title": "Invite a friend",
+        "stats": "Invited: {invited} · paid: {qualified}",
+        "details": "Details"
+      },
+      "more": "Gifts and codes",
+      "giftsHint": "Give a subscription or a top-up to somebody"
     }
   },
   "pages": {

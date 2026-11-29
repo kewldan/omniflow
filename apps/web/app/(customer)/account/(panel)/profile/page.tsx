@@ -112,7 +112,8 @@ export default function ProfilePage() {
 
       {/* The menu. The sidebar carries the same groups from `md` up. */}
       <div className="space-y-5 md:hidden">
-        {GROUPS.map((group) => (
+        {/* Rewards are a tab on a phone, so the menu does not repeat them. */}
+        {GROUPS.filter((group) => group.key !== "bonuses").map((group) => (
           <HubGroup
             items={group.items.filter((entry) => entry.key !== "renewal" || facts.renewal).map(row)}
             key={group.key}

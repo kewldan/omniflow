@@ -6177,7 +6177,9 @@
         "help": "帮助",
         "settings": "设置",
         "about": "关于服务"
-      }
+      },
+      "bonuses": "奖励",
+      "overview": "概览"
     },
     "actions": {
       "cancel": "取消",
@@ -8252,6 +8254,27 @@
         "proxy": "通过 VPN",
         "block": "已拦截"
       }
+    },
+    "bonuses": {
+      "discount": {
+        "label": "您的长期折扣",
+        "none": "届时将自动生效。",
+        "auto": "每次付款时自动抵扣。",
+        "next": "再消费 {remaining}，折扣将升至 {percent}",
+        "top": "这是最高折扣。",
+        "details": "等级与规则",
+        "upcoming": "您的下一档折扣",
+        "first": "再消费 {remaining} 即可获得"
+      },
+      "offers": "为您准备的优惠",
+      "offerUntil": "截至 {date}",
+      "invite": {
+        "title": "邀请朋友",
+        "stats": "已邀请：{invited} · 已付款：{qualified}",
+        "details": "详情"
+      },
+      "more": "礼物与兑换码",
+      "giftsHint": "赠送订阅或充值"
     }
   },
   "pages": {

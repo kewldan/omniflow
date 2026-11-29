@@ -13,6 +13,8 @@ export type HubNavItem = {
   description?: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
+  /** Tells apart rows that lead to one address; the address when absent. */
+  key?: string;
   label: string;
   /** What the destination currently holds — a balance, places taken. */
   value?: string;
@@ -38,7 +40,7 @@ export function HubNav({ items, label }: { items: HubNavItem[]; label: string })
         {items.map((item) => {
           const Icon = item.icon;
           return (
-            <li key={item.href}>
+            <li key={item.key ?? item.href}>
               <Link
                 className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
                 href={item.href}

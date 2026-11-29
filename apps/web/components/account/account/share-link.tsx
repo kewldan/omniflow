@@ -11,38 +11,20 @@ import type { ReferralLinkReason } from "@/components/account/account/types";
 import { QrCode } from "@/components/qr-code";
 
 /**
- * Everything a customer needs to invite somebody, in one card: what the friend
- * and the customer get, the code, the link with its share controls, and the
- * link as a QR code.
+ * Sending the invite link: the two actions and what just happened.
  *
- * It is the whole of the invite screen above the fold, so it says the offer in
- * one sentence and leaves the rules — when a reward is granted, where it is
- * paid, whether it can be withdrawn — to the section underneath.
- *
- * The code is the headline rather than the link because the code is the thing
- * that always exists: an installation with no public URL configured still mints
- * one, and a friend can type it in even when nothing can be shared from here.
- * The link, its controls, and the QR appear only when the server said a link
- * could be built.
+ * Shared by the invite card and the rewards overview, so the link leaves both
+ * the same way and says the same thing afterwards.
  */
-export function ShareLink({
-  code,
+export function useShare({
   link,
-  linkAvailable,
-  linkReason,
-  offer,
   shareText,
   shareTitle,
 }: {
-  code: string;
   link: string;
-  linkAvailable: boolean;
-  linkReason?: ReferralLinkReason;
-  /** The offer in one sentence; empty when neither side is rewarded. */
-  offer: string;
   shareText: string;
   shareTitle: string;
-}) {
+}): { copy: () => Promise<void>; share: () => Promise<void>; shared: "copied" | "sent" | null } {
   const translate = useTranslations("account.account");
   const [shared, setShared] = useState<"copied" | "sent" | null>(null);
 
@@ -88,6 +70,45 @@ export function ShareLink({
       toast.error(translate("referrals.copyFailed"));
     }
   }
+
+  return { copy, share, shared };
+}
+
+/**
+ * Everything a customer needs to invite somebody, in one card: what the friend
+ * and the customer get, the code, the link with its share controls, and the
+ * link as a QR code.
+ *
+ * It is the whole of the invite screen above the fold, so it says the offer in
+ * one sentence and leaves the rules — when a reward is granted, where it is
+ * paid, whether it can be withdrawn — to the section underneath.
+ *
+ * The code is the headline rather than the link because the code is the thing
+ * that always exists: an installation with no public URL configured still mints
+ * one, and a friend can type it in even when nothing can be shared from here.
+ * The link, its controls, and the QR appear only when the server said a link
+ * could be built.
+ */
+export function ShareLink({
+  code,
+  link,
+  linkAvailable,
+  linkReason,
+  offer,
+  shareText,
+  shareTitle,
+}: {
+  code: string;
+  link: string;
+  linkAvailable: boolean;
+  linkReason?: ReferralLinkReason;
+  /** The offer in one sentence; empty when neither side is rewarded. */
+  offer: string;
+  shareText: string;
+  shareTitle: string;
+}) {
+  const translate = useTranslations("account.account");
+  const { copy, share, shared } = useShare({ link, shareText, shareTitle });
 
   return (
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">

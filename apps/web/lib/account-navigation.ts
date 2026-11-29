@@ -1,4 +1,5 @@
 import {
+  BadgePercent,
   Gift,
   Layers,
   LifeBuoy,
@@ -26,13 +27,14 @@ export type AccountNavEntry = { href: string; icon: LucideIcon; key: string };
 /**
  * The phone's tab bar.
  *
- * Four destinations, chosen by what a customer comes back for rather than by
- * how the API is divided: the subscription, paying for it, help, and
- * everything else. The wallet had a tab of its own and lost it: a balance is
- * looked at where it is spent, and in the first week on production there were
- * two top-ups against thirty-one plan payments. It is the first row of the
- * profile tab now, with the balance on it. Four tabs instead of five also
- * means a label large enough to read and a target wide enough to hit.
+ * Five destinations, chosen by what a customer comes back for rather than by
+ * how the API is divided: the subscription, paying for it, what they can get,
+ * help, and everything else. The wallet had a tab of its own and lost it: a
+ * balance is looked at where it is spent, and in the first week on production
+ * there were two top-ups against thirty-one plan payments. It is the first row
+ * of the profile tab now, with the balance on it. Its place went to rewards —
+ * the discount a customer already has, offers made to them, inviting a friend —
+ * which were spread over three screens, two of them unreachable from a phone.
  *
  * The bar sizes its indicator from the count, so this list is the only place
  * that has to change when a destination is added or removed.
@@ -40,8 +42,17 @@ export type AccountNavEntry = { href: string; icon: LucideIcon; key: string };
 export const TABS: AccountNavEntry[] = [
   { href: "/account", icon: Layers, key: "subscriptions" },
   { href: "/account/store", icon: Store, key: "store" },
+  { href: "/account/bonuses", icon: BadgePercent, key: "bonuses" },
   { href: "/account/support", icon: LifeBuoy, key: "support" },
   { href: "/account/profile", icon: UserRound, key: "profile" },
+];
+
+const [SUBSCRIPTIONS, STORE, BONUSES, SUPPORT, PROFILE] = TABS as [
+  AccountNavEntry,
+  AccountNavEntry,
+  AccountNavEntry,
+  AccountNavEntry,
+  AccountNavEntry,
 ];
 
 const WALLET: AccountNavEntry = { href: "/account/wallet", icon: Wallet, key: "wallet" };
@@ -60,17 +71,16 @@ export type AccountNavGroup = { items: AccountNavEntry[]; key: string };
 /**
  * What the customer pays with and paid for, and what they can get.
  *
- * The profile tab lists these on a phone and the desktop sidebar lists them
- * under the same headings, so a customer who learned the menu on one finds it
- * on the other. Before this the phone reached only some of them — gifts and
- * personal offers had no way in from a phone at all.
+ * The desktop sidebar lists both groups under these headings; the rewards
+ * group opens with its overview, which on a phone is the tab. The profile
+ * tab's menu lists the first group only — the second is a tab there.
  *
  * `renewal` is shown only while the installation offers automatic renewal;
  * whoever renders the group asks the API.
  */
 export const GROUPS: AccountNavGroup[] = [
   { items: [WALLET, ORDERS, RENEWAL], key: "money" },
-  { items: [REFERRALS, OFFERS, GIFTS], key: "bonuses" },
+  { items: [BONUSES, REFERRALS, OFFERS, GIFTS], key: "bonuses" },
 ];
 
 /**
@@ -87,13 +97,13 @@ export const GROUPS: AccountNavGroup[] = [
  * here as well made the column longer than a laptop screen.
  */
 export const SIDEBAR: AccountNavGroup[] = [
-  { items: [TABS[0] as AccountNavEntry, DEVICES, TABS[1] as AccountNavEntry], key: "main" },
+  { items: [SUBSCRIPTIONS, DEVICES, STORE], key: "main" },
   ...GROUPS,
-  { items: [TABS[2] as AccountNavEntry, NEWS], key: "help" },
+  { items: [SUPPORT, NEWS], key: "help" },
 ];
 
 /** The profile tab, which the sidebar places in its footer. */
-export const PROFILE_ENTRY = TABS[3] as AccountNavEntry;
+export const PROFILE_ENTRY = PROFILE;
 
 /** The devices entry, for the profile tab's own "connection" group. */
 export const DEVICES_ENTRY = DEVICES;

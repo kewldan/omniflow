@@ -533,7 +533,7 @@ not apply to wallet top-ups, the shop, gifts, or codes.
 
 ### What the customer sees
 
-`/account/referrals` renders the ladder, the customer's rung, the metric the
+`/account/bonuses/loyalty` renders the ladder, the customer's rung, the metric the
 decision was made on, the distance to the next rung, and a percentage through the
 current band. It reads the tier the standing **names** rather than recomputing
 one, because a customer inside their grace period holds a tier their current
@@ -590,7 +590,7 @@ programme version as long as that code exists. Granting writes a history entry
 with the reason `operator_override`, which tells the customer and the operators;
 removal is audited as `panel.loyalty_group.removed`. A customer may hold the
 earned tier and any number of groups; `GET /v1/panel/customers/{customerID}/loyalty`
-returns them as `groups`, and the customer sees theirs on `/account/referrals`.
+returns them as `groups`, and the customer sees theirs on `/account/bonuses/loyalty`.
 
 ## What customers and operators are told
 
@@ -624,6 +624,6 @@ A pair imported from Bedolaga already qualified is history and is not announced.
     The other decisions `risk.read` and `risk.write` govern.
   </Card>
   <Card title="Customer web panel" icon="browser" href="/customer/web-panel">
-    `/account/referrals` from the customer's side.
+    `/account/bonuses` and `/account/referrals` from the customer's side.
   </Card>
 </CardGroup>
