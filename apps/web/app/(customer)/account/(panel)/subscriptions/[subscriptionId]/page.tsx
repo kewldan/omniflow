@@ -1,42 +1,60 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@omniflow/ui/button";
 import { ConfirmDialog } from "@omniflow/ui/confirm-dialog";
 import { Input } from "@omniflow/ui/input";
 import { toast } from "@omniflow/ui/toast";
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Check,
+  KeyRound,
+  Link2,
+  Pencil,
+  Receipt,
+  RefreshCw,
+  Route,
+  ShoppingBag,
+  Smartphone,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
-import * as z from "zod/mini";
+import { HubNav, type HubNavItem } from "@/components/account/account/hub-nav";
+import { ActionRow } from "@/components/account/action-row";
 import { CloseSubscription } from "@/components/account/commerce/close-subscription";
 import { DailyBillingCard } from "@/components/account/commerce/daily-billing";
 import { DeviceLimit } from "@/components/account/commerce/device-limit";
+import { useRenewHref } from "@/components/account/commerce/renew-href";
 import { SquadAddons } from "@/components/account/commerce/squad-addons";
 import { SubscriptionAddons } from "@/components/account/commerce/subscription-addons";
 import { TrafficPackage } from "@/components/account/commerce/traffic-package";
 import { TrafficReset } from "@/components/account/commerce/traffic-reset";
+import { useNavFacts } from "@/components/account/nav-facts";
 import { ReauthNotice, useReauthentication } from "@/components/account/reauth";
-import { SmartSubscriptionEntry } from "@/components/account/smart-subscription-entry";
 import { AccountNotice, ListSkeleton, SectionLabel } from "@/components/account/state";
 import {
   type AccountSubscription,
-  primaryAction,
+  heroActions,
   SubscriptionStatus,
   TrafficMeter,
 } from "@/components/account/subscription-card";
-import { FormField } from "@/components/forms/field";
 import { useAccount } from "@/lib/account-session";
 import { ApiError, apiFetch, fetcher } from "@/lib/api";
-import { issue, requiredText } from "@/lib/form-schema";
+import { useSelectedSubscription } from "@/lib/selected-subscription";
+import { useSmartEnabled } from "@/lib/smart-enabled";
 
 /**
- * One subscription in detail: what it is, what it is called, and the one
- * destructive control that belongs to it.
+ * One subscription and everything that can be done to it.
+ *
+ * The page answers, in this order: what state it is in, what to do about that
+ * now, what it consists of and where each part is changed, what can be added
+ * to it, and the two things that take something away. It used to lead with
+ * "Connect" whatever the state — a subscription two days from its end could
+ * not be renewed from its own page — and half of it was two red panels for
+ * actions a customer takes once a year, if ever.
  */
 export default function SubscriptionPage() {
   const translate = useTranslations("account");
@@ -44,6 +62,19 @@ export default function SubscriptionPage() {
   const key = `/v1/account/subscriptions/${params.subscriptionId}`;
   const page = `/account/subscriptions/${params.subscriptionId}`;
   const { data, error, isLoading, mutate } = useSWR<AccountSubscription, ApiError>(key, fetcher);
+  const { session } = useAccount();
+  const smart = useSmartEnabled();
+  const facts = useNavFacts();
+
+  // The devices screen shows the subscription the customer was last looking
+  // at; somebody who opens it from here means this one.
+  const [, select] = useSelectedSubscription();
+  const id = data?.id;
+  useEffect(() => {
+    if (id) {
+      select(id);
+    }
+  }, [id, select]);
 
   if (isLoading) {
     return <ListSkeleton rows={2} />;
@@ -58,130 +89,260 @@ export default function SubscriptionPage() {
     );
   }
 
-  return (
-    <div className="animate-step-in space-y-5">
-      <section className="space-y-4 rounded-lg border border-border bg-card p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="font-semibold text-[19px] tracking-[-0.02em]">{data.label}</h1>
-          <span className="text-[12.5px] text-subtle-foreground">{data.plan}</span>
-        </div>
-        <SubscriptionStatus subscription={data} />
-        <TrafficMeter traffic={data.traffic} />
-      </section>
-
-      {/* The same decision the dashboard card makes: Connect only for a
-          subscription that can be connected, the order for one waiting to be
-          paid, the store for one that has lapsed or was never provisioned. */}
-      <PrimaryAction page={page} subscription={data} />
-
-      <SmartSubscriptionEntry provisioned={data.provisioned} subscriptionId={data.id} />
-
+  const { devices } = data;
+  const parts: HubNavItem[] = [
+    {
+      href: "/account/store",
+      icon: ArrowLeftRight,
+      label: translate("subscription.changePlan"),
+      value: data.plan,
+    },
+    {
+      href: "/account/devices",
+      icon: Smartphone,
+      label: translate("nav.devices"),
+      value:
+        devices.unlimited || !devices.limit
+          ? String(devices.used)
+          : `${devices.used} / ${devices.limit}`,
+    },
+    ...(smart && data.provisioned
+      ? [{ href: `${page}/servers`, icon: Route, label: translate("nav.servers") }]
+      : []),
+    ...(facts.renewal
+      ? [{ href: "/account/renewal", icon: RefreshCw, label: translate("nav.renewal") }]
+      : []),
+  ];
+  // What can be added to or changed in the subscription part-way through a
+  // period. Each card hides itself where the plan does not sell it, so on an
+  // installation without add-ons this is nothing at all.
+  const capacity = (
+    <>
       <SubscriptionAddons onBought={() => void mutate()} subscriptionId={data.id} />
       <TrafficReset onReset={() => void mutate()} subscriptionId={data.id} />
       <DailyBillingCard onChanged={() => void mutate()} subscriptionId={data.id} />
       <TrafficPackage onChanged={() => void mutate()} subscriptionId={data.id} />
       <DeviceLimit onChanged={() => void mutate()} subscriptionId={data.id} />
       <SquadAddons onChanged={() => void mutate()} subscriptionId={data.id} />
+    </>
+  );
+  // Out of traffic: more traffic is the remedy, so it comes before the menu.
+  const starved = data.phase === "limited";
 
-      <RenameForm current={data.label} onRenamed={mutate} subscriptionId={data.id} />
-      {/* Rotating a link is only meaningful for a provisioned subscription. */}
-      {data.provisioned && <RotateLink subscriptionId={data.id} />}
-      {/* Only an additional subscription can be closed; the first one is what
-          every single-subscription screen resolves to. */}
-      {data.slot > 1 && <CloseSubscription subscriptionId={data.id} />}
+  return (
+    <div className="animate-step-in space-y-5">
+      <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+        <SubscriptionName
+          current={data.label}
+          onRenamed={() => void mutate()}
+          plan={data.plan}
+          subscriptionId={data.id}
+        />
+        <SubscriptionStatus subscription={data} />
+        <TrafficMeter traffic={data.traffic} />
+      </section>
+
+      <Actions page={page} subscription={data} />
+
+      {starved && capacity}
+
+      <SectionLabel>{translate("subscription.planSection")}</SectionLabel>
+      <HubNav items={parts} label={translate("subscription.planSection")} />
+
+      {!starved && capacity}
+
+      {/* Not provisioned yet and the customer's only one: nothing to take away. */}
+      {(data.provisioned || data.slot > 1) && (
+        <>
+          <SectionLabel>{translate("subscription.access")}</SectionLabel>
+          {/* The stale-session case is explained before either row is pressed, so
+            the customer is not sent through a confirmation only to be refused. */}
+          {(session?.session.reauthenticationRequired ?? false) && <ReauthNotice />}
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {/* Rotating a link is only meaningful for a provisioned subscription. */}
+            {data.provisioned && (
+              <li>
+                <RotateLink subscriptionId={data.id} />
+              </li>
+            )}
+            {/* Only an additional subscription can be closed; the first one is what
+              every single-subscription screen resolves to. */}
+            {data.slot > 1 && (
+              <li>
+                <CloseSubscription subscriptionId={data.id} />
+              </li>
+            )}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
 
-function PrimaryAction({
-  page,
-  subscription,
-}: {
-  page: string;
-  subscription: AccountSubscription;
-}) {
+/**
+ * What to do now, by the subscription's state — the same order the dashboard
+ * uses: paying leads when the end is near, connecting when it is not. The page
+ * led with "Connect" always, and renewing from here meant leaving for the shop.
+ */
+function Actions({ page, subscription }: { page: string; subscription: AccountSubscription }) {
   const translate = useTranslations("account");
-  switch (primaryAction(subscription)) {
-    case "pay":
-      return (
-        <Button asChild className="w-full" size="lg">
-          <Link href={`/account/orders/${subscription.pendingOrderId}`}>
-            {translate("subscription.openOrder")}
+  const { data: overview } = useSWR<{ subscriptions: unknown[] }, ApiError>(
+    "/v1/account/overview",
+    fetcher,
+    { revalidateOnFocus: false },
+  );
+  const renewHref = useRenewHref(subscription, (overview?.subscriptions.length ?? 0) > 1);
+
+  const known: Record<string, { href: string; icon: ReactNode; label: string } | undefined> = {
+    browse: {
+      href: "/account/store",
+      icon: <ShoppingBag aria-hidden />,
+      label: translate("subscription.browsePlans"),
+    },
+    connect: {
+      href: `${page}/connect`,
+      icon: <KeyRound aria-hidden />,
+      label: translate(
+        subscription.devices.used > 0 ? "subscription.connectAnother" : "subscription.connect",
+      ),
+    },
+    pay: {
+      href: `/account/orders/${subscription.pendingOrderId}`,
+      icon: <Receipt aria-hidden />,
+      label: translate("subscription.openOrder"),
+    },
+    renew: {
+      href: renewHref,
+      icon: <ShoppingBag aria-hidden />,
+      label: translate("subscription.renew"),
+    },
+  };
+  // "Manage" is this page, and "add traffic" is the cards below it.
+  const actions = heroActions(subscription).flatMap((action) => known[action] ?? []);
+  if (actions.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-2">
+      {actions.map((action, index) => (
+        <Button
+          asChild
+          className="w-full"
+          key={action.href}
+          size="lg"
+          variant={index === 0 ? "default" : "secondary"}
+        >
+          <Link href={action.href}>
+            {action.icon}
+            {action.label}
           </Link>
         </Button>
-      );
-    case "connect":
-      return (
-        <Button asChild className="w-full" size="lg">
-          <Link href={`${page}/connect`}>{translate("subscription.connect")}</Link>
-        </Button>
-      );
-    case "renew":
-      return (
-        <Button asChild className="w-full" size="lg">
-          <Link href="/account/store">{translate("subscription.renew")}</Link>
-        </Button>
-      );
-    default:
-      return (
-        <Button asChild className="w-full" size="lg">
-          <Link href="/account/store">{translate("subscription.browsePlans")}</Link>
-        </Button>
-      );
-  }
+      ))}
+    </div>
+  );
 }
 
-const renameSchema = z.object({ label: requiredText(40) });
-type RenameValues = z.infer<typeof renameSchema>;
-
-/** The customer's own name for a subscription, which every screen then uses. */
-function RenameForm({
+/**
+ * The subscription's name, renamed in place.
+ *
+ * The name is the page's heading and a pencil beside it; the field appears
+ * where the name was. It used to be a card of its own with a label and a save
+ * button, permanently open, for something done once.
+ */
+function SubscriptionName({
   current,
   onRenamed,
+  plan,
   subscriptionId,
 }: {
   current: string;
   onRenamed: () => void;
+  plan: string;
   subscriptionId: string;
 }) {
   const translate = useTranslations("account");
-  const { formState, handleSubmit, register, reset, setError } = useForm<RenameValues>({
-    defaultValues: { label: current },
-    resolver: zodResolver(renameSchema),
-  });
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const label = draft?.trim() ?? "";
 
-  async function submit(values: RenameValues) {
-    const label = values.label.trim();
-    // Said on the field rather than by a button that silently refuses: the
-    // customer pressed save, so they are told why nothing happened.
+  async function save() {
+    // The same name is not a change; the field just closes.
     if (label === current) {
-      setError("label", { message: issue("unchanged") });
+      setDraft(null);
       return;
     }
+    setBusy(true);
     try {
       await apiFetch(`/v1/account/subscriptions/${subscriptionId}`, {
         body: JSON.stringify({ label }),
         method: "PATCH",
       });
-      reset({ label });
       onRenamed();
+      setDraft(null);
       toast.success(translate("subscription.renamed"));
     } catch (renameError) {
       toast.error((renameError as ApiError).message);
+    } finally {
+      setBusy(false);
     }
   }
 
+  if (draft === null) {
+    return (
+      <div className="flex items-center gap-2">
+        <h1 className="min-w-0 truncate font-semibold text-[19px] tracking-[-0.02em]">{current}</h1>
+        <Button
+          aria-label={translate("subscription.rename")}
+          className="shrink-0"
+          onClick={() => setDraft(current)}
+          size="icon-sm"
+          title={translate("subscription.rename")}
+          variant="ghost"
+        >
+          <Pencil aria-hidden />
+        </Button>
+        <span className="ml-auto shrink-0 text-[12.5px] text-subtle-foreground">{plan}</span>
+      </div>
+    );
+  }
   return (
     <form
-      className="space-y-3 rounded-lg border border-border bg-card p-4"
-      noValidate
-      onSubmit={handleSubmit(submit)}
+      className="flex items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
     >
-      <FormField error={formState.errors.label?.message} label={translate("subscription.name")}>
-        {(props) => <Input {...props} maxLength={40} {...register("label")} />}
-      </FormField>
-      <Button disabled={formState.isSubmitting} size="sm" type="submit">
-        {translate("actions.save")}
+      <Input
+        aria-label={translate("subscription.name")}
+        autoFocus
+        maxLength={40}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            setDraft(null);
+          }
+        }}
+        value={draft}
+      />
+      <Button
+        aria-label={translate("actions.save")}
+        disabled={busy || label === ""}
+        size="icon"
+        type="submit"
+      >
+        <Check aria-hidden />
+      </Button>
+      <Button
+        aria-label={translate("actions.cancel")}
+        disabled={busy}
+        onClick={() => setDraft(null)}
+        size="icon"
+        type="button"
+        variant="ghost"
+      >
+        <X aria-hidden />
       </Button>
     </form>
   );
@@ -197,12 +358,10 @@ function RenameForm({
  */
 function RotateLink({ subscriptionId }: { subscriptionId: string }) {
   const translate = useTranslations("account");
-  const { session } = useAccount();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rotated, setRotated] = useState<string | null>(null);
 
-  const needsReauth = session?.session.reauthenticationRequired ?? false;
   const { redirectIfRequired } = useReauthentication();
   // One rotation per confirmation. A rotation invalidates every device's
   // link, so a submit that ran twice — a double press, a dialog re-firing its
@@ -243,34 +402,17 @@ function RotateLink({ subscriptionId }: { subscriptionId: string }) {
   }
 
   return (
-    <section className="space-y-3">
-      <SectionLabel>{translate("subscription.security")}</SectionLabel>
-      <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-card p-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-destructive/10">
-          <TriangleAlert aria-hidden className="size-[18px] text-destructive" />
-        </span>
-        <p className="text-[13px] text-muted-foreground leading-relaxed">
-          {translate("subscription.rotateWarning")}
-        </p>
-      </div>
-
-      {/* The stale-session case is explained before the button is pressed, so the
-          customer is not sent through a confirmation only to be refused. */}
-      {needsReauth && <ReauthNotice />}
-
-      <Button
-        className="w-full"
+    <>
+      <ActionRow
+        description={translate("subscription.rotateHint")}
         disabled={busy}
-        onClick={() => setOpen(true)}
-        size="lg"
-        variant="destructive-outline"
-      >
-        <RefreshCw aria-hidden />
-        {translate("subscription.rotate")}
-      </Button>
+        icon={Link2}
+        label={translate("subscription.rotate")}
+        onPress={() => setOpen(true)}
+      />
 
       {rotated && (
-        <p className="rounded-lg border border-border bg-card p-4 text-[12.5px] leading-relaxed">
+        <p className="border-border border-t px-4 py-3 text-[12.5px] leading-relaxed">
           {translate("subscription.rotatedHint")}
         </p>
       )}
@@ -288,6 +430,6 @@ function RotateLink({ subscriptionId }: { subscriptionId: string }) {
         pending={busy}
         title={translate("subscription.rotate")}
       />
-    </section>
+    </>
   );
 }

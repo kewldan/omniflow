@@ -1,15 +1,14 @@
 "use client";
 
-import { Button } from "@omniflow/ui/button";
 import { ConfirmDialog } from "@omniflow/ui/confirm-dialog";
 import { toast } from "@omniflow/ui/toast";
+import { CircleX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import { ReauthNotice, useReauthentication } from "@/components/account/reauth";
-import { SectionLabel } from "@/components/account/state";
-import { useAccount } from "@/lib/account-session";
+import { ActionRow } from "@/components/account/action-row";
+import { useReauthentication } from "@/components/account/reauth";
 import { apiFetch } from "@/lib/api";
 
 import { useProblemMessage } from "./reasons";
@@ -20,18 +19,19 @@ import { useProblemMessage } from "./reasons";
  * The time it has left is given up and nothing is refunded, so the customer
  * types a phrase to confirm, and a stale sign-in is asked to sign in again
  * first. The first subscription is never offered this: the server refuses it.
+ *
+ * On the page it is a row among the subscription's other controls; the warning
+ * is said in full in the confirmation, which is when it is needed.
  */
 export function CloseSubscription({ subscriptionId }: { subscriptionId: string }) {
   const translate = useTranslations("account.closeSubscription");
   const translateAccount = useTranslations("account");
   const router = useRouter();
   const problem = useProblemMessage();
-  const { session } = useAccount();
   const { redirectIfRequired } = useReauthentication();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const needsReauth = session?.session.reauthenticationRequired ?? false;
 
   async function close() {
     if (inFlight.current) {
@@ -55,19 +55,15 @@ export function CloseSubscription({ subscriptionId }: { subscriptionId: string }
   }
 
   return (
-    <section className="space-y-3">
-      <SectionLabel>{translate("title")}</SectionLabel>
-      <p className="text-[13px] text-muted-foreground leading-relaxed">{translate("warning")}</p>
-      {needsReauth && <ReauthNotice />}
-      <Button
-        className="w-full"
+    <>
+      <ActionRow
+        description={translate("hint")}
         disabled={busy}
-        onClick={() => setOpen(true)}
-        size="lg"
-        variant="destructive-outline"
-      >
-        {translate("action")}
-      </Button>
+        icon={CircleX}
+        label={translate("action")}
+        onPress={() => setOpen(true)}
+        tone="danger"
+      />
       <ConfirmDialog
         cancelLabel={translateAccount("actions.cancel")}
         confirmationPhrase={translate("phrase")}
@@ -81,6 +77,6 @@ export function CloseSubscription({ subscriptionId }: { subscriptionId: string }
         pending={busy}
         title={translate("action")}
       />
-    </section>
+    </>
   );
 }

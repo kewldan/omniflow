@@ -6284,7 +6284,6 @@
       "manage": "管理此订阅",
       "name": "名称",
       "renamed": "名称已保存",
-      "security": "订阅链接",
       "rotate": "生成新链接",
       "rotatePhrase": "新链接",
       "rotateUnconfirmed": "未收到响应。链接可能已被替换，请先打开连接页面获取当前链接，再重试。",
@@ -6324,7 +6323,12 @@
         "card": "银行卡支付"
       },
       "tabPending": "待支付",
-      "tabInactive": "未生效"
+      "tabInactive": "未生效",
+      "changePlan": "更换套餐",
+      "planSection": "套餐与设备",
+      "access": "访问",
+      "rename": "重命名",
+      "rotateHint": "链接若已泄露可重新生成，旧链接将在所有设备上失效。"
     },
     "devices": {
       "title": "已连接的设备",
@@ -8040,12 +8044,12 @@
       "discard": "放弃"
     },
     "closeSubscription": {
-      "title": "关闭此订阅",
       "warning": "此订阅的剩余时间将作废，且不予退款。其连接将停止工作，名额将释放给其他订阅。",
       "action": "关闭订阅",
       "phrase": "CLOSE",
       "prompt": "输入 CLOSE 以确认",
-      "closed": "订阅已关闭。"
+      "closed": "订阅已关闭。",
+      "hint": "剩余时间作废，费用不予退还。"
     },
     "trafficReset": {
       "title": "重置流量",
