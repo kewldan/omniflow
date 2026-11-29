@@ -34,7 +34,7 @@ func TestAddonConfirmationStatesTheChargeAndItsSource(t *testing.T) {
 	subscription, addon := addonFixture()
 	charge := commerce.AddonCharge{ChargedMinor: 12000, Quantity: 1, Proration: addon.Proration}
 	covered := addonConfirmView(LocaleEnglish, subscription, addon, charge, 50000, "2")
-	if !strings.Contains(covered.Text, "120 RUB") || !strings.Contains(covered.Text, "Paid from your wallet") {
+	if !strings.Contains(covered.Text, "120 ₽") || !strings.Contains(covered.Text, "Paid from your wallet") {
 		t.Fatalf("the prorated charge and the wallet source must be stated: %s", covered.Text)
 	}
 	if !strings.Contains(covered.Text, "in proportion to the time left") {
@@ -53,7 +53,7 @@ func TestAddonConfirmationStatesTheChargeAndItsSource(t *testing.T) {
 		}
 	}
 	partial := addonConfirmView(LocaleEnglish, subscription, addon, charge, 5000, "2")
-	if !strings.Contains(partial.Text, "50 RUB comes from your wallet") || !strings.Contains(partial.Text, "70 RUB") {
+	if !strings.Contains(partial.Text, "50 ₽ comes from your wallet") || !strings.Contains(partial.Text, "70 ₽") {
 		t.Fatalf("a partial wallet must say what remains: %s", partial.Text)
 	}
 	none := addonConfirmView(LocaleRussian, subscription, addon, charge, 0, "2")

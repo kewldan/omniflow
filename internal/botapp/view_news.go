@@ -53,14 +53,23 @@ func newsItemView(locale Locale, item NewsItem) View {
 }
 
 // newsAlertView is the push notification announcing a newly published post.
+//
+// It carries the whole post. The title alone left the point of the post —
+// a discount, what to update — behind a "Read" button that 2% of customers
+// pressed. An announcement or a promotion ends with the plans, because that
+// is what one is usually about; an incident or maintenance note needs no
+// button.
 func newsAlertView(locale Locale, announcement PendingNewsAnnouncement) View {
-	return View{
-		Text: text(locale, "news.alert", newsCategoryLabel(locale, announcement.Category), html.EscapeString(announcement.Title)),
-		Keyboard: keyboard(
-			row(actionButton(text(locale, "news.open"), "news:"+announcement.PostID)),
-			row(callbackButton(text(locale, "action.menu"), routeHome)),
-		),
+	view := View{
+		// The cover was checked to be an https address when the post was saved.
+		Preview: announcement.CoverURL,
+		Text: text(locale, "news.alert", newsCategoryLabel(locale, announcement.Category),
+			html.EscapeString(announcement.Title), html.EscapeString(announcement.Body)),
 	}
+	if announcement.Category == "announcement" || announcement.Category == "marketing" {
+		view.Keyboard = keyboard(row(callbackButton(text(locale, "menu.plans"), routePlans)))
+	}
+	return view
 }
 
 // newsItemCategory is the category's own name, escaped, or the built-in

@@ -421,9 +421,9 @@ func (notifier *Notifier) deliverFulfillment(ctx context.Context, candidate noti
 	}
 	switch status {
 	case "succeeded":
-		notifier.deliver(ctx, candidate, subscriptionID, "fulfillment", entitlement.ID+":succeeded", fulfillmentAlertView(notifier.notices, locale, true, entitlement.SubscriptionLabel))
+		notifier.deliver(ctx, candidate, subscriptionID, "fulfillment", entitlement.ID+":succeeded", fulfillmentAlertView(notifier.notices, locale, notifier.zone(ctx, candidate), true, entitlement))
 	case "failed":
-		notifier.deliver(ctx, candidate, subscriptionID, "fulfillment", entitlement.ID+":failed", fulfillmentAlertView(notifier.notices, locale, false, entitlement.SubscriptionLabel))
+		notifier.deliver(ctx, candidate, subscriptionID, "fulfillment", entitlement.ID+":failed", fulfillmentAlertView(notifier.notices, locale, notifier.zone(ctx, candidate), false, entitlement))
 	}
 }
 

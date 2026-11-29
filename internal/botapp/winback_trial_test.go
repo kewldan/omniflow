@@ -51,7 +51,9 @@ func TestTrialWinbackDue(t *testing.T) {
 func TestTrialWinbackViewOpensThePlans(t *testing.T) {
 	t.Parallel()
 	view := trialWinbackView(LocaleEnglish, WinbackWave{Trial: true, Percent: 20}, "TRIAL20-ABCDEF", time.Now().Add(48*time.Hour))
-	if !strings.Contains(view.Text, "20% off") || !strings.Contains(view.Text, "TRIAL20-ABCDEF") {
+	// The offer applies by itself, so the code is not printed: a code shown
+	// "just in case" made customers think they had to type it.
+	if !strings.Contains(view.Text, "20% off") || strings.Contains(view.Text, "TRIAL20-ABCDEF") {
 		t.Fatalf("trial win-back text = %q", view.Text)
 	}
 	if callbacks := strings.Join(callbackData(view), " "); !strings.Contains(callbacks, routePlans) {

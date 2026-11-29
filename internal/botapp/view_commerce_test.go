@@ -34,7 +34,7 @@ func TestPlansViewComparesPeriodTrafficDevicesAndPrice(t *testing.T) {
 		TrafficAllowanceBytes: &traffic, DeviceLimit: &devices,
 		Currency: "RUB", AmountMinor: 49900,
 	}}, "RUB", false)
-	for _, fragment := range []string{"1 month", "100.0 GiB", "3", "499 RUB", "Pro &lt;plan&gt;"} {
+	for _, fragment := range []string{"1 month", "100.0 GiB", "3", "499 ₽", "Pro &lt;plan&gt;"} {
 		if !strings.Contains(view.Text, fragment) {
 			t.Fatalf("plan comparison is missing %q: %s", fragment, view.Text)
 		}
@@ -86,7 +86,7 @@ func TestCheckoutViewShowsTheFullBreakdown(t *testing.T) {
 	}
 	view := checkoutView(LocaleEnglish, Plan{Name: "Pro", Duration: 30 * 24 * time.Hour}, session, quote, false)
 	screen := view.Text + " | " + buttonLabels(view)
-	for _, fragment := range []string{"499 RUB", "50 RUB", "100 RUB", "349 RUB", "YooKassa", "WELCOME", "Use wallet"} {
+	for _, fragment := range []string{"499 ₽", "50 ₽", "100 ₽", "349 ₽", "YooKassa", "WELCOME", "Use wallet"} {
 		if !strings.Contains(screen, fragment) {
 			t.Fatalf("checkout summary is missing %q: %s", fragment, screen)
 		}
@@ -101,7 +101,7 @@ func TestCheckoutViewShowsAProratedPlanChangeCredit(t *testing.T) {
 		CreditMinor: 15000, CreditRemainingSeconds: 15 * 24 * 3600, CreditAppliedMinor: 10000, CreditToWalletMinor: 5000,
 	}
 	view := checkoutView(LocaleEnglish, Plan{Name: "Lite", Duration: 30 * 24 * time.Hour}, session, quote, false)
-	for _, fragment := range []string{"Unused time on your current plan (15 days): <b>−100 RUB</b>", "Back to your wallet: <b>50 RUB</b>"} {
+	for _, fragment := range []string{"Unused time on your current plan (15 days): <b>−100 ₽</b>", "Back to your wallet: <b>50 ₽</b>"} {
 		if !strings.Contains(view.Text, fragment) {
 			t.Fatalf("checkout summary is missing %q: %s", fragment, view.Text)
 		}
@@ -256,7 +256,7 @@ func TestPaymentMethodViewOnlyOffersConfiguredAdapters(t *testing.T) {
 func TestWalletViewRendersBalanceAndHistory(t *testing.T) {
 	t.Parallel()
 	view := walletView(LocaleEnglish, time.UTC, 25000, 0, "RUB", []WalletEntry{{Type: "referral_reward", AmountMinor: 10000, Currency: "RUB", OccurredAt: time.Now()}}, true)
-	if !strings.Contains(view.Text, "250 RUB") || !strings.Contains(view.Text, "referral reward") || !strings.Contains(view.Text, "+100 RUB") {
+	if !strings.Contains(view.Text, "250 ₽") || !strings.Contains(view.Text, "referral reward") || !strings.Contains(view.Text, "+100 ₽") {
 		t.Fatalf("wallet view is incomplete: %s", view.Text)
 	}
 	empty := walletView(LocaleRussian, time.UTC, 0, 0, "RUB", nil, false)
@@ -361,10 +361,10 @@ func TestClassifyDeliveryStopsRetryingBlockedAccounts(t *testing.T) {
 
 func TestFormatMoneyRendersMinorUnitsAndStars(t *testing.T) {
 	t.Parallel()
-	if got := formatMoney(49900, "RUB"); got != "499 RUB" {
+	if got := formatMoney(49900, "RUB"); got != "499 ₽" {
 		t.Fatalf("formatMoney(49900, RUB) = %q", got)
 	}
-	if got := formatMoney(49950, "RUB"); got != "499.50 RUB" {
+	if got := formatMoney(49950, "RUB"); got != "499.50 ₽" {
 		t.Fatalf("formatMoney(49950, RUB) = %q", got)
 	}
 	if got := formatMoney(250, "XTR"); got != "⭐ 250" {

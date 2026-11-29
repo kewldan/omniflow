@@ -218,12 +218,19 @@ var catalog = map[string]phrase{
 	"games.result.streak":         {ru: "Серия: %d дн.", en: "Streak: %d days"},
 	"games.result.right":          {ru: "✅ Верно!", en: "✅ Right!"},
 	"games.result.wrong":          {ru: "❌ Неверно.", en: "❌ Wrong."},
-	"winback.body": {ru: "🔥 <b>Скидка %d%% на продление</b>\n\nВозвращайтесь — скидка действует %d ч и применится сама при оплате.\nКод на всякий случай: <code>%s</code>",
-		en: "🔥 <b>%d%% off your renewal</b>\n\nCome back — the discount lasts %d h and applies by itself at checkout.\nYour code, just in case: <code>%s</code>"},
-	"winback.renew": {ru: "Продлить со скидкой %d%%", en: "Renew with %d%% off"},
-	"winback.trialBody": {ru: "🎁 <b>Пробный период закончился</b>\n\nПонравилось? Оформите подписку со скидкой %d%% — она действует %d ч и применится сама при оплате.\nКод на всякий случай: <code>%s</code>",
-		en: "🎁 <b>Your trial has ended</b>\n\nEnjoyed it? Subscribe with %d%% off — the discount lasts %d h and applies by itself at checkout.\nYour code, just in case: <code>%s</code>"},
-	"winback.trialBuy": {ru: "Выбрать тариф со скидкой %d%%", en: "Choose a plan with %d%% off"},
+	"winback.body": {ru: "🔥 <b>Скидка %d%% на возвращение</b>\n\nДействует %d ч и применится сама при оплате.",
+		en: "🔥 <b>%d%% off to come back</b>\n\nIt lasts %d h and applies by itself at checkout."},
+	"winback.renew":    {ru: "♻️ Вернуться со скидкой %d%%", en: "♻️ Come back with %d%% off"},
+	"winback.renewFor": {ru: "♻️ Вернуться за %s вместо %s", en: "♻️ Come back for %s, not %s"},
+	"winback.trialBody": {ru: "🎁 <b>Пробный период закончился</b>\n\nОформите подписку со скидкой %d%% — она действует %d ч и применится сама при оплате.",
+		en: "🎁 <b>Your trial has ended</b>\n\nSubscribe with %d%% off — it lasts %d h and applies by itself at checkout."},
+	"winback.trialBuy":  {ru: "🛒 Выбрать тариф −%d%%", en: "🛒 Choose a plan −%d%%"},
+	"notice.today":      {ru: "сегодня", en: "today"},
+	"notice.tomorrow":   {ru: "завтра", en: "tomorrow"},
+	"notice.inDays":     {ru: "через %s", en: "in %s"},
+	"notice.renewFor":   {ru: "♻️ Продлить за %s", en: "♻️ Renew for %s"},
+	"notice.otherPlan":  {ru: "🛒 Другой тариф", en: "🛒 Another plan"},
+	"notice.choosePlan": {ru: "🛒 Выбрать тариф", en: "🛒 Choose a plan"},
 	"pay.choose": {ru: "💳 <b>Способ оплаты</b>\n\nДоступны только подключённые способы, которые поддерживают валюту тарифа.",
 		en: "💳 <b>Payment method</b>\n\nOnly configured methods that support the plan currency are listed."},
 	"pay.none": {ru: "⚠️ <b>Нет доступных способов оплаты</b>\n\nАдминистратор ещё не подключил платёжный сервис для этой валюты. Напишите в поддержку.",
@@ -722,7 +729,7 @@ var catalog = map[string]phrase{
 	"news.category.announcement": {ru: "📢 Объявление", en: "📢 Announcement"},
 	"news.category.incident":     {ru: "🚨 Инцидент", en: "🚨 Incident"},
 	"news.category.maintenance":  {ru: "🛠 Технические работы", en: "🛠 Maintenance"},
-	"news.alert":                 {ru: "%s\n\n<b>%s</b>", en: "%s\n\n<b>%s</b>"},
+	"news.alert":                 {ru: "%s\n\n<b>%s</b>\n\n%s", en: "%s\n\n<b>%s</b>\n\n%s"},
 
 	// Referrals.
 	"referral.title":    {ru: "🎁 <b>Пригласить друга</b>\n\nВаш код: <code>%s</code>", en: "🎁 <b>Invite a friend</b>\n\nYour code: <code>%s</code>"},
@@ -1054,9 +1061,9 @@ var catalog = map[string]phrase{
 	"event.referralRewardInviter": {ru: "🎁 <b>Приглашённый друг оплатил подписку</b>\n\nВаша награда: %s.", en: "🎁 <b>Your invited friend paid</b>\n\nYour reward: %s."},
 	"event.referralRewardInvitee": {ru: "🎁 <b>Бонус за приглашение начислен</b>\n\nВы получили: %s.", en: "🎁 <b>Your invite bonus is in</b>\n\nYou received: %s."},
 	"event.referralOpen":          {ru: "👥 Рефералы", en: "👥 Referrals"},
-	"event.loyaltyUp":             {ru: "⭐ <b>Новый уровень лояльности: %s</b>", en: "⭐ <b>New loyalty tier: %s</b>"},
-	"event.loyaltyDown":           {ru: "ℹ️ <b>Уровень лояльности изменён: %s</b>", en: "ℹ️ <b>Your loyalty tier is now %s</b>"},
-	"event.loyaltyDiscount":       {ru: "Скидка на тарифы: %s.", en: "Your plan discount: %s."},
+	"event.loyaltyUp":             {ru: "⭐ <b>Ваш уровень: %s</b>", en: "⭐ <b>Your level: %s</b>"},
+	"event.loyaltyDown":           {ru: "ℹ️ <b>Ваш уровень теперь: %s</b>", en: "ℹ️ <b>Your level is now %s</b>"},
+	"event.loyaltyDiscount":       {ru: "Скидка %s на все тарифы — применится сама при оплате.", en: "%s off every plan, applied by itself at checkout."},
 	"template.friend":             {ru: "друг", en: "friend"},
 	"restricted.payment":          {ru: "🚫 <b>Эта оплата для вашего аккаунта недоступна.</b>\nНапишите в поддержку, если считаете это ошибкой.", en: "🚫 <b>This payment is not available for your account.</b>\nWrite to support if you think this is a mistake."},
 	"moderation.nameRefused":      {ru: "Ваше имя в Telegram похоже на имя сотрудника сервиса или содержит ссылку. Измените имя и напишите снова.", en: "Your Telegram name looks like a member of our staff or contains a link. Change your name and write again."},
@@ -1099,12 +1106,20 @@ var catalog = map[string]phrase{
 
 // formatMoney renders an integer minor-unit amount for display. Telegram Stars
 // have no minor units and read better with their own symbol.
+// currencySigns are the currencies the bot writes with a sign.
+var currencySigns = map[string]string{"RUB": "₽"}
+
 func formatMoney(amountMinor int64, currency string) string {
 	currency = strings.ToUpper(currency)
 	if currency == "XTR" {
 		return "⭐ " + strconv.FormatInt(amountMinor, 10)
 	}
 	exponent, err := payments.CurrencyExponent(currency)
+	// Roubles are written with their sign, as Russian prices are: "229 ₽",
+	// not "229 RUB". Other currencies keep their code.
+	if symbol, ok := currencySigns[currency]; ok {
+		currency = symbol
+	}
 	if err != nil || exponent == 0 {
 		return strconv.FormatInt(amountMinor, 10) + " " + currency
 	}

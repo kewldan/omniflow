@@ -4366,6 +4366,7 @@
       "code": {
         "expiry": "Expiry warning",
         "traffic": "Traffic warning",
+        "traffic_exhausted": "Traffic ran out",
         "renewal": "Renewal reminder",
         "grace": "Grace period",
         "recovery": "Recovery offer",
@@ -4379,6 +4380,7 @@
       "about": {
         "expiry": "Sent 7, 3, and 1 days before a subscription expires, and on the day.",
         "traffic": "Sent once the traffic allowance passes 80%, and again at 100%.",
+        "traffic_exhausted": "Sent when the traffic allowance is used up and the connection is limited.",
         "renewal": "Sent when a subscription is close enough to its end to renew.",
         "grace": "Sent while access continues after the subscription has expired.",
         "recovery": "Sent after the grace period, offering to bring the subscription back.",

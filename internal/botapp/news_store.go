@@ -121,7 +121,12 @@ type PendingNewsAnnouncement struct {
 	Category   string
 	Class      string
 	Title      string
-	Locale     string
+	// Body and CoverURL are the post itself, which the notification now
+	// carries whole: a title alone made the customer tap through to learn
+	// what it was about, and few did.
+	Body     string
+	CoverURL string
+	Locale   string
 }
 
 // PendingNewsAnnouncements finds customers who have not yet been told about a
@@ -139,6 +144,7 @@ type PendingNewsAnnouncement struct {
 func (store *PostgresStore) PendingNewsAnnouncements(ctx context.Context, since time.Duration, limit int) ([]PendingNewsAnnouncement, error) {
 	rows, err := store.pool.Query(ctx, telegramRecipients+`
 		SELECT DISTINCT ON (n.id, u.id) n.id::text, u.id::text, recipient.telegram_id, n.category, n.class, l.title,
+		l.body, COALESCE(n.cover_url, ''),
 		CASE WHEN COALESCE(p.locale, 'auto') = 'auto' THEN u.locale ELSE p.locale END AS locale
 		FROM news_posts n
 		JOIN users u ON u.status = 'active'
@@ -165,7 +171,8 @@ func (store *PostgresStore) PendingNewsAnnouncements(ctx context.Context, since 
 	for rows.Next() {
 		var announcement PendingNewsAnnouncement
 		if err := rows.Scan(&announcement.PostID, &announcement.CustomerID, &announcement.TelegramID,
-			&announcement.Category, &announcement.Class, &announcement.Title, &announcement.Locale); err != nil {
+			&announcement.Category, &announcement.Class, &announcement.Title,
+			&announcement.Body, &announcement.CoverURL, &announcement.Locale); err != nil {
 			return nil, err
 		}
 		announcements = append(announcements, announcement)

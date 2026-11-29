@@ -15,7 +15,7 @@ func TestCapacityPreviewStatesChargeCreditAndWallet(t *testing.T) {
 		Currency: "RUB", ChargeMinor: 5000, CreditMinor: 8000, CreditAppliedMinor: 5000, CreditToWalletMinor: 3000,
 	}
 	view := capacityConfirmView(LocaleEnglish, subscription, "Switch", quote, "tpk-buy:1:-")
-	for _, fragment := range []string{"50 RUB", "−80 RUB", "Nothing is left to pay", "Back to your wallet: <b>30 RUB</b>"} {
+	for _, fragment := range []string{"50 ₽", "−80 ₽", "Nothing is left to pay", "Back to your wallet: <b>30 ₽</b>"} {
 		if !strings.Contains(view.Text, fragment) {
 			t.Fatalf("preview is missing %q: %s", fragment, view.Text)
 		}

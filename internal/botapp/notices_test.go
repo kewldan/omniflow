@@ -20,7 +20,7 @@ func TestNoOverrideMeansTheShippedWording(t *testing.T) {
 	var none notices // the zero value, which is what a failed refresh leaves
 
 	for _, locale := range []Locale{LocaleEnglish, LocaleRussian} {
-		rendered := none.text(locale, notice.CodeExpiry, map[string]string{"days": "3"})
+		rendered := none.text(locale, notice.CodeExpiry, map[string]string{"days": "3", "when": whenPhrase(locale, 3)})
 		if rendered == "" {
 			t.Fatalf("the %s expiry notice rendered empty with no overrides", locale)
 		}
@@ -63,8 +63,8 @@ func TestEveryAlertViewStillProducesAMessage(t *testing.T) {
 		"renewal":     renewalReminderView(none, LocaleEnglish, time.UTC, entitlement, 5),
 		"grace":       gracePeriodView(none, LocaleEnglish, time.UTC, entitlement),
 		"recovery":    recoveryView(none, LocaleEnglish, entitlement),
-		"fulfilled":   fulfillmentAlertView(none, LocaleEnglish, true, ""),
-		"unfulfilled": fulfillmentAlertView(none, LocaleEnglish, false, ""),
+		"fulfilled":   fulfillmentAlertView(none, LocaleEnglish, time.UTC, true, Entitlement{}),
+		"unfulfilled": fulfillmentAlertView(none, LocaleEnglish, time.UTC, false, Entitlement{}),
 		"dunning":     dunningAlertView(none, LocaleEnglish, false),
 		"abandoned":   dunningAlertView(none, LocaleEnglish, true),
 	} {
