@@ -10,11 +10,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import useSWR from "swr";
 import { AccountLiveUpdates } from "@/components/account/live-updates";
 import { useMiniApp } from "@/components/account/miniapp";
+import { NavBadge, useNavFacts } from "@/components/account/nav-facts";
 import { AccountNotice } from "@/components/account/state";
 import { NavIcon } from "@/components/admin/nav-icon";
 import { useBrandName } from "@/components/brand-name";
 import { LocaleSync } from "@/components/intl/locale-switch";
-import { SECONDARY, TABS } from "@/lib/account-navigation";
+import { type AccountNavEntry, PROFILE_ENTRY, SIDEBAR, TABS } from "@/lib/account-navigation";
 import { useAccount } from "@/lib/account-session";
 import { apiFetch, fetcher } from "@/lib/api";
 import { flushReferralAttribution, rememberReferralCode } from "@/lib/referral";
@@ -64,7 +65,7 @@ const SECTIONS: [prefix: string, tab: string][] = [
   ["/account/shop", "store"],
   ["/account/orders", "store"],
   ["/account/checkout", "store"],
-  ["/account/wallet", "wallet"],
+  ["/account/wallet", "profile"],
   ["/account/support", "support"],
   ["/account/news", "support"],
   ["/account/profile", "profile"],
@@ -239,6 +240,23 @@ function DesktopSidebar({
   // the product rather than to a one-item shop.
   const stars = starsProduct(useShopProducts());
 
+  const facts = useNavFacts();
+
+  // In lite mode the sidebar is the bar's three errands and nothing else.
+  const groups = lite
+    ? [{ items: tabs, key: "main" }]
+    : SIDEBAR.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => item.key !== "renewal" || facts.renewal),
+      })).filter((group) => group.items.length > 0);
+  // The entries that exist only on some installations sit after the one they
+  // belong with: the smart subscription after the subscription, Stars after
+  // the shop.
+  const after: Record<string, AccountNavEntry | undefined> = {
+    store: stars ? { href: `/account/shop/${stars.id}`, icon: Star, key: "stars" } : undefined,
+    subscriptions: smart ? { href: "/account/servers", icon: Route, key: "servers" } : undefined,
+  };
+
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-chrome-border border-r bg-chrome md:flex">
       <div className="flex flex-col gap-0.5 px-5 pt-6 pb-5">
@@ -247,63 +265,41 @@ function DesktopSidebar({
       </div>
 
       <nav aria-label={translate("nav.tabs")} className="flex-1 overflow-y-auto px-3 pb-4">
-        <ul className="flex flex-col gap-0.5">
-          {tabs.map((tab) => (
-            <SidebarLink
-              animation={tab.key}
-              href={tab.href}
-              icon={tab.icon}
-              key={tab.href}
-              label={translate(navKey(tab.key))}
-              pathname={pathname}
-            />
-          ))}
-          {stars && (
-            <SidebarLink
-              animation="stars"
-              href={`/account/shop/${stars.id}`}
-              icon={Star}
-              label={translate("nav.stars")}
-              pathname={pathname}
-            />
-          )}
-          {smart && (
-            <SidebarLink
-              animation="servers"
-              href="/account/servers"
-              icon={Route}
-              label={translate("nav.servers")}
-              pathname={pathname}
-            />
-          )}
-        </ul>
-
-        {lite ? null : (
-          <p className="px-3 pt-5 pb-2 font-semibold text-[13px] text-muted-foreground">
-            {translate("nav.more")}
-          </p>
-        )}
-        <ul className="flex flex-col gap-0.5">
-          {(lite ? [] : SECONDARY).map((item) => (
-            <SidebarLink
-              animation={item.key}
-              href={item.href}
-              icon={item.icon}
-              key={item.href}
-              label={translate(`nav.${item.key}`)}
-              pathname={pathname}
-            />
-          ))}
-        </ul>
+        {groups.map((group) => (
+          <div key={group.key}>
+            {group.key === "main" ? null : (
+              <p className="px-3 pt-4 pb-1.5 font-semibold text-[13px] text-muted-foreground">
+                {translate(`nav.groups.${group.key}`)}
+              </p>
+            )}
+            <ul className="flex flex-col gap-0.5">
+              {group.items
+                .flatMap((item) => [item, after[item.key]])
+                .filter((item): item is AccountNavEntry => Boolean(item))
+                .map((item) => (
+                  <SidebarLink
+                    animation={item.key}
+                    badge={item.key === "support" ? facts.unread : 0}
+                    href={item.href}
+                    icon={item.icon}
+                    key={item.href}
+                    label={translate(navKey(item.key))}
+                    pathname={pathname}
+                  />
+                ))}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <AccountFooter customerId={customerId} />
+      <AccountFooter customerId={customerId} pathname={lite ? null : pathname} />
     </aside>
   );
 }
 
 function SidebarLink({
   animation,
+  badge = 0,
   href,
   icon: Icon,
   label,
@@ -314,6 +310,8 @@ function SidebarLink({
    * Required: every sidebar entry is animated.
    */
   animation: string;
+  /** Something waiting behind the entry; drawn as a count when above zero. */
+  badge?: number;
   href: string;
   icon?: LucideIcon;
   label: string;
@@ -341,7 +339,8 @@ function SidebarLink({
         ) : (
           <span aria-hidden className="size-4" />
         )}
-        {label}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <NavBadge count={badge} />
       </Link>
     </li>
   );
@@ -354,7 +353,14 @@ function SidebarLink({
  * the panel never used to show. It is shown by its ends, which are enough to
  * recognise it, and a tap copies all of it, which is how it reaches support.
  */
-function AccountFooter({ customerId }: { customerId: string }) {
+function AccountFooter({
+  customerId,
+  pathname,
+}: {
+  customerId: string;
+  /** Where the customer is; null leaves the profile entry out (lite mode). */
+  pathname: string | null;
+}) {
   const translate = useTranslations("account");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -363,6 +369,17 @@ function AccountFooter({ customerId }: { customerId: string }) {
 
   return (
     <div className="border-chrome-border border-t px-3 py-3">
+      {pathname !== null && (
+        <ul className="pb-2">
+          <SidebarLink
+            animation={PROFILE_ENTRY.key}
+            href={PROFILE_ENTRY.href}
+            icon={PROFILE_ENTRY.icon}
+            label={translate("nav.profile")}
+            pathname={pathname}
+          />
+        </ul>
+      )}
       <div className="flex items-start gap-2.5 px-2 pb-2">
         <AccountPicture />
         <button
@@ -432,6 +449,7 @@ function TabBar({ pathname, tabs }: { pathname: string; tabs: typeof TABS }) {
   const navKey = useNavKey();
   // How many times each tab was tapped; every change plays its icon once.
   const [plays, setPlays] = useState<Record<string, number>>({});
+  const facts = useNavFacts();
   // The tab just tapped. The pill moves to it at once rather than when the new
   // address commits, which on a slow connection is long enough for a tap to
   // look ignored. Any change of address — the tapped one arriving, or the back
@@ -485,14 +503,28 @@ function TabBar({ pathname, tabs }: { pathname: string; tabs: typeof TABS }) {
                 }
               }}
             >
-              <NavIcon
-                animation={tab.key}
-                className="size-[19px]"
-                icon={Icon}
-                play={plays[tab.key] ?? 0}
-                set="account"
-              />
-              <span className="font-medium text-[9.5px]">{translate(navKey(tab.key))}</span>
+              {/* A flex box, so the icon keeps its size: an inline one has none. */}
+              <span className="relative flex">
+                <NavIcon
+                  animation={tab.key}
+                  className="size-[19px]"
+                  icon={Icon}
+                  play={plays[tab.key] ?? 0}
+                  set="account"
+                />
+                {/* A reply is waiting. The count is on the support page; here a
+                    dot is enough to say "look", and the link's name says the
+                    rest to a screen reader. */}
+                {tab.key === "support" && facts.unread > 0 && (
+                  <span
+                    className="absolute size-2 rounded-full bg-primary"
+                    style={{ right: -4, top: -2 }}
+                  >
+                    <span className="sr-only">{translate("support.tickets.answered")}</span>
+                  </span>
+                )}
+              </span>
+              <span className="font-medium text-[11px]">{translate(navKey(tab.key))}</span>
             </Link>
           );
         })}

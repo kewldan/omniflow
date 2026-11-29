@@ -6228,7 +6228,6 @@
       "store": "Store",
       "wallet": "Wallet",
       "support": "Support",
-      "more": "More",
       "orders": "Orders",
       "referrals": "Invite a friend",
       "news": "Announcements",
@@ -6243,7 +6242,15 @@
       "copied": "Copied",
       "subscription": "Subscription",
       "servers": "Servers and routing",
-      "stars": "Stars"
+      "stars": "Stars",
+      "groups": {
+        "money": "Payments",
+        "bonuses": "Rewards",
+        "connection": "Connection",
+        "help": "Help",
+        "settings": "Settings",
+        "about": "About the service"
+      }
     },
     "actions": {
       "cancel": "Cancel",
@@ -6463,14 +6470,12 @@
       "language": "Language",
       "languageHint": "Sets this panel and the language the bot writes in. Notifications can still pick a different language for messages alone. Current: {current}.",
       "languageSaved": "Language saved",
-      "security": "Security",
       "sessions": "Sessions and security",
       "method": {
         "telegram": "Telegram",
         "magic_link": "Sign-in link",
         "oidc": "{provider}"
-      },
-      "connection": "Connection"
+      }
     },
     "security": {
       "sessions": "Active sessions",
@@ -6543,18 +6548,12 @@
         "unknown": "Something went wrong at our end. Try again in a moment, and contact support if it keeps happening."
       },
       "hub": {
-        "devicesHint": "Disconnect a phone or laptop you no longer use.",
         "sessionsHint": "See where you're signed in and end anything you don't recognise.",
-        "rewards": "Rewards",
-        "referrals": "Invite a friend",
-        "referralsHint": "Your invite link, the partner programme, and your loyalty tier.",
-        "data": "Messages and data",
         "preferences": "Notifications",
         "preferencesHint": "Choose what we tell you about, and where.",
         "privacy": "Personal data",
         "privacyHint": "Contact addresses, consents, your export, and account deletion.",
-        "documents": "Documents",
-        "documentsHint": "Offer, rules, and privacy"
+        "documents": "Documents"
       },
       "referrals": {
         "disabled": "Invites aren't running here",

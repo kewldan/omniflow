@@ -6155,7 +6155,6 @@
       "store": "商店",
       "wallet": "钱包",
       "support": "客服",
-      "more": "更多",
       "orders": "订单",
       "referrals": "邀请好友",
       "news": "公告",
@@ -6170,7 +6169,15 @@
       "copied": "已复制",
       "subscription": "订阅",
       "servers": "服务器与路由",
-      "stars": "星星"
+      "stars": "星星",
+      "groups": {
+        "money": "支付",
+        "bonuses": "奖励",
+        "connection": "连接",
+        "help": "帮助",
+        "settings": "设置",
+        "about": "关于服务"
+      }
     },
     "actions": {
       "cancel": "取消",
@@ -6390,14 +6397,12 @@
       "language": "语言",
       "languageHint": "设置此面板及机器人使用的语言。通知仍可单独为消息选择其他语言。当前：{current}。",
       "languageSaved": "语言已保存",
-      "security": "安全",
       "sessions": "会话与安全",
       "method": {
         "telegram": "Telegram",
         "magic_link": "登录链接",
         "oidc": "{provider}"
-      },
-      "connection": "连接"
+      }
     },
     "security": {
       "sessions": "活跃会话",
@@ -6470,18 +6475,12 @@
         "unknown": "我们这边出了点问题。请稍后重试，如果问题持续出现，请联系客服。"
       },
       "hub": {
-        "devicesHint": "断开不再使用的手机或电脑。",
         "sessionsHint": "查看您在哪些地方登录，并结束无法识别的会话。",
-        "rewards": "奖励",
-        "referrals": "邀请好友",
-        "referralsHint": "邀请链接、合作伙伴计划以及会员等级。",
-        "data": "消息与数据",
         "preferences": "通知",
         "preferencesHint": "选择我们通知您的内容和方式。",
         "privacy": "个人数据",
         "privacyHint": "联系地址、同意记录、数据导出和账户删除。",
-        "documents": "文件",
-        "documentsHint": "服务条款、规则与隐私"
+        "documents": "文件"
       },
       "referrals": {
         "disabled": "此处未开放邀请",
