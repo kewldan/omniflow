@@ -85,11 +85,15 @@ export function usePhaseLabel() {
     }
     return subscription.endsAt
       ? translate(`subscription.phase.${subscription.phase}`, {
-          date: format.dateTime(new Date(subscription.endsAt), {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          }),
+          date: format
+            .dateTime(new Date(subscription.endsAt), {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })
+            // "2026 г." stays on one line: a narrow row used to break before
+            // the abbreviation and leave it alone on the next.
+            .replace(/\s(\S{1,2}\.)$/, "\u00a0$1"),
         })
       : translate(`subscription.phase.${subscription.phase}`, { date: "" });
   };

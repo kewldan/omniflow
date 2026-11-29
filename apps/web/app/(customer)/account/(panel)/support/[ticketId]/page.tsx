@@ -226,6 +226,9 @@ export default function SupportTicketPage() {
           conversationKey={conversationKey}
           limits={limits}
           onSent={async () => {
+            // Somebody who has answered has read what they answered: the
+            // "new since you opened" line above their own reply is stale.
+            setDivider(null);
             // A reply or an upload moves the ticket in the list as well.
             await mutate();
             await mutateGlobal(isTicketListKey);
