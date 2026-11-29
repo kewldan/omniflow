@@ -41,7 +41,7 @@ func orderView(locale Locale, order OrderSummary, refunds []RefundStatus, extras
 	case commerce.PaymentPhaseAwaitingAction, commerce.PaymentPhasePending:
 		body = text(locale, "payment.pending", shortID(order.ID), formatMoney(order.ExternalMinor, order.Currency))
 		if !order.ExpiresAt.IsZero() {
-			body += text(locale, "payment.expires", formatDate(order.ExpiresAt))
+			body += text(locale, "payment.expires", formatDate(locale, order.ExpiresAt))
 		}
 		if order.Provider == "manual" {
 			body += text(locale, "payment.manual")

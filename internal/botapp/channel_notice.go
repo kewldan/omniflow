@@ -36,7 +36,7 @@ func channelNoticeView(locale Locale, event channelworker.ChannelEvent) View {
 	case channelworker.EventWarned:
 		deadline := "—"
 		if event.GraceUntil != nil {
-			deadline = formatDate(*event.GraceUntil)
+			deadline = formatDate(locale, *event.GraceUntil)
 		}
 		lines = append(lines, text(locale, "channels.warned", deadline))
 	case channelworker.EventSuspended:

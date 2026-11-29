@@ -80,7 +80,7 @@ func homeView(locale Locale, user remnawave.User) View {
 func homeMenuView(locale Locale, user remnawave.User, menu MenuState, notice string) View {
 	status := statusLabel(locale, user.Status)
 	traffic := trafficLine(locale, user.Traffic.UsedBytes, user.TrafficLimitBytes)
-	expires := formatDate(user.ExpireAt)
+	expires := formatDate(locale, user.ExpireAt)
 	var body string
 	if locale == LocaleRussian {
 		body = fmt.Sprintf("🌊 <b>Omniflow</b>\n\n%s\n\n👤 <b>%s</b>\n%s\n📅 До: <b>%s</b>\n\nВыберите действие:", status, html.EscapeString(user.Username), traffic, expires)
@@ -98,9 +98,9 @@ func subscriptionView(locale Locale, subscription remnawave.Subscription) View {
 	status := statusLabel(locale, user.Status)
 	var text string
 	if locale == LocaleRussian {
-		text = fmt.Sprintf("📊 <b>Моя подписка</b>\n\n%s\n⏳ Осталось: <b>%d дн.</b>\n📅 До: <b>%s</b>\n📡 Использовано: <b>%s / %s</b>\n\nНажмите кнопку ниже, чтобы открыть или скопировать подписку.", status, user.DaysLeft, formatDate(user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
+		text = fmt.Sprintf("📊 <b>Моя подписка</b>\n\n%s\n⏳ Осталось: <b>%d дн.</b>\n📅 До: <b>%s</b>\n📡 Использовано: <b>%s / %s</b>\n\nНажмите кнопку ниже, чтобы открыть или скопировать подписку.", status, user.DaysLeft, formatDate(locale, user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
 	} else {
-		text = fmt.Sprintf("📊 <b>My subscription</b>\n\n%s\n⏳ Remaining: <b>%d days</b>\n📅 Until: <b>%s</b>\n📡 Used: <b>%s / %s</b>\n\nUse a button below to open or copy your subscription.", status, user.DaysLeft, formatDate(user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
+		text = fmt.Sprintf("📊 <b>My subscription</b>\n\n%s\n⏳ Remaining: <b>%d days</b>\n📅 Until: <b>%s</b>\n📡 Used: <b>%s / %s</b>\n\nUse a button below to open or copy your subscription.", status, user.DaysLeft, formatDate(locale, user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
 	}
 	return View{
 		Text:       text,
@@ -142,7 +142,7 @@ func devicesView(locale Locale, devices remnawave.Devices, limit *int) View {
 				name = "Unknown device"
 			}
 		}
-		lines = append(lines, fmt.Sprintf("• %s · %s", html.EscapeString(name), formatDate(device.UpdatedAt)))
+		lines = append(lines, fmt.Sprintf("• %s · %s", html.EscapeString(name), formatDate(locale, device.UpdatedAt)))
 	}
 	if len(lines) == 0 {
 		if locale == LocaleRussian {
@@ -575,11 +575,36 @@ func formatBytes(value int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(value)/float64(divisor), "KMGTPE"[exponent])
 }
 
-func formatDate(value time.Time) string {
+// monthsGenitive are the month names a date is written with in each language
+// other than English and Chinese: "3 июля", not "03 Jul". Go's time package
+// knows only English names.
+var monthsGenitive = map[Locale][12]string{
+	LocaleRussian: {"января", "февраля", "марта", "апреля", "мая", "июня",
+		"июля", "августа", "сентября", "октября", "ноября", "декабря"},
+	LocaleUkrainian: {"січня", "лютого", "березня", "квітня", "травня", "червня",
+		"липня", "серпня", "вересня", "жовтня", "листопада", "грудня"},
+	LocalePersian: {"ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
+		"ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"},
+}
+
+// formatDate writes a moment in UTC in the customer's language.
+func formatDate(locale Locale, value time.Time) string {
 	if value.IsZero() {
 		return "—"
 	}
-	return value.UTC().Format("02 Jan 2006, 15:04 UTC")
+	value = value.UTC()
+	clock := value.Format("15:04") + " UTC"
+	if names, ok := monthsGenitive[locale]; ok {
+		separator := ", "
+		if locale == LocalePersian {
+			separator = "، "
+		}
+		return fmt.Sprintf("%d %s %d%s%s", value.Day(), names[value.Month()-1], value.Year(), separator, clock)
+	}
+	if locale == LocaleChinese {
+		return fmt.Sprintf("%d年%d月%d日 %s", value.Year(), int(value.Month()), value.Day(), clock)
+	}
+	return value.Format("02 Jan 2006") + ", " + clock
 }
 
 func firstNonEmpty(values ...*string) string {

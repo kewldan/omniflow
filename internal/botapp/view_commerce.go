@@ -335,7 +335,7 @@ func ordersView(locale Locale, orders []OrderSummary) View {
 	for _, order := range orders {
 		state := text(locale, "state."+string(order.State))
 		lines = append(lines, fmt.Sprintf("• %s · <b>%s</b> · %s · %s",
-			formatDate(order.CreatedAt), html.EscapeString(order.PlanName),
+			formatDate(locale, order.CreatedAt), html.EscapeString(order.PlanName),
 			formatMoney(order.SubtotalMinor-order.DiscountMinor, order.Currency), state))
 		label := text(locale, "orders.row", shortID(order.ID), truncateRunes(order.PlanName, 16), state)
 		rows = append(rows, row(actionButton(label, "order:"+order.ID)))
@@ -347,7 +347,7 @@ func ordersView(locale Locale, orders []OrderSummary) View {
 // orderDetailView shows one order with its receipt and refund state.
 func orderDetailView(locale Locale, order OrderSummary, refunds []RefundStatus) View {
 	body := text(locale, "orders.detail", shortID(order.ID), html.EscapeString(order.PlanName),
-		formatDate(order.CreatedAt), text(locale, "state."+string(order.State)),
+		formatDate(locale, order.CreatedAt), text(locale, "state."+string(order.State)),
 		formatMoney(order.SubtotalMinor-order.DiscountMinor, order.Currency),
 		formatMoney(order.PaidMinor, order.Currency))
 	for _, refund := range refunds {
@@ -383,7 +383,7 @@ func walletView(locale Locale, balanceMinor, reservedMinor int64, currency strin
 			if entry.AmountMinor > 0 {
 				amount = "+" + amount
 			}
-			lines = append(lines, "• "+text(locale, "wallet.entry", formatDate(entry.OccurredAt), text(locale, "wallet."+entry.Type), amount))
+			lines = append(lines, "• "+text(locale, "wallet.entry", formatDate(locale, entry.OccurredAt), text(locale, "wallet."+entry.Type), amount))
 		}
 		body += "\n" + strings.Join(lines, "\n")
 	}
@@ -401,7 +401,7 @@ func lifecycleNotice(locale Locale, phase commerce.SubscriptionPhase, entitlemen
 	case commerce.PhaseProvisioning:
 		return text(locale, "life.provisioning")
 	case commerce.PhaseGrace:
-		return text(locale, "life.grace", formatDate(entitlement.EndsAt), formatDate(entitlement.EndsAt.Add(entitlement.GracePeriod)))
+		return text(locale, "life.grace", formatDate(locale, entitlement.EndsAt), formatDate(locale, entitlement.EndsAt.Add(entitlement.GracePeriod)))
 	case commerce.PhaseLimited:
 		return text(locale, "life.limited")
 	case commerce.PhaseExpired:
