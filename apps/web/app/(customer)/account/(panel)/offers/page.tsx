@@ -1,17 +1,18 @@
 "use client";
 
-import { Badge } from "@omniflow/ui/badge";
 import { Button } from "@omniflow/ui/button";
 import { ConfirmDialog } from "@omniflow/ui/confirm-dialog";
+import { cn } from "@omniflow/ui/lib/utils";
 import { toast } from "@omniflow/ui/toast";
+import { Check, Clock, Gift } from "lucide-react";
 import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 import { useState } from "react";
 import useSWR from "swr";
 
 import { AccountNotice, ListSkeleton } from "@/components/account/state";
-import { Timestamp } from "@/components/intl/timestamp";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
+import { useMoney } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 
 type Offer = {
@@ -21,19 +22,34 @@ type Offer = {
   promoCode?: string;
   expiresAt: string;
   activatedAt?: string;
+  /** The promotion behind it: `percent` in basis points, `fixed` in minor units. */
+  kind?: string;
+  value?: number;
+  currency?: string;
+  /** A timed offer: its discount applies only once taken, for this long. */
+  activationHours?: number;
+  /** Balance credited on the first take. */
+  bonusMinor?: number;
+  bonusCurrency?: string;
 };
 
 type OfferTaken = { activated: boolean; expiresAt: string; bonusMinor: number; currency?: string };
+
+/** Under this, an offer's end is told as time left and not as a date. */
+const SOON_MS = 48 * 3_600_000;
 
 const OFFERS_KEY = "/v1/account/offers";
 
 /**
  * The customer's personal offers.
  *
- * Checkout applies the best active offer by itself, so this screen never asks
- * for a code. It is where a customer sees what they were offered, takes an
- * offer — which starts a timed offer's clock and pays its bonus once — and
- * drops one they do not want, which also resets that discount at checkout.
+ * Most offers are a discount the checkout applies by itself, and for those
+ * there is nothing to do here but read what was offered and go and use it.
+ * The screen used to put "Take the offer" on every one, which told a customer
+ * holding an automatic discount that it would not work until they pressed.
+ * Taking is kept for the two offers it changes: a timed one, whose discount
+ * starts only when taken, and one that pays a bonus on the first take.
+ * Dropping an offer resets that discount at checkout.
  */
 export default function OffersPage() {
   const translate = useTranslations("account.offers");
@@ -97,50 +113,18 @@ export default function OffersPage() {
 
   return (
     <div className="animate-step-in space-y-3">
-      <p className="px-1 text-[13px] text-muted-foreground">{translate("intro")}</p>
+      {offers.length > 1 && (
+        <p className="px-1 text-[13px] text-muted-foreground">{translate("several")}</p>
+      )}
       <ul className="space-y-3">
         {offers.map((offer) => (
-          <li
-            className="space-y-3 rounded-xl border border-border bg-card px-4 py-4"
-            key={offer.id}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="font-medium text-[15px]">{offer.title}</div>
-                {offer.terms && (
-                  <p className="whitespace-pre-line text-[13px] text-muted-foreground">
-                    {offer.terms}
-                  </p>
-                )}
-              </div>
-              {offer.activatedAt ? (
-                <Badge variant="success">{translate("active")}</Badge>
-              ) : (
-                <Badge variant="neutral">{translate("new")}</Badge>
-              )}
-            </div>
-            <div className="text-[12.5px] text-subtle-foreground">
-              {translate("until")} <Timestamp value={offer.expiresAt} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {offer.activatedAt ? (
-                <Button asChild size="sm">
-                  <Link href="/account/store">{translate("use")}</Link>
-                </Button>
-              ) : (
-                <Button disabled={busy !== null} onClick={() => take(offer)} size="sm">
-                  {translate("take")}
-                </Button>
-              )}
-              <Button
-                disabled={busy !== null}
-                onClick={() => setDismissing(offer.id)}
-                size="sm"
-                variant="ghost"
-              >
-                {translate("dismiss")}
-              </Button>
-            </div>
+          <li key={offer.id}>
+            <OfferCard
+              busy={busy !== null}
+              offer={offer}
+              onDismiss={() => setDismissing(offer.id)}
+              onTake={() => take(offer)}
+            />
           </li>
         ))}
       </ul>
@@ -157,5 +141,122 @@ export default function OffersPage() {
         title={translate("dismissTitle")}
       />
     </div>
+  );
+}
+
+/**
+ * One offer: the discount as a figure, the operator's words, when it ends,
+ * how it applies, and the one thing to do with it.
+ */
+function OfferCard({
+  busy,
+  offer,
+  onDismiss,
+  onTake,
+}: {
+  busy: boolean;
+  offer: Offer;
+  onDismiss: () => void;
+  onTake: () => void;
+}) {
+  const translate = useTranslations("account.offers");
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
+  const money = useMoney({ trimZeroFraction: true });
+
+  const figure =
+    offer.kind === "percent" && offer.value
+      ? `\u2212${offer.value / 100}%`
+      : offer.kind === "fixed" && offer.value && offer.currency
+        ? `\u2212${money(offer.value, offer.currency)}`
+        : "";
+  const taken = Boolean(offer.activatedAt);
+  const timed = (offer.activationHours ?? 0) > 0;
+  // What taking would still do: start a timed discount, pay a bonus.
+  const waiting = timed && !taken;
+  const bonus =
+    !taken && (offer.bonusMinor ?? 0) > 0 && offer.bonusCurrency
+      ? money(offer.bonusMinor ?? 0, offer.bonusCurrency)
+      : "";
+  const ends = new Date(offer.expiresAt);
+  const soon = ends.getTime() - now.getTime() < SOON_MS;
+  const date = format.dateTime(ends, { day: "numeric", month: "long" });
+
+  return (
+    <article className="space-y-4 rounded-xl border border-border bg-card p-4 pb-2">
+      <div className="flex items-start gap-3">
+        {figure && (
+          <span
+            className="grid h-14 min-w-14 shrink-0 place-items-center rounded-xl bg-primary/15 px-2.5 font-bold text-[19px] text-foreground tracking-[-0.03em]"
+            data-numeric
+          >
+            {figure}
+          </span>
+        )}
+        <div className="min-w-0 space-y-1">
+          <h2 className="font-semibold text-[16px] leading-snug tracking-[-0.01em]">
+            {offer.title}
+          </h2>
+          {offer.terms && (
+            <p className="whitespace-pre-line text-[13px] text-muted-foreground leading-relaxed">
+              {offer.terms}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <ul className="space-y-2 border-border border-t pt-3 text-[13px] leading-snug">
+        <Fact icon={Clock} warn={soon && !waiting}>
+          {waiting
+            ? translate("takeBy", { date })
+            : soon
+              ? translate("endsSoon", { when: format.relativeTime(ends, now) })
+              : translate("until", { date })}
+        </Fact>
+        <Fact icon={Check}>
+          {waiting ? translate("timed", { hours: offer.activationHours ?? 0 }) : translate("auto")}
+        </Fact>
+        {bonus && <Fact icon={Gift}>{translate("bonus", { amount: bonus })}</Fact>}
+      </ul>
+
+      <div className="space-y-1">
+        {waiting || bonus ? (
+          <Button className="w-full" disabled={busy} onClick={onTake} size="lg">
+            {waiting ? translate("activate") : translate("takeBonus", { amount: bonus })}
+          </Button>
+        ) : (
+          <Button asChild className="w-full" size="lg">
+            <Link href="/account/store">{translate("use")}</Link>
+          </Button>
+        )}
+        {/* Giving an offer up is possible and is nobody's reason for coming
+            here, so it is a line of text under the button, not a second one. */}
+        <button
+          className="min-h-11 w-full rounded-md text-[13px] text-subtle-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          disabled={busy}
+          onClick={onDismiss}
+          type="button"
+        >
+          {translate("dismiss")}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function Fact({
+  children,
+  icon: Icon,
+  warn,
+}: {
+  children: React.ReactNode;
+  icon: React.ComponentType<{ className?: string }>;
+  warn?: boolean;
+}) {
+  return (
+    <li className={cn("flex items-start gap-2.5", warn ? "text-warning" : "text-muted-foreground")}>
+      <Icon aria-hidden className="mt-px size-4 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </li>
   );
 }

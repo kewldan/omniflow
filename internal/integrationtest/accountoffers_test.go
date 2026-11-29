@@ -53,6 +53,12 @@ func TestCustomerPanelTakesAndDismissesPersonalOffers(t *testing.T) {
 	if err != nil || len(offers) != 1 || offers[0].Title != "Come back" || offers[0].ActivatedAt != nil {
 		t.Fatalf("offers: %+v (%v)", offers, err)
 	}
+	// The screen is told what taking would do: there is a bonus to collect,
+	// and no timer, so the discount applies with or without it.
+	if offer := offers[0]; offer.Kind == "" || offer.Value <= 0 || offer.ActivationHours != 0 ||
+		offer.BonusMinor != 2000 || offer.BonusCurrency != "RUB" {
+		t.Fatalf("offer terms: %+v", offer)
+	}
 	if others, err := checkout.Offers(ctx, stranger, "en"); err != nil || len(others) != 0 {
 		t.Fatalf("a stranger sees %d offers (%v)", len(others), err)
 	}

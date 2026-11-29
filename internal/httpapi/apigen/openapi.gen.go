@@ -7076,12 +7076,26 @@ type AccountNotice struct {
 
 // AccountOffer defines model for AccountOffer.
 type AccountOffer struct {
-	ActivatedAt *time.Time         `json:"activatedAt,omitempty"`
-	ExpiresAt   time.Time          `json:"expiresAt"`
-	Id          openapi_types.UUID `json:"id"`
-	PromoCode   *string            `json:"promoCode,omitempty"`
-	Terms       string             `json:"terms"`
-	Title       string             `json:"title"`
+	ActivatedAt *time.Time `json:"activatedAt,omitempty"`
+
+	// ActivationHours Set for a timed offer, whose discount applies only after it is taken, for this many hours. An offer without it applies at checkout by itself.
+	ActivationHours *int    `json:"activationHours,omitempty"`
+	BonusCurrency   *string `json:"bonusCurrency,omitempty"`
+
+	// BonusMinor Balance credited on the first take.
+	BonusMinor *int64             `json:"bonusMinor,omitempty"`
+	Currency   *string            `json:"currency,omitempty"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Kind The promotion behind the offer: percent, fixed, wallet_credit, days or trial.
+	Kind      *string `json:"kind,omitempty"`
+	PromoCode *string `json:"promoCode,omitempty"`
+	Terms     string  `json:"terms"`
+	Title     string  `json:"title"`
+
+	// Value Basis points for percent, minor units of currency for fixed.
+	Value *int64 `json:"value,omitempty"`
 }
 
 // AccountOfferList defines model for AccountOfferList.
