@@ -24,16 +24,19 @@
  * amortises over a long session. One global budget would be either too loose to
  * catch a customer-side regression or too tight to be honest about the admin one.
  *
- * JavaScript is not the whole download, so it is not the whole budget. Two other
- * things ship from this build and sit on the critical path of every route, and
- * neither was measured until they were added here:
+ * JavaScript is not the whole download. Two other things ship from this build
+ * and sit on the critical path of every route:
  *
- * - **The stylesheet.** One Tailwind file is loaded by every page and blocks
- *   rendering until it arrives. A careless `@import`, an unpurged utility set, or
- *   a component library pulled in for one screen moves it for all of them.
- * - **The self-hosted fonts.** They block text from painting in its real face,
- *   and adding a weight nobody asked for is a change nobody sees in review — the
- *   page looks identical and costs another download on every cold visit.
+ * - **The self-hosted fonts**, which are budgeted. They block text from painting
+ *   in its real face, and adding a weight nobody asked for is a change nobody
+ *   sees in review — the page looks identical and costs another download on
+ *   every cold visit.
+ * - **The stylesheet**, which is reported and not budgeted. It had a ceiling,
+ *   and the ceiling sat a few hundred bytes above the build: every new screen
+ *   was written around which utility classes already existed instead of around
+ *   what the screen needed. The owner removed it. The size is still printed, so
+ *   a jump — a careless `@import`, a component library pulled in for one screen
+ *   — is seen in the build log.
  *
  * Images, server response time, and field core web vitals are still deliberately
  * not measured here. They need a running installation with real content and real
@@ -122,15 +125,14 @@ console.log(`\nAll ${report.length} routes are within the JavaScript budget.`);
 /**
  * Budgets for the assets every route loads regardless of which one it is.
  *
- * These are whole-payload ceilings rather than per-route ones, because a
+ * These are whole-payload figures rather than per-route ones, because a
  * stylesheet and a font are not split per route: every page pays for all of
- * them. The headroom is set from where the build sits today plus room for a
- * legitimate addition — a genuinely new screen's worth of utilities, or one more
- * font weight — and not more, because a ceiling nothing can reach is not a
- * ceiling.
+ * them. A `null` limit is a figure that is printed and never fails; the fonts'
+ * headroom is set from where the build sits today plus room for one more
+ * weight, and not more, because a ceiling nothing can reach is not a ceiling.
  */
 const ASSET_BUDGETS = [
-  { extensions: [".css"], label: "stylesheets", limitKb: 90 },
+  { extensions: [".css"], label: "stylesheets", limitKb: null },
   { extensions: [".woff", ".woff2"], label: "fonts", limitKb: 200 },
 ];
 
@@ -166,9 +168,10 @@ for (const budget of ASSET_BUDGETS) {
     budget.extensions.some((extension) => path.endsWith(extension)),
   );
   const kb = matching.reduce((total, path) => total + statSync(path).size, 0) / 1024;
-  const over = kb > budget.limitKb;
+  const over = budget.limitKb !== null && kb > budget.limitKb;
+  const limit = budget.limitKb === null ? "no limit" : `${budget.limitKb} kB`;
   console.log(
-    `${over ? "FAIL" : "ok  "} ${kb.toFixed(0).padStart(6)} kB / ${budget.limitKb} kB  ` +
+    `${over ? "FAIL" : "ok  "} ${kb.toFixed(0).padStart(6)} kB / ${limit}  ` +
       `${budget.label} (${matching.length} file${matching.length === 1 ? "" : "s"})`,
   );
   if (over) {
@@ -187,4 +190,4 @@ if (assetFailures.length > 0) {
   console.error(`\n${assetFailures.length} asset budget(s) failed.`);
   process.exit(1);
 }
-console.log("\nStylesheets and fonts are within budget.");
+console.log("\nFonts are within budget; the stylesheet is reported, not budgeted.");
