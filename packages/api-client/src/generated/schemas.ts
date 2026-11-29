@@ -16169,6 +16169,11 @@ export const AccountListGiftsResponse = zod.object({
         .describe(
           "How far an addressed gift got: waiting for payment or for its recipient, delivered to them, or closed because the code was redeemed first.",
         ),
+      plan: zod
+        .string()
+        .optional()
+        .describe("The plan a subscription gift gives, named in the reader's language."),
+      message: zod.string().optional().describe("The sender's wish."),
     }),
   ),
   received: zod.array(
@@ -16200,6 +16205,11 @@ export const AccountListGiftsResponse = zod.object({
         .describe(
           "How far an addressed gift got: waiting for payment or for its recipient, delivered to them, or closed because the code was redeemed first.",
         ),
+      plan: zod
+        .string()
+        .optional()
+        .describe("The plan a subscription gift gives, named in the reader's language."),
+      message: zod.string().optional().describe("The sender's wish."),
     }),
   ),
 });
@@ -16256,6 +16266,11 @@ export const AccountBuyGiftResponse = zod.object({
     .describe(
       "How far an addressed gift got: waiting for payment or for its recipient, delivered to them, or closed because the code was redeemed first.",
     ),
+  plan: zod
+    .string()
+    .optional()
+    .describe("The plan a subscription gift gives, named in the reader's language."),
+  message: zod.string().optional().describe("The sender's wish."),
 });
 
 /**

@@ -496,8 +496,12 @@ charging for something the customer believed they had replaced.
 `/account/gifts` buys a subscription gift the way the bot does: the customer picks a plan, an optional
 recipient (see [Addressing a gift](#addressing-a-gift)), and an optional note, the wallet pays what it can, and anything left is paid on the order page through any
 configured provider. The code appears once on that screen (`POST /v1/account/gifts` with an
-`Idempotency-Key`; a retry returns the same gift without the code). The page lists gifts sent, by the
-last four characters of the code, and gifts received. A recipient redeems a code on the rewards screen,
+`Idempotency-Key`; a retry returns the same gift without the code), with a button that copies it and
+one that sends it as a link — `/account/bonuses?code=…`, which opens the rewards screen with the code
+entered. The page lists gifts sent and gifts received, each named by the plan it gives (`plan`) and
+whom it is for, with the sender's wish (`message`) and the last four characters of the code beneath. A
+gift that was never paid for leads to its order: gift orders are in no other list, so that row is the
+way back to paying. A recipient redeems a code on the rewards screen,
 in the same **Promo or gift code** field that takes access codes and reward promo codes
 (`POST /v1/account/codes/redeem`).
 

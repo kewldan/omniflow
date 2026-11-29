@@ -6956,8 +6956,14 @@ type AccountGift struct {
 	ExternalMinor int64              `json:"externalMinor"`
 	Id            openapi_types.UUID `json:"id"`
 	Kind          string             `json:"kind"`
-	OrderId       openapi_types.UUID `json:"orderId"`
-	OrderState    *string            `json:"orderState,omitempty"`
+
+	// Message The sender's wish.
+	Message    *string            `json:"message,omitempty"`
+	OrderId    openapi_types.UUID `json:"orderId"`
+	OrderState *string            `json:"orderState,omitempty"`
+
+	// Plan The plan a subscription gift gives, named in the reader's language.
+	Plan *string `json:"plan,omitempty"`
 
 	// Recipient For a gift the customer addressed: the @username, or `email` for an e-mail address, which is never shown back.
 	Recipient *string `json:"recipient,omitempty"`

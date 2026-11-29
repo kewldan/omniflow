@@ -5498,6 +5498,10 @@ export interface AccountGift {
   recipient?: string;
   /** How far an addressed gift got: waiting for payment or for its recipient, delivered to them, or closed because the code was redeemed first. */
   delivery?: AccountGiftDelivery;
+  /** The plan a subscription gift gives, named in the reader's language. */
+  plan?: string;
+  /** The sender's wish. */
+  message?: string;
 }
 
 export interface AccountOffer {
