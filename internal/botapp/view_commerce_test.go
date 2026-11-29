@@ -132,7 +132,7 @@ func TestOrderStatusViewCoversEveryPhase(t *testing.T) {
 	} {
 		order := base
 		order.Phase = phase
-		view := orderStatusView(LocaleEnglish, order, nil)
+		view := orderStatusView(LocaleEnglish, time.UTC, order, nil)
 		if !strings.Contains(view.Text, fragment) {
 			t.Fatalf("phase %q is missing %q: %s", phase, fragment, view.Text)
 		}
@@ -145,7 +145,7 @@ func TestOrderStatusViewCoversEveryPhase(t *testing.T) {
 func TestOrderStatusViewMentionsDelayedConfirmation(t *testing.T) {
 	t.Parallel()
 	order := OrderSummary{ID: "abcdef12-0000-0000-0000-000000000000", Currency: "RUB", ExternalMinor: 100, Phase: commerce.PaymentPhasePending}
-	view := orderStatusView(LocaleEnglish, order, nil)
+	view := orderStatusView(LocaleEnglish, time.UTC, order, nil)
 	if !strings.Contains(view.Text, "can take a few minutes") {
 		t.Fatalf("a pending payment must explain delayed confirmation: %s", view.Text)
 	}
@@ -255,11 +255,11 @@ func TestPaymentMethodViewOnlyOffersConfiguredAdapters(t *testing.T) {
 
 func TestWalletViewRendersBalanceAndHistory(t *testing.T) {
 	t.Parallel()
-	view := walletView(LocaleEnglish, 25000, 0, "RUB", []WalletEntry{{Type: "referral_reward", AmountMinor: 10000, Currency: "RUB", OccurredAt: time.Now()}}, true)
+	view := walletView(LocaleEnglish, time.UTC, 25000, 0, "RUB", []WalletEntry{{Type: "referral_reward", AmountMinor: 10000, Currency: "RUB", OccurredAt: time.Now()}}, true)
 	if !strings.Contains(view.Text, "250 RUB") || !strings.Contains(view.Text, "referral reward") || !strings.Contains(view.Text, "+100 RUB") {
 		t.Fatalf("wallet view is incomplete: %s", view.Text)
 	}
-	empty := walletView(LocaleRussian, 0, 0, "RUB", nil, false)
+	empty := walletView(LocaleRussian, time.UTC, 0, 0, "RUB", nil, false)
 	if !strings.Contains(empty.Text, "Операций пока нет") {
 		t.Fatalf("empty wallet state is missing: %s", empty.Text)
 	}
@@ -267,18 +267,18 @@ func TestWalletViewRendersBalanceAndHistory(t *testing.T) {
 
 func TestSupportViewsCoverEmptyUnreadAndClosedStates(t *testing.T) {
 	t.Parallel()
-	if !strings.Contains(supportListView(LocaleEnglish, nil, "").Text, "No requests yet") {
+	if !strings.Contains(supportListView(LocaleEnglish, time.UTC, nil, "").Text, "No requests yet") {
 		t.Fatal("the empty support state is missing")
 	}
 	tickets := []Ticket{{ID: "aaaaaaaa-0000-0000-0000-000000000000", Subject: "Cannot connect", Status: "open", UnreadCount: 2, LastMessageAt: time.Now()}}
-	if !strings.Contains(supportListView(LocaleEnglish, tickets, "").Text, "2 new") {
+	if !strings.Contains(supportListView(LocaleEnglish, time.UTC, tickets, "").Text, "2 new") {
 		t.Fatal("unread replies must be visible in the ticket list")
 	}
-	closed := supportTicketView(LocaleEnglish, Ticket{ID: "a", Status: "closed"}, nil)
+	closed := supportTicketView(LocaleEnglish, time.UTC, Ticket{ID: "a", Status: "closed"}, nil)
 	if !strings.Contains(buttonLabels(closed), "Reopen") {
 		t.Fatalf("a closed ticket must offer reopening: %s", buttonLabels(closed))
 	}
-	open := supportTicketView(LocaleEnglish, Ticket{ID: "a", Status: "open"}, []TicketMessage{{Sender: "operator", Body: "<b>hi</b>", CreatedAt: time.Now(), Attachments: []Attachment{{Kind: "document", FileName: "log.txt", SizeBytes: 2048}}}})
+	open := supportTicketView(LocaleEnglish, time.UTC, Ticket{ID: "a", Status: "open"}, []TicketMessage{{Sender: "operator", Body: "<b>hi</b>", CreatedAt: time.Now(), Attachments: []Attachment{{Kind: "document", FileName: "log.txt", SizeBytes: 2048}}}})
 	if strings.Contains(open.Text, "<b>hi</b>") {
 		t.Fatalf("operator content must be escaped: %s", open.Text)
 	}
@@ -289,10 +289,10 @@ func TestSupportViewsCoverEmptyUnreadAndClosedStates(t *testing.T) {
 
 func TestNewsViewsMarkUnreadAndHandleAnEmptyInbox(t *testing.T) {
 	t.Parallel()
-	if !strings.Contains(newsListView(LocaleEnglish, nil).Text, "Nothing new") {
+	if !strings.Contains(newsListView(LocaleEnglish, time.UTC, nil).Text, "Nothing new") {
 		t.Fatal("the empty news state is missing")
 	}
-	view := newsListView(LocaleEnglish, []NewsItem{{ID: "a", Title: "Maintenance", Category: "maintenance", PublishedAt: time.Now()}})
+	view := newsListView(LocaleEnglish, time.UTC, []NewsItem{{ID: "a", Title: "Maintenance", Category: "maintenance", PublishedAt: time.Now()}})
 	if !strings.Contains(view.Text, "🔵") || !strings.Contains(view.Text, "Maintenance") {
 		t.Fatalf("unread posts must be marked: %s", view.Text)
 	}

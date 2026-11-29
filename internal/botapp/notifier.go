@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/omniflow/omniflow/internal/installsettings"
 	"html"
 	"log/slog"
 	"math"
@@ -114,6 +115,9 @@ type Notifier struct {
 	notices notices
 	// botUsername builds {{referral_link}}. Empty leaves the link empty.
 	botUsername string
+	// installation supplies the zone dates are written in for customers who
+	// chose none; nil writes them in UTC.
+	installation *installsettings.Reader
 	// analytics asks for support marks; nil asks nothing. See analytics.go.
 	analytics *analytics.Service
 }
@@ -364,7 +368,7 @@ func (notifier *Notifier) deliverSubscriptionAlerts(ctx context.Context, candida
 	now := notifier.clock().UTC()
 	if offset, due := renewalReminderDue(now, entitlement.EndsAt, notifier.settings.Notifications); due && plan.RenewalFromEntitlement {
 		dedupe := fmt.Sprintf("%s:%d", entitlement.ID, offset)
-		notifier.deliver(ctx, candidate, subscription.ID, "renewal", dedupe, renewalReminderView(notifier.notices, locale, entitlement, offset))
+		notifier.deliver(ctx, candidate, subscription.ID, "renewal", dedupe, renewalReminderView(notifier.notices, locale, notifier.zone(ctx, candidate), entitlement, offset))
 	}
 	// A trial gets one more warning, hours rather than days before its end, so
 	// a customer on a short trial hears about it before it is over.
@@ -372,7 +376,7 @@ func (notifier *Notifier) deliverSubscriptionAlerts(ctx context.Context, candida
 		notifier.deliver(ctx, candidate, subscription.ID, "trial", entitlement.ID+":ending", trialEndingView(locale, entitlement, now))
 	}
 	if entitlement.GracePeriod > 0 && !now.Before(entitlement.EndsAt) && now.Before(entitlement.EndsAt.Add(entitlement.GracePeriod)) {
-		notifier.deliver(ctx, candidate, subscription.ID, "grace", entitlement.ID, gracePeriodView(notifier.notices, locale, entitlement))
+		notifier.deliver(ctx, candidate, subscription.ID, "grace", entitlement.ID, gracePeriodView(notifier.notices, locale, notifier.zone(ctx, candidate), entitlement))
 	}
 	if commerce.RecoveryDue(now, entitlement.EndsAt, entitlement.GracePeriod, notifier.settings.RecoveryWindow) {
 		notifier.deliver(ctx, candidate, subscription.ID, "recovery", entitlement.ID, recoveryView(notifier.notices, locale, entitlement))

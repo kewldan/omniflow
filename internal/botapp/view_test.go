@@ -15,7 +15,7 @@ import (
 
 func TestHomeViewEscapesDynamicContent(t *testing.T) {
 	t.Parallel()
-	view := homeView(LocaleEnglish, remnawave.User{
+	view := homeView(LocaleEnglish, time.UTC, remnawave.User{
 		Username:          `<admin&friend>`,
 		Status:            "ACTIVE",
 		TrafficLimitBytes: 10 * 1024 * 1024 * 1024,
@@ -32,7 +32,7 @@ func TestHomeViewEscapesDynamicContent(t *testing.T) {
 
 func TestSubscriptionViewProvidesOpenAndCopyActions(t *testing.T) {
 	t.Parallel()
-	view := subscriptionView(LocaleRussian, remnawave.Subscription{
+	view := subscriptionView(LocaleRussian, time.UTC, remnawave.Subscription{
 		Found:           true,
 		SubscriptionURL: "https://sub.example/secret",
 		User: remnawave.SubscriptionUser{
@@ -52,7 +52,7 @@ func TestSubscriptionViewProvidesOpenAndCopyActions(t *testing.T) {
 func TestDevicesViewDoesNotExposeIdentifiers(t *testing.T) {
 	t.Parallel()
 	platform, model := "iOS", "Phone <Pro>"
-	view := devicesView(LocaleEnglish, remnawave.Devices{
+	view := devicesView(LocaleEnglish, time.UTC, remnawave.Devices{
 		Total: 1,
 		Devices: []remnawave.Device{{
 			HWID:        "private-hwid-that-must-not-leave-the-server",
@@ -270,7 +270,7 @@ func (service *fakeRemnawave) RevokeSubscription(context.Context, int64) error  
 // on a screen, an invoice, or a picture.
 func TestBotMessagesAreNeverProtectedContent(t *testing.T) {
 	t.Parallel()
-	params := sendParams(1, subscriptionView(LocaleEnglish, remnawave.Subscription{
+	params := sendParams(1, subscriptionView(LocaleEnglish, time.UTC, remnawave.Subscription{
 		SubscriptionURL: "https://sub.example.test/abc",
 	}))
 	if params.ProtectContent {

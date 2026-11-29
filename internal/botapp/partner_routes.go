@@ -53,7 +53,7 @@ func (app *App) partnerScreen(ctx context.Context, session commerceContext, noti
 	case state.Partner:
 		body = text(locale, "partner.active", bpsPercent(state.CommissionBPS), bpsPercent(state.FirstPaymentCommissionBPS))
 	case state.Latest != nil && state.Latest.Status == "pending":
-		body = text(locale, "partner.pending", formatDate(locale, state.Latest.CreatedAt))
+		body = text(locale, "partner.pending", formatDate(locale, session.Zone, state.Latest.CreatedAt))
 	case state.Latest != nil && state.Latest.Status == "rejected":
 		body = text(locale, "partner.rejected") + "\n\n" + text(locale, "partner.intro")
 	}

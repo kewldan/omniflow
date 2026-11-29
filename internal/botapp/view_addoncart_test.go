@@ -36,7 +36,7 @@ func TestASavedAddonCartNamesTheAddon(t *testing.T) {
 		ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true},
 	}}
 	quote := commerce.CartQuote{Currency: "RUB", SubtotalMinor: 12000, TotalMinor: 12000, WalletBalanceMinor: 5000}
-	view := cartView(LocaleEnglish, cart, quote, "+10 GB", time.Now())
+	view := cartView(LocaleEnglish, time.UTC, cart, quote, "+10 GB", time.Now())
 	if !strings.Contains(view.Text, "Add-on: <b>+10 GB</b>") || strings.Contains(view.Text, "Plan:") {
 		t.Fatalf("an add-on cart must name the add-on: %s", view.Text)
 	}

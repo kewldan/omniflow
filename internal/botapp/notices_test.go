@@ -3,6 +3,7 @@ package botapp
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/omniflow/omniflow/internal/notice"
 )
@@ -59,8 +60,8 @@ func TestEveryAlertViewStillProducesAMessage(t *testing.T) {
 	for name, view := range map[string]View{
 		"expiry":      expiryAlertView(none, LocaleEnglish, 3, ""),
 		"traffic":     trafficAlertView(none, LocaleEnglish, 85, ""),
-		"renewal":     renewalReminderView(none, LocaleEnglish, entitlement, 5),
-		"grace":       gracePeriodView(none, LocaleEnglish, entitlement),
+		"renewal":     renewalReminderView(none, LocaleEnglish, time.UTC, entitlement, 5),
+		"grace":       gracePeriodView(none, LocaleEnglish, time.UTC, entitlement),
 		"recovery":    recoveryView(none, LocaleEnglish, entitlement),
 		"fulfilled":   fulfillmentAlertView(none, LocaleEnglish, true, ""),
 		"unfulfilled": fulfillmentAlertView(none, LocaleEnglish, false, ""),
@@ -81,7 +82,7 @@ func TestEveryAlertViewStillProducesAMessage(t *testing.T) {
 // saved; the value put into it never can be.
 func TestAValueIsEscapedEvenThoughTheWordingWasValidated(t *testing.T) {
 	var none notices
-	view := renewalReminderView(none, LocaleEnglish, Entitlement{
+	view := renewalReminderView(none, LocaleEnglish, time.UTC, Entitlement{
 		PlanName: `Pro <script>alert(1)</script>`, Found: true,
 	}, 5)
 	if strings.Contains(view.Text, "<script>") {

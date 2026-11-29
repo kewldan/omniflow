@@ -141,9 +141,9 @@ func (app *App) shopItemScreen(ctx context.Context, session commerceContext, pro
 	quote, err := app.commerce.QuoteGoods(ctx, product, 1)
 	if err != nil {
 		app.logger.Warn("shop quote failed", "product", product.Code, "error", err)
-		return shopItemView(session.Locale, product, ShopQuote{}, true)
+		return shopItemView(session.Locale, session.Zone, product, ShopQuote{}, true)
 	}
-	return shopItemView(session.Locale, product, quote, false)
+	return shopItemView(session.Locale, session.Zone, product, quote, false)
 }
 
 // shopBuyForSelf skips the username prompt for a customer buying for
@@ -196,7 +196,7 @@ func (app *App) shopReview(
 	quote, err := app.commerce.QuoteGoods(ctx, product, 1)
 	if err != nil {
 		app.logger.Warn("shop quote failed", "product", product.Code, "error", err)
-		return shopItemView(session.Locale, product, ShopQuote{}, true)
+		return shopItemView(session.Locale, session.Zone, product, ShopQuote{}, true)
 	}
 	reviewID, err := app.customers.OpenShopReview(ctx, session.Customer.ID, product.ID, recipient)
 	if err != nil {
@@ -335,7 +335,7 @@ func (app *App) shopPurchase(
 	}
 	quote, err := app.commerce.QuoteGoods(ctx, product, 1)
 	if err != nil {
-		return shopItemView(session.Locale, product, ShopQuote{}, true)
+		return shopItemView(session.Locale, session.Zone, product, ShopQuote{}, true)
 	}
 	isSelf := strings.EqualFold(recipient, session.Username)
 
@@ -415,7 +415,7 @@ func (app *App) shopPurchase(
 		app.logError(ctx, "order lookup failed", "error", err)
 		return app.errorView(session.Locale, routeOrders)
 	}
-	return orderStatusView(session.Locale, refreshed, nil)
+	return orderStatusView(session.Locale, session.Zone, refreshed, nil)
 }
 
 func (app *App) shopOrdersScreen(ctx context.Context, session commerceContext) View {

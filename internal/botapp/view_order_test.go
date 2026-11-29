@@ -3,6 +3,7 @@ package botapp
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/omniflow/omniflow/internal/commerce"
 )
@@ -10,7 +11,7 @@ import (
 func TestPendingOrderWithoutAPaymentOffersToStartOne(t *testing.T) {
 	t.Parallel()
 	order := OrderSummary{ID: "abcdef12-0000-0000-0000-000000000000", State: commerce.OrderPending, Currency: "RUB", ExternalMinor: 34900, Phase: commerce.PaymentPhaseAwaitingAction}
-	view := orderStatusView(LocaleEnglish, order, nil)
+	view := orderStatusView(LocaleEnglish, time.UTC, order, nil)
 	callbacks := strings.Join(callbackData(view), " ")
 	if !strings.Contains(callbacks, actionPrefix+"pay:"+order.ID) {
 		t.Fatalf("an order with no payment must offer to start one: %s", callbacks)
@@ -19,7 +20,7 @@ func TestPendingOrderWithoutAPaymentOffersToStartOne(t *testing.T) {
 	// with no page to open; that is still nothing to tap.
 	refused := order
 	refused.Provider, refused.PaymentIntentID, refused.PaymentStatus, refused.Phase = "yookassa", "pi", "processing", commerce.PaymentPhasePending
-	if !strings.Contains(strings.Join(callbackData(orderStatusView(LocaleEnglish, refused, nil)), " "), actionPrefix+"pay:") {
+	if !strings.Contains(strings.Join(callbackData(orderStatusView(LocaleEnglish, time.UTC, refused, nil)), " "), actionPrefix+"pay:") {
 		t.Fatal("a refused payment start must still offer to start the payment")
 	}
 	for name, ready := range map[string]OrderSummary{
@@ -27,7 +28,7 @@ func TestPendingOrderWithoutAPaymentOffersToStartOne(t *testing.T) {
 		"stars":       {ID: order.ID, State: commerce.OrderPending, Currency: "XTR", ExternalMinor: 100, Phase: commerce.PaymentPhaseAwaitingAction, Provider: "telegram_stars", PaymentIntentID: "pi"},
 		"manual":      {ID: order.ID, State: commerce.OrderPending, Currency: "RUB", ExternalMinor: 100, Phase: commerce.PaymentPhasePending, Provider: "manual", PaymentIntentID: "pi", PaymentStatus: "requires_action"},
 	} {
-		if strings.Contains(strings.Join(callbackData(orderStatusView(LocaleEnglish, ready, nil)), " "), actionPrefix+"pay:") {
+		if strings.Contains(strings.Join(callbackData(orderStatusView(LocaleEnglish, time.UTC, ready, nil)), " "), actionPrefix+"pay:") {
 			t.Fatalf("%s: the order already has a way to pay and must not offer a second start", name)
 		}
 	}
@@ -36,14 +37,14 @@ func TestPendingOrderWithoutAPaymentOffersToStartOne(t *testing.T) {
 func TestFailedPaymentOnAnOpenOrderOffersAnotherMethod(t *testing.T) {
 	t.Parallel()
 	order := OrderSummary{ID: "abcdef12-0000-0000-0000-000000000000", State: commerce.OrderPending, Currency: "RUB", ExternalMinor: 100, Phase: commerce.PaymentPhaseFailed, Provider: "cryptobot", PaymentStatus: "failed"}
-	view := orderStatusView(LocaleEnglish, order, nil)
+	view := orderStatusView(LocaleEnglish, time.UTC, order, nil)
 	callbacks := strings.Join(callbackData(view), " ")
 	if !strings.Contains(callbacks, actionPrefix+"pay:"+order.ID+":pick") {
 		t.Fatalf("a failed payment on an open order must offer another method: %s", callbacks)
 	}
 	closed := order
 	closed.State = commerce.OrderCancelled
-	if strings.Contains(strings.Join(callbackData(orderStatusView(LocaleEnglish, closed, nil)), " "), actionPrefix+"pay:") {
+	if strings.Contains(strings.Join(callbackData(orderStatusView(LocaleEnglish, time.UTC, closed, nil)), " "), actionPrefix+"pay:") {
 		t.Fatal("a closed order cannot be paid")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"strings"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 	"github.com/omniflow/omniflow/internal/channelworker"
@@ -23,20 +24,20 @@ func (app *App) NotifyChannelEvent(ctx context.Context, event channelworker.Chan
 		return errors.New("channel notice has no delivery path")
 	}
 	locale := app.locale(ctx, event.TelegramID, "")
-	return app.sender.Send(ctx, event.CustomerID, event.TelegramID, channelNoticeView(locale, event))
+	return app.sender.Send(ctx, event.CustomerID, event.TelegramID, channelNoticeView(locale, app.zone(ctx, event.TelegramID), event))
 }
 
 // channelNoticeView renders one channel event. A warning and a suspension
 // list the channels with a button each, because a message that says "join a
 // channel" without saying which one cannot be acted on; a restoration only
 // needs the way back to the menu.
-func channelNoticeView(locale Locale, event channelworker.ChannelEvent) View {
+func channelNoticeView(locale Locale, zone *time.Location, event channelworker.ChannelEvent) View {
 	var lines []string
 	switch event.Kind {
 	case channelworker.EventWarned:
 		deadline := "—"
 		if event.GraceUntil != nil {
-			deadline = formatDate(locale, *event.GraceUntil)
+			deadline = formatDate(locale, zone, *event.GraceUntil)
 		}
 		lines = append(lines, text(locale, "channels.warned", deadline))
 	case channelworker.EventSuspended:

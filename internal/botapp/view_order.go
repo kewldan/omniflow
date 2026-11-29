@@ -2,6 +2,7 @@ package botapp
 
 import (
 	"html"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 	"github.com/omniflow/omniflow/internal/commerce"
@@ -21,8 +22,8 @@ type orderExtras struct {
 }
 
 // orderStatusView renders an order with nothing but the order row to go on.
-func orderStatusView(locale Locale, order OrderSummary, refunds []RefundStatus) View {
-	return orderView(locale, order, refunds, orderExtras{})
+func orderStatusView(locale Locale, zone *time.Location, order OrderSummary, refunds []RefundStatus) View {
+	return orderView(locale, zone, order, refunds, orderExtras{})
 }
 
 // orderView renders every terminal and intermediate state of an order.
@@ -34,14 +35,14 @@ func orderStatusView(locale Locale, order OrderSummary, refunds []RefundStatus) 
 // their way, and only the worker ever moves a subscription order to
 // fulfilled — the others stay at paid for good and would read as activating
 // forever.
-func orderView(locale Locale, order OrderSummary, refunds []RefundStatus, extras orderExtras) View {
+func orderView(locale Locale, zone *time.Location, order OrderSummary, refunds []RefundStatus, extras orderExtras) View {
 	rows := make([][]models.InlineKeyboardButton, 0, 5)
 	var body string
 	switch order.Phase {
 	case commerce.PaymentPhaseAwaitingAction, commerce.PaymentPhasePending:
 		body = text(locale, "payment.pending", shortID(order.ID), formatMoney(order.ExternalMinor, order.Currency))
 		if !order.ExpiresAt.IsZero() {
-			body += text(locale, "payment.expires", formatDate(locale, order.ExpiresAt))
+			body += text(locale, "payment.expires", formatDate(locale, zone, order.ExpiresAt))
 		}
 		if order.Provider == "manual" {
 			body += text(locale, "payment.manual")

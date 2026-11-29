@@ -55,7 +55,7 @@ diagnostics bundle needs `system.read` and lives on the system screen. See
 | Branding | `supportContact` | bot | Where every "contact support" button points | `APP_SUPPORT_URL` |
 | Branding | `termsUrl` | bot | The terms button on a plan and the `/terms` command | `APP_TERMS_URL` |
 | Branding | `defaultLocale` | bot | The language of a customer whose Telegram language is not one the bot offers: Russian when it is `ru`, otherwise English | English |
-| Branding | `timezone` | worker, bot | The IANA zone quiet hours, the backup time of day, and scheduled reports are counted in | `UTC` |
+| Branding | `timezone` | worker, bot | The IANA zone quiet hours, the backup time of day, and scheduled reports are counted in, and the zone the bot writes dates in for a customer who has not chosen their own in the bot's settings | `UTC` |
 | Remnawave | `reconcileIntervalMinutes` | worker | How often every subscription is re-read from Remnawave | 15 minutes |
 | Remnawave | `importExcludedUsernames`, `importExcludedSquads` | api, worker | Panel users no import ever makes customers, by username or by squad (UUID or name), one per line. See [Excluded panel users](/commerce/customers-imports#excluded-panel-users) | none |
 | Telegram bot | `languages` | bot, web | The languages offered to customers: `ru`, `en`, `uk` (Ukrainian), `zh` (Chinese), `fa` (Persian). With one, every bot message is in it and the language switch disappears from the bot's settings; the web panel's language picker lists only these. See [Languages](#languages) | `ru` and `en` |

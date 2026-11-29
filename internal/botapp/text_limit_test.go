@@ -100,7 +100,7 @@ func TestTicketScreenFitsAndKeepsTheNewestMessages(t *testing.T) {
 			Body: fmt.Sprintf("message %02d ", index) + strings.Repeat("<&>", 300),
 		})
 	}
-	view := supportTicketView(LocaleEnglish, Ticket{ID: "t1", Subject: "Help", Status: "open"}, messages)
+	view := supportTicketView(LocaleEnglish, time.UTC, Ticket{ID: "t1", Subject: "Help", Status: "open"}, messages)
 	if length := utf16Length(view.Text); length > telegramTextLimit {
 		t.Fatalf("the ticket screen is %d code units, the limit is %d", length, telegramTextLimit)
 	}

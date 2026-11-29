@@ -5,6 +5,7 @@ import (
 	"github.com/omniflow/omniflow/internal/commercepg"
 	"html"
 	"strconv"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 	"github.com/omniflow/omniflow/internal/gifts"
@@ -101,7 +102,7 @@ func giftMessagePromptView(locale Locale, token string) View {
 // carries no code, because only the hash was kept. That screen says the gift
 // already exists and links to its order rather than rendering an empty code,
 // which would read as a gift with no way to redeem it.
-func giftCodeView(locale Locale, purchase GiftPurchase, order OrderSummary) View {
+func giftCodeView(locale Locale, zone *time.Location, purchase GiftPurchase, order OrderSummary) View {
 	if purchase.Code == "" {
 		return View{
 			Text: text(locale, "gift.exists", html.EscapeString(purchase.CodeHint)),
@@ -114,7 +115,7 @@ func giftCodeView(locale Locale, purchase GiftPurchase, order OrderSummary) View
 	body := text(locale, "gift.created") +
 		"\n\n<code>" + html.EscapeString(purchase.Code) + "</code>\n\n" +
 		text(locale, "gift.codeNotice") +
-		"\n" + text(locale, "gift.expires", formatDate(locale, purchase.ExpiresAt))
+		"\n" + text(locale, "gift.expires", formatDate(locale, zone, purchase.ExpiresAt))
 	rows := make([][]models.InlineKeyboardButton, 0, 4)
 	if order.ExternalMinor > 0 {
 		// Unpaid: the code exists but the gift is not deliverable, and saying so
@@ -142,7 +143,7 @@ func giftClaimPromptView(locale Locale) View {
 }
 
 // giftClaimedView tells the recipient what they were given.
-func giftClaimedView(locale Locale, claimed ClaimedGift) View {
+func giftClaimedView(locale Locale, zone *time.Location, claimed ClaimedGift) View {
 	body := text(locale, "gift.claimed")
 	switch claimed.Kind {
 	case gifts.KindCredit:
@@ -158,7 +159,7 @@ func giftClaimedView(locale Locale, claimed ClaimedGift) View {
 			row(callbackButton(text(locale, "action.menu"), routeHome)),
 		)}
 	case commercepg.RewardSquadAccess:
-		body += "\n\n" + text(locale, "gift.claimedSquad", formatDate(locale, claimed.EndsAt))
+		body += "\n\n" + text(locale, "gift.claimedSquad", formatDate(locale, zone, claimed.EndsAt))
 		return View{Text: body, Keyboard: keyboard(
 			row(callbackButton(text(locale, "menu.subs"), routeSubscriptions)),
 			row(callbackButton(text(locale, "action.menu"), routeHome)),

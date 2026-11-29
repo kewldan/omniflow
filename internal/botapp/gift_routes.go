@@ -210,7 +210,7 @@ func (app *App) buyGift(
 	// offers to pay it, and the payment method is the customer's to pick on the
 	// order's own method screen — not the first adapter in alphabetical order,
 	// which is what used to be chosen for them.
-	view := giftCodeView(session.Locale, purchase, order)
+	view := giftCodeView(session.Locale, session.Zone, purchase, order)
 	recipientWaiting := false
 	if recipient.Username != "" {
 		known, knownErr := app.commerce.orders.TelegramUsernameKnown(ctx, recipient.Username)
@@ -219,7 +219,7 @@ func (app *App) buyGift(
 	switch {
 	case recipient.Username != "" && recipientWaiting:
 		view.Text += "\n\n" + text(session.Locale, "gift.recipientDeliveryPhantom",
-			html.EscapeString("@"+recipient.Username), formatDate(session.Locale, purchase.ExpiresAt))
+			html.EscapeString("@"+recipient.Username), formatDate(session.Locale, session.Zone, purchase.ExpiresAt))
 	case recipient.Username != "":
 		view.Text += "\n\n" + text(session.Locale, "gift.recipientDelivery", html.EscapeString("@"+recipient.Username))
 	case len(recipient.EmailCiphertext) > 0:
@@ -253,5 +253,5 @@ func (app *App) SubmitGiftCode(ctx context.Context, session commerceContext, cod
 			Keyboard: keyboard(row(callbackButton(text(session.Locale, "action.back"), routeGifts))),
 		}
 	}
-	return giftClaimedView(session.Locale, claimed)
+	return giftClaimedView(session.Locale, session.Zone, claimed)
 }
