@@ -98,6 +98,9 @@ export function ContactChannels() {
   );
   const [pendingRemoval, setPendingRemoval] = useState<ContactChannel | null>(null);
   const [busy, setBusy] = useState(false);
+  // The form is five controls and a footnote; it is opened by whoever came to
+  // add an address and stays out of the way of everybody else.
+  const [adding, setAdding] = useState(false);
 
   async function remove(contact: ContactChannel) {
     setBusy(true);
@@ -139,10 +142,9 @@ export function ContactChannels() {
   return (
     <div className="space-y-3">
       {contacts.length === 0 ? (
-        <AccountNotice
-          description={translate("contacts.emptyDescription")}
-          title={translate("contacts.empty")}
-        />
+        <p className="rounded-xl border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground leading-relaxed">
+          {translate("contacts.emptyDescription")}
+        </p>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
           {contacts.map((contact) => {
@@ -190,7 +192,18 @@ export function ContactChannels() {
         </ul>
       )}
 
-      <AddContactForm onAdded={() => mutate()} />
+      {adding ? (
+        <AddContactForm
+          onAdded={() => {
+            setAdding(false);
+            void mutate();
+          }}
+        />
+      ) : (
+        <Button className="w-full" onClick={() => setAdding(true)} size="lg" variant="outline">
+          {translate("contacts.add")}
+        </Button>
+      )}
 
       <ConfirmDialog
         cancelLabel={translate("actions.cancel")}
