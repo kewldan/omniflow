@@ -162,15 +162,19 @@ func (notifier *Notifier) eventNoticeView(ctx context.Context, locale Locale, no
 		if locale == LocaleRussian {
 			name = params.NameRU
 		}
+		// A level that gives nothing is not news. When the Bedolaga groups
+		// were carried over, every customer was told about a "new level" with
+		// no discount, which taught them that the bot's messages can be skipped.
+		if params.DiscountBPS <= 0 {
+			return View{}, false
+		}
 		key := "event.loyaltyUp"
 		if params.Down {
 			key = "event.loyaltyDown"
 		}
-		message := text(locale, key, html.EscapeString(name))
-		if params.DiscountBPS > 0 {
-			message += "\n" + text(locale, "event.loyaltyDiscount", percentLabel(params.DiscountBPS))
-		}
-		return View{Text: message}, true
+		message := text(locale, key, html.EscapeString(name)) + "\n\n" +
+			text(locale, "event.loyaltyDiscount", percentLabel(params.DiscountBPS))
+		return View{Text: message, Keyboard: keyboard(row(callbackButton(text(locale, "menu.plans"), routePlans)))}, true
 	case "renewal_low_balance":
 		return View{
 			Text:     text(locale, "event.renewalLowBalance", dayCount(locale, max(params.Days, 1)), formatMoney(params.AmountMinor, params.Currency)),

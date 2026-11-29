@@ -28,7 +28,7 @@ func TestTrafficResetConfirmationStatesThePriceAndItsSource(t *testing.T) {
 	t.Parallel()
 	subscription, _ := addonFixture()
 	covered := trafficResetConfirmView(LocaleEnglish, subscription, 9900, "RUB", 50000, "2")
-	if !strings.Contains(covered.Text, "99 RUB") || !strings.Contains(covered.Text, "Paid from your wallet") {
+	if !strings.Contains(covered.Text, "99 ₽") || !strings.Contains(covered.Text, "Paid from your wallet") {
 		t.Fatalf("the price and the wallet source must be stated: %s", covered.Text)
 	}
 	callbacks := callbackData(covered)

@@ -42,6 +42,7 @@ type Code string
 const (
 	CodeExpiry               Code = "expiry"
 	CodeTraffic              Code = "traffic"
+	CodeTrafficExhausted     Code = "traffic_exhausted"
 	CodeRenewal              Code = "renewal"
 	CodeGrace                Code = "grace"
 	CodeRecovery             Code = "recovery"

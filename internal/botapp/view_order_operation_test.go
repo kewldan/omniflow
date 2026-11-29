@@ -19,7 +19,7 @@ func TestPaidOrderScreenFollowsTheOperation(t *testing.T) {
 		route     string
 		forbidden string
 	}{
-		{"top-up is credited", "topup", orderExtras{}, "500 RUB", callbackPrefix + routeWallet, "Activating"},
+		{"top-up is credited", "topup", orderExtras{}, "500 ₽", callbackPrefix + routeWallet, "Activating"},
 		{"gift is redeemable", "gift", orderExtras{Gift: &SentGift{CodeHint: "7Q2K", Status: "deliverable"}}, "••7Q2K", callbackPrefix + routeGifts, "Activating"},
 		{"gift without its row", "gift", orderExtras{}, "code you saved", callbackPrefix + routeGifts, "Activating"},
 		{"goods are delivering", "goods", orderExtras{Shop: &ShopOrder{Status: "paid", DeliveryStatus: "queued"}}, "sending", callbackPrefix + routeShopOrders, "Activating"},

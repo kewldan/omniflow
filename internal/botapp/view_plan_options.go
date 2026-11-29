@@ -1,7 +1,6 @@
 package botapp
 
 import (
-	"html"
 	"math"
 	"strconv"
 	"time"
@@ -16,8 +15,8 @@ var planOptionPhrases = map[string]phrase{
 		en: "The trial is not available for the way this account signs in.",
 	},
 	"trial.ending": {
-		ru: "⏳ Пробный период «%s» заканчивается через %s. Выберите тариф, чтобы не потерять доступ.",
-		en: "⏳ Your trial of “%s” ends in %s. Pick a plan to keep your access.",
+		ru: "⏳ <b>Пробный период закончится через %s</b>\n\nВыберите тариф, чтобы VPN не отключился.",
+		en: "⏳ <b>Your trial ends in %s</b>\n\nChoose a plan so your VPN keeps working.",
 	},
 	"trial.hours": {ru: "%s ч", en: "%s h"},
 	"squad.unavailable": {
@@ -43,11 +42,11 @@ func trialEndingView(locale Locale, entitlement Entitlement, now time.Time) View
 	if hours < 1 {
 		hours = 1
 	}
+	// The plan is not named: a trial plan is usually called "Trial", and
+	// "your trial «Trial» ends" said the same word twice.
 	body := subscriptionPrefix(locale, entitlement.SubscriptionLabel) +
-		text(locale, "trial.ending", html.EscapeString(entitlement.PlanName),
-			text(locale, "trial.hours", strconv.Itoa(hours)))
+		text(locale, "trial.ending", text(locale, "trial.hours", strconv.Itoa(hours)))
 	return View{Text: body, Keyboard: keyboard(
-		row(callbackButton(text(locale, "menu.plans"), routePlans)),
-		row(callbackButton(text(locale, "action.menu"), routeHome)),
+		row(callbackButton(text(locale, "notice.choosePlan"), routePlans)),
 	)}
 }

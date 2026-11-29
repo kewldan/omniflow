@@ -24,22 +24,47 @@ func subscriptionPrefix(locale Locale, label string) string {
 // have said otherwise.
 func expiryAlertView(set notices, locale Locale, days int, subscriptionLabel string) View {
 	body := subscriptionPrefix(locale, subscriptionLabel) +
-		set.text(locale, notice.CodeExpiry, map[string]string{"days": strconv.Itoa(days)})
+		set.text(locale, notice.CodeExpiry, map[string]string{
+			"days": strconv.Itoa(days), "when": whenPhrase(locale, days),
+		})
 	return View{Text: body, Keyboard: keyboard(
 		row(callbackButton(text(locale, "menu.renew"), routePlans)),
-		row(callbackButton(text(locale, "action.menu"), routeHome)),
 	)}
+}
+
+// whenPhrase says when something happens the way a person would: today,
+// tomorrow, in 3 days. "In 0 days" is what the reminders used to say on the
+// last day.
+func whenPhrase(locale Locale, days int) string {
+	switch {
+	case days <= 0:
+		return text(locale, "notice.today")
+	case days == 1:
+		return text(locale, "notice.tomorrow")
+	}
+	return text(locale, "notice.inDays", dayCount(locale, days))
+}
+
+// renewButton is the one button a renewal notice leads with. It names the
+// price, which every notice used to leave for the next screen, so the
+// customer knows what the tap costs before making it.
+func renewButton(locale Locale, entitlement Entitlement, action string) models.InlineKeyboardButton {
+	if entitlement.AmountMinor > 0 && entitlement.Currency != "" {
+		return actionButton(text(locale, "notice.renewFor", formatMoney(entitlement.AmountMinor, entitlement.Currency)), action)
+	}
+	return actionButton(text(locale, "menu.renew"), action)
 }
 
 // trafficAlertView warns that the traffic allowance is running out.
 func trafficAlertView(set notices, locale Locale, percent int64, subscriptionLabel string) View {
-	body := subscriptionPrefix(locale, subscriptionLabel) +
-		set.text(locale, notice.CodeTraffic, map[string]string{
-			"percent": strconv.FormatInt(percent, 10),
-		})
-	return View{Text: body, Keyboard: keyboard(
+	body := set.text(locale, notice.CodeTraffic, map[string]string{
+		"percent": strconv.FormatInt(percent, 10),
+	})
+	if percent >= 100 {
+		body = set.text(locale, notice.CodeTrafficExhausted, nil)
+	}
+	return View{Text: subscriptionPrefix(locale, subscriptionLabel) + body, Keyboard: keyboard(
 		row(callbackButton(text(locale, "menu.upgrade"), routePlans)),
-		row(callbackButton(text(locale, "action.menu"), routeHome)),
 	)}
 }
 
@@ -49,9 +74,8 @@ func trafficAlertView(set notices, locale Locale, percent int64, subscriptionLab
 // the reminder is about.
 func renewalReminderView(set notices, locale Locale, zone *time.Location, entitlement Entitlement, days int) View {
 	rows := []([]models.InlineKeyboardButton){
-		row(actionButton(text(locale, "menu.renew"), renewAction(entitlement))),
-		row(callbackButton(text(locale, "menu.plans"), routePlans)),
-		row(callbackButton(text(locale, "action.menu"), routeHome)),
+		row(renewButton(locale, entitlement, renewAction(entitlement))),
+		row(callbackButton(text(locale, "notice.otherPlan"), routePlans)),
 	}
 	return View{
 		// The plan name is escaped because it is operator-entered and the body is
@@ -61,6 +85,7 @@ func renewalReminderView(set notices, locale Locale, zone *time.Location, entitl
 			set.text(locale, notice.CodeRenewal, map[string]string{
 				"plan":  html.EscapeString(entitlement.PlanName),
 				"days":  strconv.Itoa(days),
+				"when":  whenPhrase(locale, days),
 				"until": formatDate(locale, zone, entitlement.EndsAt),
 			}),
 		Keyboard: keyboard(rows...),
@@ -86,8 +111,7 @@ func gracePeriodView(set notices, locale Locale, zone *time.Location, entitlemen
 				"graceUntil": formatDate(locale, zone, entitlement.EndsAt.Add(entitlement.GracePeriod)),
 			}),
 		Keyboard: keyboard(
-			row(actionButton(text(locale, "menu.renew"), renewAction(entitlement))),
-			row(callbackButton(text(locale, "action.menu"), routeHome)),
+			row(renewButton(locale, entitlement, renewAction(entitlement))),
 		),
 	}
 }
@@ -98,10 +122,9 @@ func recoveryView(set notices, locale Locale, entitlement Entitlement) View {
 		Text: subscriptionPrefix(locale, entitlement.SubscriptionLabel) +
 			set.text(locale, notice.CodeRecovery, nil),
 		Keyboard: keyboard(
-			row(actionButton(text(locale, "life.recover"), "buy:"+entitlement.PlanVersionID+":purchase")),
-			row(callbackButton(text(locale, "menu.plans"), routePlans)),
+			row(renewButton(locale, entitlement, "buy:"+entitlement.PlanVersionID+":purchase")),
+			row(callbackButton(text(locale, "notice.otherPlan"), routePlans)),
 			row(actionButton(text(locale, "churn.askButton"), churnAskAction(entitlement.SubscriptionID))),
-			row(callbackButton(text(locale, "action.menu"), routeHome)),
 		),
 	}
 }
@@ -116,12 +139,14 @@ func churnAskAction(subscriptionID string) string {
 
 // fulfillmentAlertView tells a customer that provisioning finished or needs
 // attention, without exposing any Remnawave internals.
-func fulfillmentAlertView(set notices, locale Locale, succeeded bool, subscriptionLabel string) View {
+func fulfillmentAlertView(set notices, locale Locale, zone *time.Location, succeeded bool, entitlement Entitlement) View {
 	code := notice.CodeFulfillmentFailed
 	if succeeded {
 		code = notice.CodeFulfillmentSucceeded
 	}
-	body := subscriptionPrefix(locale, subscriptionLabel) + set.text(locale, code, nil)
+	body := subscriptionPrefix(locale, entitlement.SubscriptionLabel) + set.text(locale, code, map[string]string{
+		"until": formatDate(locale, zone, entitlement.EndsAt),
+	})
 	return View{Text: body, Keyboard: keyboard(
 		row(callbackButton(text(locale, "connect.title.short"), routeConnect)),
 		row(callbackButton(text(locale, "action.menu"), routeHome)),
@@ -142,7 +167,5 @@ func dunningAlertView(set notices, locale Locale, abandoned bool) View {
 	}
 	return View{Text: set.text(locale, code, nil), Keyboard: keyboard(
 		row(callbackButton(text(locale, "menu.renew"), routePlans)),
-		row(callbackButton(text(locale, "menu.settings"), routeSettings)),
-		row(callbackButton(text(locale, "action.menu"), routeHome)),
 	)}
 }

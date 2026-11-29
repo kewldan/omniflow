@@ -18,12 +18,13 @@ the wrong default.
 
 | Notice | Sent when | Values it carries |
 | --- | --- | --- |
-| Expiry warning | 7, 3, and 1 days before expiry, and on the day | `{days}` |
-| Traffic warning | The allowance passes 80%, and again at 100% | `{percent}` |
-| Renewal reminder | A subscription is close enough to its end to renew | `{plan}`, `{days}`, `{until}` |
+| Expiry warning | 7, 3, and 1 days before expiry, and on the day | `{days}`, `{when}` (today, tomorrow, in 3 days) |
+| Traffic warning | The allowance passes 80% | `{percent}` |
+| Traffic ran out | The allowance is used up and the connection is limited | — |
+| Renewal reminder | A subscription is close enough to its end to renew | `{plan}`, `{days}`, `{when}`, `{until}` |
 | Grace period | Access continues after the subscription expired | `{until}`, `{graceUntil}` |
 | Recovery offer | After the grace period, offering to bring it back | — |
-| Activation finished | Provisioning completed and the customer can connect | — |
+| Activation finished | Provisioning completed and the customer can connect | `{until}` |
 | Activation delayed | Provisioning is slow enough to deserve an explanation | — |
 | Automatic charge failed | A charge failed and will be retried | — |
 | Automatic renewal stopped | Dunning gave up | — |

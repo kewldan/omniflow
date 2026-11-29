@@ -177,14 +177,29 @@ func winbackView(locale Locale, entitlement Entitlement, wave WinbackWave, code 
 	if hours < 1 {
 		hours = 1
 	}
+	// The discount is a personal offer the checkout applies by itself, so the
+	// code stays out of the message: printing it "just in case" made
+	// customers wonder whether they had to type it.
+	label := text(locale, "winback.renew", wave.Percent)
+	if entitlement.AmountMinor > 0 && entitlement.Currency != "" {
+		label = text(locale, "winback.renewFor",
+			formatMoney(discounted(entitlement.AmountMinor, wave.Percent), entitlement.Currency),
+			formatMoney(entitlement.AmountMinor, entitlement.Currency))
+	}
 	return View{
 		Text: subscriptionPrefix(locale, entitlement.SubscriptionLabel) +
-			text(locale, "winback.body", wave.Percent, hours, code),
+			text(locale, "winback.body", wave.Percent, hours),
 		Keyboard: keyboard(
-			row(actionButton(text(locale, "winback.renew", wave.Percent), "buy:"+entitlement.PlanVersionID+":purchase")),
-			row(callbackButton(text(locale, "menu.plans"), routePlans)),
+			row(actionButton(label, "buy:"+entitlement.PlanVersionID+":purchase")),
+			row(callbackButton(text(locale, "notice.otherPlan"), routePlans)),
 		),
 	}
+}
+
+// discounted is a price after a percentage off, rounded the way the checkout
+// rounds a percentage promotion, so the button names what the customer pays.
+func discounted(amountMinor int64, percent int) int64 {
+	return amountMinor - amountMinor*int64(percent)*100/10000
 }
 
 // HasPaidSubscription reports whether the customer has ever paid for a
@@ -205,7 +220,7 @@ func trialWinbackView(locale Locale, wave WinbackWave, code string, expiresAt ti
 		hours = 1
 	}
 	return View{
-		Text: text(locale, "winback.trialBody", wave.Percent, hours, code),
+		Text: text(locale, "winback.trialBody", wave.Percent, hours),
 		Keyboard: keyboard(
 			row(callbackButton(text(locale, "winback.trialBuy", wave.Percent), routePlans)),
 		),

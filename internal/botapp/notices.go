@@ -70,5 +70,10 @@ func (set notices) text(locale Locale, code notice.Code, values map[string]strin
 	if !overridden {
 		body = definition.Default[language]
 	}
+	if body == "" {
+		// Notices ship in English and Russian; any other language reads the
+		// English rather than an empty message.
+		body = definition.Default["en"]
+	}
 	return notice.Render(body, values)
 }
