@@ -6496,7 +6496,6 @@
       "methodRemoved": "Sign-in method removed",
       "lastMethodHint": "The last remaining method cannot be removed — it is the only way back into this account.",
       "events": "Account history",
-      "eventsEmpty": "Nothing recorded yet",
       "eventsEmptyDescription": "Sign-ins and account changes appear here.",
       "event": {
         "signed_in": "Signed in",
@@ -6510,8 +6509,6 @@
         "device_removed": "A device was disconnected",
         "devices_removed_all": "Every device was disconnected"
       },
-      "links": "Subscription links",
-      "linksDescription": "If you think your subscription links leaked, re-issue them all. Every device will need the new link from the Connect screen.",
       "linksReissue": "Re-issue all links",
       "linksConfirm": "Every subscription gets a new link and the old ones stop working at once. You will need to add the new link on each device.",
       "linksReissued": "Re-issued {rotated, plural, one {# link} other {# links}}{coolingDown, plural, =0 {} other {; # re-issued too recently were skipped}}.",
@@ -6529,7 +6526,11 @@
         "method_unavailable": "This sign-in method is not available right now.",
         "link_failed": "The method could not be linked. Try again."
       },
-      "emailMethod": "Email"
+      "emailMethod": "Email",
+      "trouble": "If something looks wrong",
+      "endAllHint": "Ends every session, this one included",
+      "linksHint": "If subscription links may have leaked. Every device will need the new one.",
+      "eventsAll": "Show all ({count})"
     },
     "account": {
       "actions": {

@@ -6423,7 +6423,6 @@
       "methodRemoved": "登录方式已移除",
       "lastMethodHint": "无法移除最后一种登录方式——这是您进入此账户的唯一途径。",
       "events": "账户记录",
-      "eventsEmpty": "暂无记录",
       "eventsEmptyDescription": "登录和账户变更会显示在这里。",
       "event": {
         "signed_in": "已登录",
@@ -6437,8 +6436,6 @@
         "device_removed": "一台设备已断开",
         "devices_removed_all": "所有设备均已断开"
       },
-      "links": "订阅链接",
-      "linksDescription": "如果您认为订阅链接已泄露，请全部重新签发。每台设备都需要从“连接”页面获取新链接。",
       "linksReissue": "重新签发所有链接",
       "linksConfirm": "每个订阅都会获得新链接，旧链接将立即失效。您需要在每台设备上添加新链接。",
       "linksReissued": "已重新签发 {rotated, plural, one {# 个链接} other {# 个链接}}{coolingDown, plural, =0 {} other {；另有 # 个因最近刚签发过而被跳过}}。",
@@ -6456,7 +6453,11 @@
         "method_unavailable": "此登录方式暂不可用。",
         "link_failed": "无法绑定该登录方式，请重试。"
       },
-      "emailMethod": "电子邮件"
+      "emailMethod": "电子邮件",
+      "trouble": "如果发现异常",
+      "endAllHint": "结束所有会话，包括当前会话",
+      "linksHint": "如果订阅链接可能已泄露。每台设备都需要新链接。",
+      "eventsAll": "显示全部（{count}）"
     },
     "account": {
       "actions": {
