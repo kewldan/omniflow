@@ -11,6 +11,7 @@ import (
 
 	"github.com/omniflow/omniflow/internal/commerce"
 	"github.com/omniflow/omniflow/internal/database/dbgen"
+	"github.com/omniflow/omniflow/internal/devicenames"
 	"github.com/omniflow/omniflow/internal/remnawave"
 )
 
@@ -24,9 +25,13 @@ import (
 // device first connected are there for the same reason: two phones of one
 // model are told apart by what runs on them and when they were added.
 type Device struct {
-	Handle   string
-	Name     string
-	Platform string
+	Handle string
+	Name   string
+	// ModelName is the retail name behind a reported model code — "Galaxy S25
+	// Ultra" for "SM-S938B"; empty when the report is already a name or the
+	// code is not a known one.
+	ModelName string
+	Platform  string
 	// OSVersion is the system version as the client reported it; may be empty.
 	OSVersion string
 	// App is the VPN client and its version, "Happ 4.12.0"; empty when the
@@ -139,6 +144,7 @@ func projectDevices(devices remnawave.Devices) []Device {
 		projected = append(projected, Device{
 			Handle:    commerce.DeviceHandle(device.HWID),
 			Name:      firstNonEmpty(device.DeviceModel, device.Platform),
+			ModelName: devicenames.Name(derefString(device.DeviceModel)),
 			Platform:  derefString(device.Platform),
 			OSVersion: strings.TrimSpace(derefString(device.OSVersion)),
 			App:       clientApp(derefString(device.UserAgent)),

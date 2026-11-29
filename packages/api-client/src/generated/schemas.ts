@@ -13388,7 +13388,18 @@ export const ListAccountDevicesResponse = zod.object({
   items: zod.array(
     zod.object({
       handle: zod.string().describe("Opaque reference. Never the hardware identifier."),
-      name: zod.string().optional(),
+      name: zod
+        .string()
+        .optional()
+        .describe(
+          "The model as the client reported it — a retail name from an iPhone, a build code such as `SM-S938B` from most Android clients — or the platform when it reported none.",
+        ),
+      modelName: zod
+        .string()
+        .optional()
+        .describe(
+          "The retail name behind a reported model code, e.g. `Galaxy S25 Ultra`; absent when the report is already a name or the code is not a known one.",
+        ),
       platform: zod.string().optional(),
       osVersion: zod
         .string()

@@ -5915,7 +5915,10 @@ export interface AccountConnection {
 export type AccountDeviceListItemsItem = {
   /** Opaque reference. Never the hardware identifier. */
   handle: string;
+  /** The model as the client reported it — a retail name from an iPhone, a build code such as `SM-S938B` from most Android clients — or the platform when it reported none. */
   name?: string;
+  /** The retail name behind a reported model code, e.g. `Galaxy S25 Ultra`; absent when the report is already a name or the code is not a known one. */
+  modelName?: string;
   platform?: string;
   /** The system version as the client reported it; empty when it did not. */
   osVersion?: string;
