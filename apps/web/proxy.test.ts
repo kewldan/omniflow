@@ -64,8 +64,8 @@ describe("legacyRedirect", () => {
   });
 
   test("carries a gift code into the wallet's redeem form", () => {
-    expect(legacyRedirect("/buy/gift/GIFT-42", "")).toBe("/account/wallet?code=GIFT-42");
-    expect(legacyRedirect("/gift/abc", "?utm=x")).toBe("/account/wallet?utm=x&code=abc");
+    expect(legacyRedirect("/buy/gift/GIFT-42", "")).toBe("/account/bonuses?code=GIFT-42");
+    expect(legacyRedirect("/gift/abc", "?utm=x")).toBe("/account/bonuses?utm=x&code=abc");
   });
 
   test("an unknown path stays a 404 unless a fallback is set", () => {

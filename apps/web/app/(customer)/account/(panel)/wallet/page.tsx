@@ -19,7 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -107,6 +107,15 @@ export default function WalletPage() {
   // is to do.
   const [asked, setAsked] = useState<boolean | null>(null);
   const form = useRef<HTMLDivElement>(null);
+  // The code field lived here once, and e-mails already sent carry a link to
+  // this page with the code in it. They are taken to where the field is now.
+  const router = useRouter();
+  const code = searchParams.get("code");
+  useEffect(() => {
+    if (code) {
+      router.replace(`/account/bonuses?code=${encodeURIComponent(code)}`);
+    }
+  }, [code, router]);
   useEffect(() => {
     if (asked) {
       form.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });

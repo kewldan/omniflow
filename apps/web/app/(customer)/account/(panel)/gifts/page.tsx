@@ -46,7 +46,7 @@ const RECIPIENT_PROBLEMS = [
 /**
  * Gifts on the web, as in the bot: buy a subscription for somebody, see the
  * code once, and track what was sent and received. A code someone gave you is
- * redeemed on the wallet page.
+ * redeemed on the rewards screen.
  */
 export default function GiftsPage() {
   const translate = useTranslations("account.gifts");
@@ -84,7 +84,7 @@ export default function GiftsPage() {
       <p className="text-[12.5px] text-muted-foreground">
         {translate.rich("redeemHint", {
           link: (chunks) => (
-            <Link className="underline" href="/account/wallet">
+            <Link className="underline" href="/account/bonuses">
               {chunks}
             </Link>
           ),

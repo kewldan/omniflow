@@ -5,6 +5,7 @@ import { Button } from "@omniflow/ui/button";
 import { cn } from "@omniflow/ui/lib/utils";
 import { Check, ChevronRight, Copy, Gift, Share2, Tag } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 
@@ -58,8 +59,21 @@ export default function BonusesPage() {
   );
   const format = useFormatter();
 
+  // Somebody who followed a link with a code in it came to enter that code,
+  // so the field is the first thing on the screen and not the fifth.
+  const arrived = useSearchParams().has("code");
+  const redeem = (
+    <RedeemCode
+      onRedeemed={() => {
+        void refreshOffers();
+        void revalidateCommerce();
+      }}
+    />
+  );
+
   return (
     <div className="animate-step-in space-y-5">
+      {arrived && redeem}
       <Discount />
 
       {(offers?.items ?? []).length > 0 && (
@@ -96,12 +110,7 @@ export default function BonusesPage() {
         ]}
         label={translate("bonuses.more")}
       />
-      <RedeemCode
-        onRedeemed={() => {
-          void refreshOffers();
-          void revalidateCommerce();
-        }}
-      />
+      {!arrived && redeem}
 
       <Engagement />
       <DailyGames />

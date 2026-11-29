@@ -89,7 +89,7 @@ Once the gift is paid it is delivered (`gift_recipients`):
 | A `@username` a customer uses | The bot, within a minute | The gift is claimed for that customer and they are told in the bot what they were given, with the sender's note |
 | A `@username` nobody has used the bot with yet | The bot, after that person's first message | The gift waits; see [Gifts for somebody not in the bot yet](#gifts-for-somebody-not-in-the-bot-yet) |
 | An e-mail address a Telegram customer holds, verified | The bot, within a minute | The same |
-| Any other e-mail address | The worker's mail pass | The address is mailed a claim code of its own with an activation link to the wallet page; the address is erased once the mail is queued |
+| Any other e-mail address | The worker's mail pass | The address is mailed a claim code of its own with an activation link to the rewards screen; the address is erased once the mail is queued |
 
 Claiming and recording the delivery are one transaction, and the bot's notice is keyed on the gift,
 so a gift is delivered and announced once however often the passes run. When a gift reaches its
@@ -497,7 +497,7 @@ charging for something the customer believed they had replaced.
 recipient (see [Addressing a gift](#addressing-a-gift)), and an optional note, the wallet pays what it can, and anything left is paid on the order page through any
 configured provider. The code appears once on that screen (`POST /v1/account/gifts` with an
 `Idempotency-Key`; a retry returns the same gift without the code). The page lists gifts sent, by the
-last four characters of the code, and gifts received. A recipient redeems a code on the wallet page,
+last four characters of the code, and gifts received. A recipient redeems a code on the rewards screen,
 in the same **Promo or gift code** field that takes access codes and reward promo codes
 (`POST /v1/account/codes/redeem`).
 
@@ -736,7 +736,8 @@ operator.
    activation code: to the payer, and to the recipient of a gift with an
    address. A gift without a recipient address mails the payer a gift link to
    pass on. The code is stored sealed only until it is mailed, then erased.
-4. The link opens `/account/wallet?code=…`. A visitor who is not signed in signs
+4. The link opens `/account/bonuses?code=…` (a link to `/account/wallet?code=…` from an earlier
+   e-mail is sent on there). A visitor who is not signed in signs
    in first — by e-mail with the same address needs no password — and redeems
    the code there. Whoever redeems it first receives the subscription.
 

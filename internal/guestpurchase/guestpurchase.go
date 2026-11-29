@@ -283,7 +283,7 @@ func (service *Service) mail(ctx context.Context, id, locale, plan, message stri
 	if err != nil {
 		return err
 	}
-	activate := service.options.PublicURL + "/account/wallet?code=" + url.QueryEscape(code)
+	activate := service.options.PublicURL + "/account/bonuses?code=" + url.QueryEscape(code)
 	tx, err := service.pool.Begin(ctx)
 	if err != nil {
 		return err
