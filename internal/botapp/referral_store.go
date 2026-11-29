@@ -13,15 +13,24 @@ import (
 
 // ReferralSummary is the customer-facing state of a referral program.
 type ReferralSummary struct {
-	Code           string
-	Invited        int64
-	Qualified      int64
-	RewardedMinor  int64
+	Code          string
+	Invited       int64
+	Qualified     int64
+	RewardedMinor int64
+	// RewardedDays is what the customer earned in subscription days. A reward
+	// granted as days carries no amount, so a programme that pays in days has
+	// zero in RewardedMinor and its earnings here.
+	RewardedDays   int64
 	RewardCount    int
 	Currency       string
 	RemainingSlots *int
 	TermsURL       string
 	Enabled        bool
+	// What each side is promised, as the programme is configured now.
+	InviterRewardMinor int64
+	InviterRewardDays  int
+	InviteeRewardMinor int64
+	InviteeRewardDays  int
 }
 
 // ReferralProgram reads the operator-configured program, including the terms
@@ -34,12 +43,18 @@ func (store *PostgresStore) ReferralProgram(ctx context.Context) (commerce.Refer
 		rewardExpiryDays   pgtype.Int4
 		termsURL           pgtype.Text
 		qualificationValue string
+		inviterDays        int32
+		inviteeDays        int32
 	)
+	// The day rewards are read with the money ones. They were not, so for a
+	// programme that pays in days this reported a programme that pays nothing:
+	// the invited friend's welcome, which words the reward, was never sent.
 	err := store.pool.QueryRow(ctx, `SELECT enabled, currency, inviter_reward_minor, invitee_reward_minor,
-		qualification, inviter_reward_cap, attribution_validity_days, reward_expiry_days, terms_url
+		qualification, inviter_reward_cap, attribution_validity_days, reward_expiry_days, terms_url,
+		inviter_reward_days, invitee_reward_days
 		FROM referral_programs WHERE singleton`).Scan(&program.Enabled, &program.Currency,
 		&program.InviterRewardMinor, &program.InviteeRewardMinor, &qualificationValue, &rewardCap,
-		&validityDays, &rewardExpiryDays, &termsURL)
+		&validityDays, &rewardExpiryDays, &termsURL, &inviterDays, &inviteeDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return commerce.ReferralProgram{}, "", nil
 	}
@@ -47,6 +62,7 @@ func (store *PostgresStore) ReferralProgram(ctx context.Context) (commerce.Refer
 		return commerce.ReferralProgram{}, "", err
 	}
 	program.Qualification = qualificationValue
+	program.InviterRewardDays, program.InviteeRewardDays = int(inviterDays), int(inviteeDays)
 	program.AttributionValidity = time.Duration(validityDays) * 24 * time.Hour
 	if rewardCap.Valid {
 		value := int(rewardCap.Int32)
@@ -69,7 +85,11 @@ func (store *PostgresStore) ReferralSummary(ctx context.Context, customerID stri
 	if err != nil {
 		return ReferralSummary{}, err
 	}
-	summary := ReferralSummary{TermsURL: termsURL, Enabled: program.Enabled, Currency: program.Currency}
+	summary := ReferralSummary{
+		TermsURL: termsURL, Enabled: program.Enabled, Currency: program.Currency,
+		InviterRewardMinor: program.InviterRewardMinor, InviterRewardDays: program.InviterRewardDays,
+		InviteeRewardMinor: program.InviteeRewardMinor, InviteeRewardDays: program.InviteeRewardDays,
+	}
 	err = store.pool.QueryRow(ctx, `WITH mine AS (
 			INSERT INTO referral_codes (user_id, code) VALUES ($1::uuid, $2)
 			ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
@@ -88,11 +108,14 @@ func (store *PostgresStore) ReferralSummary(ctx context.Context, customerID stri
 			-- reversal columns arrived in v0.8 and this aggregate predates them.
 			(SELECT COALESCE(sum(w.amount_minor), 0) FROM referral_rewards w
 				WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NULL),
+			(SELECT COALESCE(sum(w.days), 0) FROM referral_rewards w
+				WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NULL),
 			(SELECT count(*)::integer FROM referral_rewards w
 				WHERE w.beneficiary_user_id = mine.user_id AND w.role = 'inviter'
 				  AND w.reversed_at IS NULL)
 		FROM mine`, customerID, code).
-		Scan(&summary.Code, &summary.Invited, &summary.Qualified, &summary.RewardedMinor, &summary.RewardCount)
+		Scan(&summary.Code, &summary.Invited, &summary.Qualified, &summary.RewardedMinor, &summary.RewardedDays,
+			&summary.RewardCount)
 	if err != nil {
 		return ReferralSummary{}, err
 	}

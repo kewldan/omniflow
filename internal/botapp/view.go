@@ -222,15 +222,86 @@ func settingsView(locale Locale, preferences Preferences) View {
 	)}
 }
 
+// referralView is the invitation screen where the bot has no commerce data to
+// draw on: the code and how many came by it.
 func referralView(locale Locale, username, code string, count int64) View {
-	link := referralURL(username, code)
 	var text string
 	if locale == LocaleRussian {
 		text = fmt.Sprintf("🎁 <b>Пригласить друга</b>\n\nВаш код: <code>%s</code>\nПриглашено: <b>%d</b>\n\nНаграды определяет администратор сервиса.", html.EscapeString(code), count)
 	} else {
 		text = fmt.Sprintf("🎁 <b>Invite a friend</b>\n\nYour code: <code>%s</code>\nInvited: <b>%d</b>\n\nRewards are configured by the service administrator.", html.EscapeString(code), count)
 	}
-	rows := make([][]models.InlineKeyboardButton, 0, 3)
+	return View{Text: text, Keyboard: referralKeyboard(locale, username, code, "")}
+}
+
+// referralSummaryView is the invitation screen: the code, what inviting gives
+// each side, and what it has earned so far.
+//
+// The screen used to give the code and a count and say that rewards were up to
+// the administrator, which left out the one thing that makes somebody share a
+// link. The reward and the earnings are worded in the unit the programme pays
+// in — a programme that pays in subscription days has no money to report.
+func referralSummaryView(locale Locale, username string, summary ReferralSummary) View {
+	message := text(locale, "referral.title", html.EscapeString(summary.Code))
+	inviter := rewardText(locale, summary.InviterRewardMinor, summary.InviterRewardDays, summary.Currency)
+	invitee := rewardText(locale, summary.InviteeRewardMinor, summary.InviteeRewardDays, summary.Currency)
+	if summary.Enabled && (inviter != "" || invitee != "") {
+		message += text(locale, "referral.rewards", orDash(inviter), orDash(invitee))
+	}
+	message += text(locale, "referral.progress", summary.Invited, summary.Qualified, earnedText(locale, summary))
+	if summary.Enabled && summary.RemainingSlots != nil {
+		message += text(locale, "referral.remaining", *summary.RemainingSlots)
+	}
+	if !summary.Enabled {
+		message += text(locale, "referral.disabled")
+	}
+	return View{Text: message, Keyboard: referralKeyboard(locale, username, summary.Code, summary.TermsURL)}
+}
+
+// rewardText words one side's reward; a day reward replaces the money one, as
+// the reward worker applies it. Empty when the side is promised nothing.
+func rewardText(locale Locale, minor int64, days int, currency string) string {
+	switch {
+	case days > 0:
+		return dayCount(locale, days)
+	case minor > 0:
+		return formatMoney(minor, currency)
+	default:
+		return ""
+	}
+}
+
+// earnedText is what the invitations have earned: money, days, or both where
+// the customer was paid in both; a zero in the unit the programme pays in.
+func earnedText(locale Locale, summary ReferralSummary) string {
+	parts := make([]string, 0, 2)
+	if summary.RewardedMinor > 0 {
+		parts = append(parts, formatMoney(summary.RewardedMinor, summary.Currency))
+	}
+	if summary.RewardedDays > 0 {
+		parts = append(parts, dayCount(locale, int(summary.RewardedDays)))
+	}
+	if len(parts) > 0 {
+		return strings.Join(parts, " + ")
+	}
+	if summary.InviterRewardDays > 0 {
+		return dayCount(locale, 0)
+	}
+	return formatMoney(0, summary.Currency)
+}
+
+func orDash(value string) string {
+	if value == "" {
+		return "—"
+	}
+	return value
+}
+
+// referralKeyboard is the invitation screen's controls: share, copy, the QR
+// code, the programme's terms when the operator published them, and back.
+func referralKeyboard(locale Locale, username, code, termsURL string) *models.InlineKeyboardMarkup {
+	link := referralURL(username, code)
+	rows := make([][]models.InlineKeyboardButton, 0, 5)
 	if safeURL(link) {
 		shareText := "Share invite"
 		if locale == LocaleRussian {
@@ -245,12 +316,15 @@ func referralView(locale Locale, username, code string, count int64) View {
 		}
 		rows = append(rows, row(actionButton("📷 "+qrText, "ref-qr")))
 	}
+	if safeURL(termsURL) {
+		rows = append(rows, row(models.InlineKeyboardButton{Text: text(locale, "referral.terms"), URL: termsURL}))
+	}
 	back := "‹ Back"
 	if locale == LocaleRussian {
 		back = "‹ Назад"
 	}
 	rows = append(rows, row(callbackButton(back, routeHome)))
-	return View{Text: text, Keyboard: keyboard(rows...)}
+	return keyboard(rows...)
 }
 
 func deviceDeleteConfirmView(locale Locale, index int, all bool) View {
