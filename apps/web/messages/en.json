@@ -7263,14 +7263,11 @@
       },
       "news": {
         "title": "Announcements",
-        "subtitle": "Service news, incidents, and planned maintenance.",
         "empty": "Nothing announced yet",
         "emptyDescription": "Service news and maintenance notices will appear here.",
         "unread": "{count, plural, =0 {Everything read} =1 {1 unread} other {# unread}}",
         "markRead": "Mark as read",
         "marking": "Marking",
-        "marked": "Marked as read",
-        "read": "Read",
         "new": "New",
         "loadMore": "Show older announcements",
         "localeNotice": "Announcements are shown in {language}, because that is the language they are published in for you.",
@@ -7290,7 +7287,9 @@
           "marketing": "Promotion"
         },
         "featured": "Pinned",
-        "tags": "Tags"
+        "tags": "Tags",
+        "more": "Read in full",
+        "less": "Fold"
       },
       "preferences": {
         "title": "Notifications",

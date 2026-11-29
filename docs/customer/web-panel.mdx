@@ -1189,6 +1189,12 @@ announcement, incident, maintenance, or news — an unread marker, and an explic
 something inferred from a scroll position, and the read row is shared with the
 bot, so a post marked read here stops being unread there.
 
+A post nobody has read yet is shown whole, with an accent border and a dot before
+its title: it is why the customer opened the page. One already read folds to its
+opening lines with **Read in full**, so a long update from last month does not
+stand between the reader and whatever came before it. Marking a post read does
+not fold it under the reader — it folds on the next visit.
+
 The panel deliberately sends no locale with the request. The server resolves
 which language a customer reads announcements in — the request, then the bot
 preference, then the account's own locale, then English — because forcing this
