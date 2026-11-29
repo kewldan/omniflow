@@ -789,6 +789,12 @@ func (handlers *AccountHandlers) readWallet(writer http.ResponseWriter, request 
 			"id": entry.ID, "type": entry.Type, "amountMinor": entry.AmountMinor,
 			"currency": entry.Currency, "occurredAt": entry.OccurredAt.Format(time.RFC3339),
 		}
+		if entry.Source != "" {
+			item["source"] = entry.Source
+		}
+		if entry.OrderID != "" {
+			item["orderId"] = entry.OrderID
+		}
 		if entry.Reason != "" {
 			item["reason"] = entry.Reason
 		}

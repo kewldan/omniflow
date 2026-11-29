@@ -15829,9 +15829,21 @@ export const GetAccountWalletResponse = zod.object({
     zod.object({
       id: zod.uuid(),
       type: zod.string(),
+      source: zod
+        .string()
+        .optional()
+        .describe(
+          "What moved the balance: wallet_topup, order, order_credit, promotion, gift, referral, refund, operator_adjustment, and the like.",
+        ),
+      orderId: zod.uuid().optional().describe("The order behind a movement an order made."),
       amountMinor: zod.int(),
       currency: zod.string(),
-      reason: zod.string().optional(),
+      reason: zod
+        .string()
+        .optional()
+        .describe(
+          "The operator's note on an adjustment made by hand; absent for every other movement.",
+        ),
       occurredAt: zod.iso.datetime({ offset: true }),
     }),
   ),

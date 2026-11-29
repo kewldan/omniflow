@@ -24,9 +24,18 @@ type WalletEntry struct {
 	AmountMinor int64
 	Currency    string
 	OccurredAt  time.Time
-	// Reason is the operator's own note on a correction. It is shown because a
-	// balance that changed without explanation is worse than one whose
-	// explanation was written for staff, and because the bot already shows it.
+	// Source is what moved the balance — the ledger's reference type: a
+	// top-up, an order, a promo code, a gift, an operator. The type alone says
+	// only the direction, so a gift and a top-up were both "credit".
+	Source string
+	// OrderID is the order behind a movement made by one, so the row can lead
+	// to it; empty for everything else.
+	OrderID string
+	// Reason is the operator's own note on an adjustment they made by hand. It
+	// is shown because a balance that changed without explanation is worse
+	// than one whose explanation was written for staff. Every other
+	// transaction's reason is a line the code wrote for the ledger — "wallet
+	// top-up paid", a reviewer's note on a reversed reward — and stays there.
 	Reason string
 }
 
@@ -69,7 +78,9 @@ func (store *Store) WalletHistory(
 ) ([]WalletEntry, error) {
 	limit = boundLimit(limit)
 	rows, err := store.pool.Query(ctx, `SELECT e.id::text, t.type, e.amount_minor, e.currency,
-		e.created_at, COALESCE(t.reason, '')
+		e.created_at, t.reference_type,
+		CASE WHEN t.reference_type IN ('order', 'order_credit') THEN t.reference_id ELSE '' END,
+		CASE WHEN t.reference_type = 'operator_adjustment' THEN COALESCE(t.reason, '') ELSE '' END
 		FROM ledger_entries e JOIN ledger_transactions t ON t.id = e.transaction_id
 		WHERE e.account_type = 'customer_wallet' AND e.user_id = $1::uuid
 		  AND ($2 = '' OR e.currency = $2)
@@ -86,7 +97,7 @@ func (store *Store) WalletHistory(
 	for rows.Next() {
 		var entry WalletEntry
 		if err = rows.Scan(&entry.ID, &entry.Type, &entry.AmountMinor, &entry.Currency,
-			&entry.OccurredAt, &entry.Reason); err != nil {
+			&entry.OccurredAt, &entry.Source, &entry.OrderID, &entry.Reason); err != nil {
 			return nil, err
 		}
 		entry.OccurredAt = entry.OccurredAt.UTC()

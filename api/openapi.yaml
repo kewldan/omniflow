@@ -11510,9 +11510,11 @@ components:
             properties:
               id: {type: string, format: uuid}
               type: {type: string}
+              source: {type: string, description: "What moved the balance: wallet_topup, order, order_credit, promotion, gift, referral, refund, operator_adjustment, and the like."}
+              orderId: {type: string, format: uuid, description: "The order behind a movement an order made."}
               amountMinor: {type: integer, format: int64}
               currency: {type: string}
-              reason: {type: string}
+              reason: {type: string, description: "The operator's note on an adjustment made by hand; absent for every other movement."}
               occurredAt: {type: string, format: date-time}
         pendingTopUps:
           type: array

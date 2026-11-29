@@ -8038,8 +8038,16 @@ type AccountWallet struct {
 		Currency    string             `json:"currency"`
 		Id          openapi_types.UUID `json:"id"`
 		OccurredAt  time.Time          `json:"occurredAt"`
-		Reason      *string            `json:"reason,omitempty"`
-		Type        string             `json:"type"`
+
+		// OrderId The order behind a movement an order made.
+		OrderId *openapi_types.UUID `json:"orderId,omitempty"`
+
+		// Reason The operator's note on an adjustment made by hand; absent for every other movement.
+		Reason *string `json:"reason,omitempty"`
+
+		// Source What moved the balance: wallet_topup, order, order_credit, promotion, gift, referral, refund, operator_adjustment, and the like.
+		Source *string `json:"source,omitempty"`
+		Type   string  `json:"type"`
 	} `json:"entries"`
 	NextCursor   *string             `json:"nextCursor,omitempty"`
 	NextCursorId *openapi_types.UUID `json:"nextCursorId,omitempty"`

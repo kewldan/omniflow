@@ -971,20 +971,41 @@ their order history will find it on `/account/wallet` instead.
 
 ## Wallet
 
+The screen answers what a balance is for before it offers to add to one. Most
+people who open it hold money they did not put there themselves — carried over,
+refunded, given — so the figure is followed by what it does: a checkout spends
+the balance before it asks for a card, and the line under the figure says either
+that the balance covers a renewal of the plan the customer holds, or by how much
+it lowers the next payment. The comparison is the held plan's own period at its
+list price, which a discount can only lower; with several plans held it is the
+cheapest, and the button leads to the store instead of straight to the checkout.
+Renewing leads wherever there is something to renew; **Top up** opens the form,
+which is already open for an empty wallet and for a customer sent here to add a
+shortfall (`?topup=`).
+
 Three figures are carried separately because they answer different questions and
 a single "balance" would answer neither honestly: **total** is what the ledger
 holds, **reserved** is what unpaid orders have already claimed, and **available**
-is what a new order may actually spend. A customer who sees only the total and
-then watches a smaller amount apply at checkout has been told the wrong number
-twice.
+is what a new order may actually spend. The headline is the available part; the
+other two appear only while something is reserved, because with nothing reserved
+they are the same number twice.
 
 Balances are per currency and isolated: a balance in one currency never funds an
 order in another. Every currency the customer holds gets a card, but the top-up
-form only ever offers the settlement currency. The ledger is append-only, so a
-correction appears as a compensating entry rather than as an edited row, and each
-row names its movement type — credit, debit, payment, refund, referral reward,
-correction, or expiration — with the operator's note when a correction carried
-one.
+form only ever offers the settlement currency.
+
+The ledger is append-only, so a correction appears as a compensating entry rather
+than as an edited row. Each row is named by what made it — `source`, the ledger's
+reference type: a top-up, an order's payment, a promo code, a gift, an invited
+friend, a refund, an adjustment by the service — because the movement type says
+only the direction, and a gift and a top-up are both a credit. A row an order
+made carries `orderId` and leads to that order. `reason` is present only for an
+adjustment an operator made by hand, where it is their own note; every other
+transaction's reason is a line the code wrote for the ledger, or a reviewer's
+note on a reversed reward, and is not sent.
+
+A code that adds days or balance is entered under Rewards, where the other
+rewards are; the wallet links there instead of keeping a second field.
 
 Top-up runs through the same order, webhook, and reconciliation pipeline a plan
 purchase uses, with the operator's preset amounts, minimum, maximum, and rolling

@@ -198,6 +198,12 @@ test.describe("customer panel", () => {
     await page.goto("/account/wallet");
     const amount = page.getByLabel(/^Amount$/);
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+    // The form is open for an empty wallet and behind "Top up" for one that
+    // holds something.
+    const open = page.getByRole("button", { exact: true, name: "Top up" });
+    if (await open.count()) {
+      await open.click();
+    }
     test.skip((await amount.count()) === 0, "wallet top-up is switched off on this installation");
 
     const submit = page.getByRole("button", { name: "Add to wallet" });

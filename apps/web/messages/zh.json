@@ -7834,9 +7834,7 @@
         "reserved": "未支付订单占用",
         "reservedHint": "您尚未支付的订单占用了部分余额。支付或取消该订单后，这部分金额将被释放。",
         "ledger": {
-          "title": "记录",
-          "empty": "暂无记录",
-          "emptyDescription": "充值、购买和退款都会实时显示在这里。"
+          "title": "记录"
         },
         "entryType": {
           "credit": "存入",
@@ -7861,7 +7859,9 @@
           "viaSupport": "改为通过客服充值",
           "quickRenewal": "续订 {amount}",
           "quickShortfall": "还差 {amount}",
-          "window": "目前最多还可充值 {amount}。"
+          "window": "目前最多还可充值 {amount}。",
+          "open": "充值",
+          "submitAmount": "充值 {amount}"
         },
         "pending": {
           "title": "待支付",
@@ -7882,6 +7882,28 @@
           "traffic": "已向您的当前周期添加 {gigabytes} GB 流量。",
           "tier": "您已获得新的会员等级，相应折扣已生效。",
           "extendedAndCredited": "您的订阅已延长，并已向钱包添加 {amount}。"
+        },
+        "use": {
+          "covers": "余额足够续订 {days} 天。",
+          "part": "下次付款时自动抵扣，可少付 {amount}。",
+          "spend": "下次付款时自动抵扣。",
+          "empty": "余额在支付订阅时使用。充值、退款和礼品都会到这里。"
+        },
+        "renewFromBalance": "用余额续订",
+        "codeHint": "天数和余额兑换码请在“{section}”中输入",
+        "source": {
+          "wallet_topup": "充值",
+          "order": "订单付款",
+          "order_credit": "未使用部分退回",
+          "promotion": "优惠码",
+          "gift": "礼品",
+          "referral": "邀请好友奖励",
+          "referral_reward": "邀请奖励已撤销",
+          "refund": "充值已退款",
+          "goods_order": "订单退款",
+          "operator_credit": "服务方入账",
+          "operator_debit": "服务方扣款",
+          "customer_merge": "账户合并"
         }
       },
       "operationKinds": {

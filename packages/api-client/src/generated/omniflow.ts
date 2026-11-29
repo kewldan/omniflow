@@ -6498,8 +6498,13 @@ export type AccountWalletTopUp = {
 export type AccountWalletEntriesItem = {
   id: string;
   type: string;
+  /** What moved the balance: wallet_topup, order, order_credit, promotion, gift, referral, refund, operator_adjustment, and the like. */
+  source?: string;
+  /** The order behind a movement an order made. */
+  orderId?: string;
   amountMinor: number;
   currency: string;
+  /** The operator's note on an adjustment made by hand; absent for every other movement. */
   reason?: string;
   occurredAt: string;
 };
