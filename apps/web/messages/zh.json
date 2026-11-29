@@ -3994,6 +3994,7 @@
         "reportPeriods": "要发送的报告",
         "reportTime": "发送时间（本地时间）",
         "options": {
+          "pages": "规则和常见问题",
           "purchase": "购买",
           "renewal": "续费",
           "topup": "充值",

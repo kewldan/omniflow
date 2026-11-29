@@ -52,7 +52,8 @@ func activeCustomization() customization {
 // MenuRoutes are the built-in main-menu entries an operator may hide.
 var MenuRoutes = []string{
 	routePlans, routeSubscription, routeConnect, routeDevices, routeOrders, routeWallet,
-	routeGifts, routeSupport, routeNews, routeReferral, routeSettings,
+	routeTopUp, routeGifts, routeSupport, routeNews, MenuEntryPages, routeReferral,
+	routeSettings,
 }
 
 // applyCustomization reads the bot section into the process-wide state.
