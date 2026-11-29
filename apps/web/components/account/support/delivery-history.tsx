@@ -1,6 +1,9 @@
 "use client";
 
+import { Button } from "@omniflow/ui/button";
+import { cn } from "@omniflow/ui/lib/utils";
 import { useFormatter, useTranslations } from "next-intl";
+import { useState } from "react";
 import useSWR from "swr";
 
 import { type ApiError, fetcher } from "@/lib/api";
@@ -29,6 +32,7 @@ import { NOTIFICATION_HISTORY_KEY, type NotificationDelivery } from "./types";
 export function DeliveryHistory() {
   const translate = useTranslations("account.support");
   const format = useFormatter();
+  const [all, setAll] = useState(false);
   const { data, error, isLoading } = useSWR<{ items: NotificationDelivery[] }, ApiError>(
     NOTIFICATION_HISTORY_KEY,
     fetcher,
@@ -50,44 +54,69 @@ export function DeliveryHistory() {
     );
   }
 
+  // The last few answer "did it go out"; the rest are there for whoever is
+  // looking for one message in particular.
+  const shown = all ? items : items.slice(0, RECENT);
+
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-      {items.map((delivery) => (
-        <li
-          className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
-          key={`${delivery.kind}-${delivery.scheduledAt}-${delivery.subscriptionSlot ?? 0}`}
-        >
-          <span className="flex flex-col">
-            <span className="font-medium text-[13.5px]">
-              {label(translate, "history.kind", delivery.kind)}
-              {delivery.subscriptionLabel ? (
-                <span className="ml-2 font-normal text-[12px] text-muted-foreground">
-                  {delivery.subscriptionLabel}
-                </span>
-              ) : null}
-            </span>
-            <span className="text-[12px] text-muted-foreground">
-              {delivery.status === "sent"
-                ? translate("history.sent")
-                : label(translate, "history.why", delivery.reason ?? delivery.status)}
-            </span>
-          </span>
-          <time
-            className="text-[12.5px] text-muted-foreground"
-            dateTime={delivery.sentAt ?? delivery.scheduledAt}
+    <div className="space-y-3">
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        {shown.map((delivery) => (
+          <li
+            className="flex items-start gap-3 px-4 py-3"
+            key={`${delivery.kind}-${delivery.scheduledAt}-${delivery.subscriptionSlot ?? 0}`}
           >
-            {format.dateTime(new Date(delivery.sentAt ?? delivery.scheduledAt), {
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-              month: "short",
-            })}
-          </time>
-        </li>
-      ))}
-    </ul>
+            <span
+              aria-hidden
+              className={cn(
+                "mt-1.5 size-2 shrink-0 rounded-full",
+                delivery.status === "sent"
+                  ? "bg-success"
+                  : delivery.status === "failed"
+                    ? "bg-destructive"
+                    : "bg-muted-foreground",
+              )}
+            />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium text-[13.5px]">
+                {label(translate, "history.kind", delivery.kind)}
+                {delivery.subscriptionLabel ? (
+                  <span className="ml-2 font-normal text-[12px] text-muted-foreground">
+                    {delivery.subscriptionLabel}
+                  </span>
+                ) : null}
+              </span>
+              <span className="text-[12px] text-muted-foreground">
+                {delivery.status === "sent"
+                  ? translate("history.sent")
+                  : label(translate, "history.why", delivery.reason ?? delivery.status)}
+              </span>
+            </span>
+            <time
+              className="shrink-0 text-[12.5px] text-muted-foreground"
+              dateTime={delivery.sentAt ?? delivery.scheduledAt}
+            >
+              {format.dateTime(new Date(delivery.sentAt ?? delivery.scheduledAt), {
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                month: "short",
+              })}
+            </time>
+          </li>
+        ))}
+      </ul>
+      {!all && items.length > RECENT && (
+        <Button className="w-full" onClick={() => setAll(true)} size="lg" variant="outline">
+          {translate("history.showAll", { count: items.length })}
+        </Button>
+      )}
+    </div>
   );
 }
+
+/** How many of the latest messages are shown before the rest are asked for. */
+const RECENT = 4;
 
 /**
  * Names a kind or a reason, falling back to the raw code.

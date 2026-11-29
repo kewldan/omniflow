@@ -7317,14 +7317,12 @@
           "en": "English"
         },
         "quietHours": {
-          "title": "Quiet hours",
           "description": "Messages that are not urgent wait until the window ends. Times are in your own timezone.",
           "enable": "Hold non-urgent messages overnight",
           "start": "From",
           "end": "Until",
           "hour": "{hour}:00",
-          "active": "Held between {start} and {end}.",
-          "inactive": "Messages are delivered at any hour."
+          "active": "Held between {start} and {end}."
         },
         "marketing": {
           "title": "Offers and promotions",
@@ -7357,7 +7355,6 @@
         "contacts": {
           "title": "Where we reach you",
           "description": "Addresses are never shown here, and never sent back to this page. Contact support to change one.",
-          "empty": "No contact channel is on file",
           "emptyDescription": "We currently reach you through Telegram only.",
           "kind": {
             "email": "Email",
@@ -7371,7 +7368,8 @@
           "on": "on",
           "off": "off",
           "added": "Added {date}"
-        }
+        },
+        "delivery": "When and in what language"
       },
       "browser": {
         "title": "Browser notifications",
@@ -7450,7 +7448,8 @@
           "account_inactive": "Not sent — your account is not active",
           "delivery_blocked": "Not delivered — Telegram messages to you are blocked",
           "classification_failed": "Not sent — a problem on our side; nothing for you to do"
-        }
+        },
+        "showAll": "Show all ({count})"
       },
       "rating": {
         "title": "How did support do?",
@@ -7478,6 +7477,11 @@
         "devicesFull": "{limit, plural, one {The # place is taken} other {All # places are taken}} — a new device will not connect",
         "freePlace": "Free one",
         "neverOnline": "No connection yet"
+      },
+      "reach": {
+        "title": "Notifications are not reaching you",
+        "fix": "Open the bot and press Start — reminders will arrive again after that.",
+        "open": "Open the bot"
       }
     },
     "commerce": {

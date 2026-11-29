@@ -167,3 +167,30 @@ func seedDelivery(
 		t.Fatalf("seed delivery %s: %v", kind, err)
 	}
 }
+
+// The customer's own history lists messages, and a notice that found nothing
+// to say was not one. Its row stays for the notifier and for the operator; the
+// customer used to read it as a delivery that failed, under a raw code.
+func TestTheCustomersHistoryLeavesOutNoticesThatHadNothingToSay(t *testing.T) {
+	ctx := context.Background()
+	harness := newHarness(t)
+	support := newAccountSupport(t, harness)
+
+	customer := seedCustomer(ctx, t, harness, "nothing-to-say@example.test")
+	seedDelivery(ctx, t, harness, customer, "expiry", "sent", "")
+	seedDelivery(ctx, t, harness, customer, "renewal", "failed", "bot_blocked")
+	seedDelivery(ctx, t, harness, customer, "referral", "suppressed", "nothing_to_say")
+
+	deliveries, err := support.Deliveries(ctx, customer, 30)
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if len(deliveries) != 2 {
+		t.Fatalf("history = %+v, want the two messages and not the notice with nothing to say", deliveries)
+	}
+	for _, delivery := range deliveries {
+		if delivery.Reason == "nothing_to_say" {
+			t.Fatalf("a notice with nothing to say was listed: %+v", delivery)
+		}
+	}
+}

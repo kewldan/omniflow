@@ -7244,14 +7244,12 @@
           "en": "英语"
         },
         "quietHours": {
-          "title": "免打扰时段",
           "description": "非紧急消息将在时段结束后发送。时间按您所在的时区计算。",
           "enable": "夜间暂缓发送非紧急消息",
           "start": "从",
           "end": "至",
           "hour": "{hour}:00",
-          "active": "{start} 至 {end} 之间暂缓发送。",
-          "inactive": "消息全天随时送达。"
+          "active": "{start} 至 {end} 之间暂缓发送。"
         },
         "marketing": {
           "title": "优惠与促销",
@@ -7284,7 +7282,6 @@
         "contacts": {
           "title": "联系方式",
           "description": "地址不会在此显示，也不会回传到本页面。如需更改，请联系客服。",
-          "empty": "未登记任何联系渠道",
           "emptyDescription": "目前我们仅通过 Telegram 联系您。",
           "kind": {
             "email": "邮箱",
@@ -7298,7 +7295,8 @@
           "on": "开",
           "off": "关",
           "added": "添加于 {date}"
-        }
+        },
+        "delivery": "发送时间与语言"
       },
       "browser": {
         "title": "浏览器通知",
@@ -7377,7 +7375,8 @@
           "account_inactive": "未发送——您的账户未激活",
           "delivery_blocked": "未送达——发给您的 Telegram 消息被屏蔽",
           "classification_failed": "未发送——我方出现问题，您无需任何操作"
-        }
+        },
+        "showAll": "显示全部（{count}）"
       },
       "rating": {
         "title": "支持服务帮到您了吗？",
@@ -7405,6 +7404,11 @@
         "devicesFull": "{limit, plural, other {# 个名额已全部占用}} — 新设备将无法连接",
         "freePlace": "释放名额",
         "neverOnline": "尚无连接记录"
+      },
+      "reach": {
+        "title": "通知无法送达",
+        "fix": "打开机器人并点击“开始”，之后提醒会恢复送达。",
+        "open": "打开机器人"
       }
     },
     "commerce": {

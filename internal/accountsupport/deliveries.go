@@ -61,6 +61,10 @@ func (service *Service) Deliveries(
 		FROM notification_deliveries d
 		LEFT JOIN subscriptions s ON s.id = d.subscription_id
 		WHERE d.user_id = $1::uuid
+		  -- A notice that found nothing to say was never a message: the row is
+		  -- there so the notifier does not look again. Listed, it read as a
+		  -- delivery that failed, under a code no screen has words for.
+		  AND COALESCE(d.error_code, '') <> 'nothing_to_say'
 		ORDER BY COALESCE(d.sent_at, d.scheduled_at) DESC, d.id
 		LIMIT $2`, customerID, limit)
 	if err != nil {
