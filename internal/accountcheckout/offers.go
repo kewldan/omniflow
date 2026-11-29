@@ -24,6 +24,20 @@ type Offer struct {
 	PromoCode   string     `json:"promoCode,omitempty"`
 	ExpiresAt   time.Time  `json:"expiresAt"`
 	ActivatedAt *time.Time `json:"activatedAt,omitempty"`
+	// Kind and Value are the promotion behind the offer — "percent" in basis
+	// points, "fixed" in minor units of Currency — so the screen can show the
+	// discount as a figure and not only as the operator's sentence.
+	Kind     string `json:"kind"`
+	Value    int64  `json:"value"`
+	Currency string `json:"currency,omitempty"`
+	// ActivationHours is set for a timed offer: its discount applies only
+	// after the customer takes it, for this many hours. An offer without it
+	// applies at checkout by itself, and taking it changes nothing there.
+	ActivationHours int `json:"activationHours,omitempty"`
+	// BonusMinor is the balance credited on the first take, if the offer has
+	// one.
+	BonusMinor    int64  `json:"bonusMinor,omitempty"`
+	BonusCurrency string `json:"bonusCurrency,omitempty"`
 }
 
 // OfferTaken is what taking an offer did.
@@ -48,7 +62,9 @@ func (service *Service) Offers(ctx context.Context, customerID, locale string) (
 	}
 	rows, err := service.store.pool.Query(ctx, `
 		SELECT o.id::text, `+titleColumn+`, COALESCE(`+termsColumn+`, ''),
-		       COALESCE(c.normalized_code, ''), o.expires_at, o.activated_at
+		       COALESCE(c.normalized_code, ''), o.expires_at, o.activated_at,
+		       p.kind, p.value, COALESCE(p.currency, ''), COALESCE(o.activation_hours, 0),
+		       o.bonus_minor, COALESCE(o.bonus_currency, '')
 		FROM personal_offers o
 		JOIN promotions p ON p.id = o.promotion_id
 		LEFT JOIN LATERAL (
@@ -68,7 +84,8 @@ func (service *Service) Offers(ctx context.Context, customerID, locale string) (
 	for rows.Next() {
 		var offer Offer
 		if err := rows.Scan(&offer.ID, &offer.Title, &offer.Terms, &offer.PromoCode,
-			&offer.ExpiresAt, &offer.ActivatedAt); err != nil {
+			&offer.ExpiresAt, &offer.ActivatedAt, &offer.Kind, &offer.Value, &offer.Currency,
+			&offer.ActivationHours, &offer.BonusMinor, &offer.BonusCurrency); err != nil {
 			return nil, err
 		}
 		offers = append(offers, offer)

@@ -5507,6 +5507,16 @@ export interface AccountOffer {
   promoCode?: string;
   expiresAt: string;
   activatedAt?: string;
+  /** The promotion behind the offer: percent, fixed, wallet_credit, days or trial. */
+  kind?: string;
+  /** Basis points for percent, minor units of currency for fixed. */
+  value?: number;
+  currency?: string;
+  /** Set for a timed offer, whose discount applies only after it is taken, for this many hours. An offer without it applies at checkout by itself. */
+  activationHours?: number;
+  /** Balance credited on the first take. */
+  bonusMinor?: number;
+  bonusCurrency?: string;
 }
 
 export interface AccountOfferList {

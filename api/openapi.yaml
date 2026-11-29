@@ -10681,6 +10681,12 @@ components:
         promoCode: {type: string}
         expiresAt: {type: string, format: date-time}
         activatedAt: {type: string, format: date-time}
+        kind: {type: string, description: "The promotion behind the offer: percent, fixed, wallet_credit, days or trial."}
+        value: {type: integer, format: int64, description: "Basis points for percent, minor units of currency for fixed."}
+        currency: {type: string}
+        activationHours: {type: integer, description: "Set for a timed offer, whose discount applies only after it is taken, for this many hours. An offer without it applies at checkout by itself."}
+        bonusMinor: {type: integer, format: int64, description: "Balance credited on the first take."}
+        bonusCurrency: {type: string}
     AccountOfferList:
       type: object
       required: [items]

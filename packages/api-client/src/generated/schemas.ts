@@ -11533,6 +11533,23 @@ export const ListAccountOffersResponse = zod.object({
       promoCode: zod.string().optional(),
       expiresAt: zod.iso.datetime({ offset: true }),
       activatedAt: zod.iso.datetime({ offset: true }).optional(),
+      kind: zod
+        .string()
+        .optional()
+        .describe("The promotion behind the offer: percent, fixed, wallet_credit, days or trial."),
+      value: zod
+        .int()
+        .optional()
+        .describe("Basis points for percent, minor units of currency for fixed."),
+      currency: zod.string().optional(),
+      activationHours: zod
+        .int()
+        .optional()
+        .describe(
+          "Set for a timed offer, whose discount applies only after it is taken, for this many hours. An offer without it applies at checkout by itself.",
+        ),
+      bonusMinor: zod.int().optional().describe("Balance credited on the first take."),
+      bonusCurrency: zod.string().optional(),
     }),
   ),
 });
