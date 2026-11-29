@@ -1226,12 +1226,13 @@ func (handlers *AccountHandlers) redeemCode(writer http.ResponseWriter, request 
 // listGifts returns the gifts the customer sent and the ones they claimed.
 func (handlers *AccountHandlers) listGifts(writer http.ResponseWriter, request *http.Request) {
 	principal, _ := CustomerFrom(request.Context())
-	sent, err := handlers.checkout.GiftsSent(request.Context(), principal.Customer.ID)
+	locale := accountLocale(request, principal.Customer.Locale)
+	sent, err := handlers.checkout.GiftsSent(request.Context(), principal.Customer.ID, locale)
 	if err != nil {
 		handlers.writeCheckoutError(writer, request, err)
 		return
 	}
-	received, err := handlers.checkout.GiftsReceived(request.Context(), principal.Customer.ID)
+	received, err := handlers.checkout.GiftsReceived(request.Context(), principal.Customer.ID, locale)
 	if err != nil {
 		handlers.writeCheckoutError(writer, request, err)
 		return

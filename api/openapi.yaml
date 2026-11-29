@@ -10671,6 +10671,8 @@ components:
         createdAt: {type: string, format: date-time}
         recipient: {type: string, description: "For a gift the customer addressed: the @username, or `email` for an e-mail address, which is never shown back."}
         delivery: {type: string, enum: [waiting, delivered, closed], description: "How far an addressed gift got: waiting for payment or for its recipient, delivered to them, or closed because the code was redeemed first."}
+        plan: {type: string, description: "The plan a subscription gift gives, named in the reader's language."}
+        message: {type: string, description: "The sender's wish."}
     AccountOffer:
       type: object
       required: [id, title, terms, expiresAt]

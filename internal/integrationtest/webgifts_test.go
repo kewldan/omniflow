@@ -38,12 +38,18 @@ func TestWebGiftIsBoughtOnceAndRedeemedByTheRecipient(t *testing.T) {
 	if err != nil || redeemed.Kind != "subscription" {
 		t.Fatalf("redeem: %+v %v", redeemed, err)
 	}
-	sent, err := service.GiftsSent(ctx, sender)
+	sent, err := service.GiftsSent(ctx, sender, "en")
 	if err != nil || len(sent) != 1 || sent[0].Status != "claimed" {
 		t.Fatalf("sent gifts = %+v (%v)", sent, err)
 	}
-	received, err := service.GiftsReceived(ctx, recipient)
+	received, err := service.GiftsReceived(ctx, recipient, "en")
 	if err != nil || len(received) != 1 {
 		t.Fatalf("received gifts = %+v (%v)", received, err)
+	}
+	// Both ends are told what the gift was and what was wished with it; the
+	// list used to tell gifts apart only by the tail of their codes.
+	if gift.Plan == "" || sent[0].Plan != gift.Plan || received[0].Plan != gift.Plan ||
+		received[0].Message != "С днём рождения!" {
+		t.Fatalf("gift = %+v, sent = %+v, received = %+v; want the plan named and the wish kept", gift, sent[0], received[0])
 	}
 }
