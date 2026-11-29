@@ -155,6 +155,27 @@ func TestReferralSummaryViewWordsTheStates(t *testing.T) {
 	}
 }
 
+func TestDayCountSpeaksEveryLanguage(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		locale Locale
+		days   int
+		want   string
+	}{
+		{LocaleRussian, 1, "1 день"}, {LocaleRussian, 3, "3 дня"}, {LocaleRussian, 14, "14 дней"},
+		{LocaleEnglish, 1, "1 day"}, {LocaleEnglish, 14, "14 days"},
+		{LocaleUkrainian, 1, "1 день"}, {LocaleUkrainian, 3, "3 дні"},
+		{LocaleUkrainian, 14, "14 днів"}, {LocaleUkrainian, 21, "21 день"}, {LocaleUkrainian, 0, "0 днів"},
+		{LocaleChinese, 14, "14 天"},
+		{LocalePersian, 7, "7 روز"},
+	}
+	for _, test := range cases {
+		if got := dayCount(test.locale, test.days); got != test.want {
+			t.Errorf("dayCount(%s, %d) = %q, want %q", test.locale, test.days, got, test.want)
+		}
+	}
+}
+
 func TestLoadViewAutoLinksExactTelegramMatch(t *testing.T) {
 	t.Parallel()
 	store := &fakeIdentityStore{lookupErr: ErrNotLinked}

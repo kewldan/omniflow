@@ -210,6 +210,30 @@ func referralNoticeKeyboard(locale Locale) *models.InlineKeyboardMarkup {
 }
 
 // dayCount renders a number of days with the right plural form.
+//
+// The shared helper knows Russian and English and answered every other
+// language in English, which put "14 days" into a Ukrainian, Chinese or
+// Persian sentence. Days are counted in rewards and reminders, where that
+// reads as a mistake, so these three are worded here.
 func dayCount(locale Locale, days int) string {
+	switch locale {
+	case LocaleUkrainian:
+		// The same three forms as Russian, by the same rule.
+		remainder100, remainder10 := days%100, days%10
+		switch {
+		case remainder100 >= 11 && remainder100 <= 14:
+			return fmt.Sprintf("%d днів", days)
+		case remainder10 == 1:
+			return fmt.Sprintf("%d день", days)
+		case remainder10 >= 2 && remainder10 <= 4:
+			return fmt.Sprintf("%d дні", days)
+		default:
+			return fmt.Sprintf("%d днів", days)
+		}
+	case LocaleChinese:
+		return fmt.Sprintf("%d 天", days)
+	case LocalePersian:
+		return fmt.Sprintf("%d روز", days)
+	}
 	return plural(locale, days, phrase{ru: "%d день", en: "%d day"}, phrase{ru: "%d дня", en: "%d days"}, phrase{ru: "%d дней", en: "%d days"})
 }
