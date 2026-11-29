@@ -708,8 +708,16 @@ The security screen lists live sessions (up to 50), the linked sign-in methods,
 and an account history the customer can read: sign-ins, sign-outs, link
 rotations, device removals, and changes to sign-in methods, 50 at a time.
 
-Each session row shows the sign-in method, the IP address recorded for it, and a
-relative last-seen, with either "Current" or an **End** button. **End all
+Each session row is named by the device it is on — "Chrome · Windows", read from
+the session's User-Agent the way the operator panel reads its own — because that
+is how a person tells their device from a stranger's; the sign-in method, the IP
+address recorded for it, and a relative last-seen are the second line, with
+either "this device" or an **End** button. The two controls for a suspected
+compromise, signing out everywhere and re-issuing every subscription link, are
+rows under **If something looks wrong** that each open a confirmation, not red
+buttons on the page: most visits are to look. A sign-in method that cannot be
+removed is offered no button, and the history shows its latest five events, each
+with the address it came from, and the rest on request. **End all
 sessions** sends `keepCurrent: false` deliberately — the control exists for a
 suspected compromise, and sparing the session that pressed it would leave an
 attacker in if they were the one holding it — and then returns the browser to the
