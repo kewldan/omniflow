@@ -4,12 +4,18 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ComponentType } from "react";
 
+import { NavBadge } from "@/components/account/nav-facts";
+
 /** One destination in a hub group. */
 export type HubNavItem = {
+  /** Something waiting behind the row, drawn as a count when above zero. */
+  badge?: number;
   description?: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
   label: string;
+  /** What the destination currently holds — a balance, places taken. */
+  value?: string;
 };
 
 /**
@@ -46,6 +52,14 @@ export function HubNav({ items, label }: { items: HubNavItem[]; label: string })
                     </span>
                   )}
                 </span>
+                {/* The row answers before it is opened: most visits to a menu
+                    are to read a number, not to change one. */}
+                {item.value && (
+                  <span className="shrink-0 text-[13.5px] text-muted-foreground tabular-nums">
+                    {item.value}
+                  </span>
+                )}
+                <NavBadge count={item.badge ?? 0} />
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
               </Link>
             </li>

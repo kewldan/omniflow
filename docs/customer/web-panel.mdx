@@ -63,47 +63,62 @@ The panel is designed for a phone first and becomes an application on a desktop,
 rather than a desktop layout that collapses. That is not a slogan: the customer
 product is opened on a phone, frequently from inside Telegram.
 
-On a narrow viewport it is a single column with five tabs in a floating bar,
-chosen by frequency of need rather than by API division — the plan store and the
-digital-goods shop share one tab because from the customer's side they are the
-same errand.
-
-At `md` and above the bar is replaced by a sidebar. It carries the same five
-destinations plus the ones a phone keeps one level down under the account tab —
-orders, devices, invites, gifts, offers, renewal, announcements, and security —
-because the constraint that justified hiding them is that five is all a thumb bar
-can hold, and a column with room to spare does not have it. Every entry has an
-icon that plays a short animation on hover or tap; the phone's tab bar plays it
-on tap. The sidebar also carries the customer's Telegram photo, the account
-identifier, which is what support asks for, and a sign-out control. The
-identifier is shown by its ends — the first eight and last seven characters —
-and a tap copies all of it. Somebody
-opening the *web* panel rather than the bot is, by definition, the customer who
-is not on a phone.
+On a narrow viewport it is a single column with four tabs in a floating bar,
+chosen by what a customer comes back for rather than by API division — the plan
+store and the digital-goods shop share one tab because from the customer's side
+they are the same errand. The wallet had a tab of its own and lost it: a balance
+is looked at where it is spent, and in the first week on production there were
+two top-ups against thirty-one plan payments. It is the first row of the profile
+tab, with the balance on it. The Support tab carries a dot while a reply is
+unread.
 
 | Tab | Route | What it holds |
 | --- | --- | --- |
 | Subscriptions | `/account` | The dashboard: one subscription opened out, with a tab per subscription when there are several |
 | Store | `/account/store` | Plans, the resume-checkout banner, order history, the shop |
-| Wallet | `/account/wallet` | Balances, top-up, the ledger |
-| Support | `/account/support` | Tickets, the FAQ page when one is published, announcements |
-| Account | `/account/profile` | Theme, language, and the hub |
+| Support | `/account/support` | The check-up, tickets, the FAQ page when one is published, announcements |
+| Account | `/account/profile` | The menu of everything else, theme, language, settings |
 
-Anything that is not one of those five is a detail route. A phone has no title
+Anything that is not one of those four is a detail route. A phone has no title
 bar: the page heading says where the customer is, and the way back is the
-system's own back gesture or button, or Telegram's inside the Mini App. Five
-tabs cannot also carry devices, sessions, invites, notification preferences, and
-personal data, so those live in a hub on `/account/profile`:
+system's own back gesture or button, or Telegram's inside the Mini App.
 
-| Hub entry | Route |
-| --- | --- |
-| Devices | `/account/devices` |
-| Sessions | `/account/security` |
-| Invites | `/account/referrals` |
-| Notification preferences | `/account/preferences` |
-| Personal data | `/account/privacy` |
+Everything else is reached from the profile tab, which on a phone is the menu.
+A row says what its destination holds where that is worth reading before
+opening it:
 
-News is reached from the Support tab, and each history has its own screen:
+| Group | Entry | Route | Shown on the row |
+| --- | --- | --- | --- |
+| Payments | Wallet | `/account/wallet` | The available balance |
+| | Orders | `/account/orders` | |
+| | Auto-renewal | `/account/renewal` | Listed only while the installation offers automatic renewal |
+| Rewards | Invite a friend | `/account/referrals` | |
+| | Offers | `/account/offers` | How many personal offers are waiting |
+| | Gifts | `/account/gifts` | |
+| Connection | Devices | `/account/devices` | Places taken and the limit, for a single subscription |
+| | Servers and routes | `/account/servers` | Listed while the smart subscription is on |
+| Settings | Notification preferences | `/account/preferences` | |
+| | Sessions and security | `/account/security` | |
+| | Personal data | `/account/privacy` | |
+| About the service | Announcements | `/account/news` | How many are unread |
+| | Documents | `/pages` | |
+
+Gifts and personal offers had no way in from a phone before this menu; they were
+listed only in the desktop sidebar.
+
+At `md` and above the bar is replaced by a sidebar, and the profile page hides
+the groups the sidebar already lists. The sidebar opens with the subscription
+and what belongs to it — the smart subscription, devices — then the store, then
+the Payments and Rewards groups under the same headings as the phone's menu,
+then Help: support, with a count of unread replies, and announcements. The
+profile sits at the foot of the column, with the customer's Telegram photo, the
+account identifier, which is what support asks for, and a sign-out control. The
+identifier is shown by its ends and a tap copies all of it. Every entry has an
+icon that plays a short animation on hover or tap; the phone's tab bar plays it
+on tap. Somebody opening the *web* panel rather than the bot is, by definition,
+the customer who is not on a phone.
+
+News is also reached from the Support tab, and each history has its own screen:
 `/account/orders` for plan purchases and `/account/shop/orders` for digital
 goods.
 

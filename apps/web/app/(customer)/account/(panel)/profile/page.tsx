@@ -6,8 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@omniflow/ui/toast";
 import {
   BellRing,
+  Check,
+  Copy,
   FileText,
-  Gift,
   LogOut,
   MonitorSmartphone,
   Moon,
@@ -21,28 +22,40 @@ import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useState } from "react";
 import useSWR from "swr";
-import { HubNav } from "@/components/account/account/hub-nav";
+import { HubNav, type HubNavItem } from "@/components/account/account/hub-nav";
+import { useNavFacts } from "@/components/account/nav-facts";
 import { SectionLabel } from "@/components/account/state";
+import { NEWS_KEY } from "@/components/account/support/types";
 import { useSwitchLocale } from "@/components/intl/locale-switch";
 import { useAllowedThemes } from "@/components/theme-provider";
+import { type AccountNavEntry, DEVICES_ENTRY, GROUPS, NEWS_ENTRY } from "@/lib/account-navigation";
 import { useAccount } from "@/lib/account-session";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
+import { useMoney } from "@/lib/format";
 import { isLocale, LOCALES, type Locale } from "@/lib/locale";
 import { useSmartEnabled } from "@/lib/smart-enabled";
 
+/** The parts of other screens' reads the menu prints beside its rows. */
+type Overview = {
+  subscriptions: { devices: { used: number; limit?: number | null; unlimited: boolean } }[];
+};
+type Wallet = { balances: { currency: string; availableMinor: number }[]; currency: string };
+
 /**
- * The account screen: who you are, the two preferences that follow you between
- * devices, and the way into everything that is not a tab.
+ * The profile tab: who you are, and the way into everything that is not a tab.
  *
- * Theme and language live here rather than in a header control, exactly as the
- * source design places them — they are set once, and a persistent toggle in the
- * chrome would spend space on something nobody changes twice.
+ * On a phone this is the menu. The bar holds four destinations, and the rest —
+ * the wallet, orders, invites, offers, gifts, devices, announcements, settings —
+ * is listed here in the same groups the desktop sidebar uses. A row says what
+ * its destination holds where that is a number worth reading before opening:
+ * the balance, the device places taken, offers and announcements waiting.
  *
- * The link groups below them are the hub. Five tabs cannot carry devices,
- * sessions, invites, notification preferences, and personal data as well, and
- * each of those is opened rarely enough that a menu entry is the right cost. The
- * groups are ordered by how often they are actually needed rather than by which
- * subsystem owns them.
+ * On a desktop the sidebar already lists those groups, so they are hidden here
+ * and the page is what its name says: the account and its settings.
+ *
+ * Theme and language are set here rather than in a header control — they are
+ * chosen once, and a persistent toggle in the chrome would spend space on
+ * something nobody changes twice.
  */
 export default function ProfilePage() {
   const translate = useTranslations("account");
@@ -53,95 +66,78 @@ export default function ProfilePage() {
   const { refresh, session } = useAccount();
   const customer = session?.customer;
   const smart = useSmartEnabled();
+  const facts = useNavFacts();
+  const money = useMoney({ trimZeroFraction: true });
+
+  const quiet = { revalidateOnFocus: false, shouldRetryOnError: false };
+  const { data: overview } = useSWR<Overview, ApiError>("/v1/account/overview", fetcher, quiet);
+  const { data: wallet } = useSWR<Wallet, ApiError>("/v1/account/wallet?limit=20", fetcher, quiet);
+  const { data: offers } = useSWR<{ items?: unknown[] }, ApiError>(
+    "/v1/account/offers",
+    fetcher,
+    quiet,
+  );
+  const { data: news } = useSWR<{ unreadCount?: number }, ApiError>(NEWS_KEY, fetcher, quiet);
+
+  const balance = wallet?.balances.find((item) => item.currency === wallet.currency);
+  // Places are counted per subscription, so with several the row would add up
+  // numbers that are not one limit; it says nothing then.
+  const places = overview?.subscriptions.length === 1 ? overview.subscriptions[0]?.devices : null;
+  const values: Record<string, Partial<HubNavItem>> = {
+    devices: {
+      value: places
+        ? places.unlimited || !places.limit
+          ? String(places.used)
+          : `${places.used} / ${places.limit}`
+        : undefined,
+    },
+    offers: { badge: offers?.items?.length ?? 0 },
+    wallet: { value: balance ? money(balance.availableMinor, balance.currency) : undefined },
+  };
+  const row = (entry: AccountNavEntry): HubNavItem => ({
+    href: entry.href,
+    icon: entry.icon,
+    label: translate(`nav.${entry.key}`),
+    ...values[entry.key],
+  });
 
   return (
     <div className="animate-step-in space-y-5">
-      {/* Who is signed in, and the reference support will ask for. The panel used
-          to name the method and nothing else, which told a customer how they got
-          in but not which account they got into. */}
-      <section className="rounded-xl border border-border bg-card p-4">
-        <p className="text-[12.5px] text-subtle-foreground">{translate("profile.signedIn")}</p>
-        <p className="mt-1.5 font-semibold text-[15px]">
-          {translate(`profile.method.${session?.session.authMethod ?? "telegram"}`, {
-            provider: session?.session.authProvider ?? "",
-          })}
-        </p>
-        {customer?.id && (
-          <p className="mt-3 border-border border-t pt-3">
-            <span className="block text-[13px] text-muted-foreground">
-              {translate("nav.accountId")}
-            </span>
-            <span className="mt-1 block break-all font-mono text-[11.5px] text-muted-foreground">
-              {customer.id}
-            </span>
-          </p>
-        )}
-      </section>
-
-      {/* How the VPN connects: its servers and routing, and the devices on it.
-          Devices reached the tab bar in v0.9 and left it in v0.10, because
-          disconnecting a replaced phone is something a person does once; it is
-          reachable from here and from the subscription it belongs to. */}
-      <SectionLabel>{translate("profile.connection")}</SectionLabel>
-      <HubNav
-        items={[
-          ...(smart
-            ? [
-                {
-                  description: translate("smart.entryDescription"),
-                  href: "/account/servers",
-                  icon: Route,
-                  label: translate("nav.servers"),
-                },
-              ]
-            : []),
-          {
-            description: hub("hub.devicesHint"),
-            href: "/account/devices",
-            icon: MonitorSmartphone,
-            label: translate("nav.devices"),
-          },
-        ]}
-        label={translate("profile.connection")}
+      <AccountCard
+        id={customer?.id}
+        method={translate(`profile.method.${session?.session.authMethod ?? "telegram"}`, {
+          provider: session?.session.authProvider ?? "",
+        })}
       />
 
-      <ThemeChoice />
+      {/* The menu. The sidebar carries the same groups from `md` up. */}
+      <div className="space-y-5 md:hidden">
+        {GROUPS.map((group) => (
+          <HubGroup
+            items={group.items.filter((entry) => entry.key !== "renewal" || facts.renewal).map(row)}
+            key={group.key}
+            label={translate(`nav.groups.${group.key}`)}
+          />
+        ))}
+        <HubGroup
+          items={[
+            row(DEVICES_ENTRY),
+            ...(smart
+              ? [{ href: "/account/servers", icon: Route, label: translate("nav.servers") }]
+              : []),
+          ]}
+          label={translate("nav.groups.connection")}
+        />
+      </div>
 
-      <SectionLabel>{translate("profile.language")}</SectionLabel>
+      <SectionLabel>{translate("nav.groups.settings")}</SectionLabel>
+      <ThemeChoice />
       <LanguageChoice
         current={customer?.locale ?? "en"}
         onSaved={refresh}
         timezone={customer?.timezone ?? "UTC"}
       />
-
-      <SectionLabel>{translate("profile.security")}</SectionLabel>
-      <HubNav
-        items={[
-          {
-            description: hub("hub.sessionsHint"),
-            href: "/account/security",
-            icon: Shield,
-            label: translate("profile.sessions"),
-          },
-        ]}
-        label={translate("profile.security")}
-      />
-
-      <SectionLabel>{hub("hub.rewards")}</SectionLabel>
-      <HubNav
-        items={[
-          {
-            description: hub("hub.referralsHint"),
-            href: "/account/referrals",
-            icon: Gift,
-            label: hub("hub.referrals"),
-          },
-        ]}
-        label={hub("hub.rewards")}
-      />
-
-      <SectionLabel>{hub("hub.data")}</SectionLabel>
-      {/* Notification preferences and personal data are one group because they
+      {/* Notification preferences and personal data sit together because they
           are the same decision seen from two sides: what may be sent to you, and
           what is held about you. */}
       <HubNav
@@ -153,26 +149,101 @@ export default function ProfilePage() {
             label: hub("hub.preferences"),
           },
           {
+            description: hub("hub.sessionsHint"),
+            href: "/account/security",
+            icon: Shield,
+            label: translate("profile.sessions"),
+          },
+          {
             description: hub("hub.privacyHint"),
             href: "/account/privacy",
             icon: ShieldCheck,
             label: hub("hub.privacy"),
           },
+        ]}
+        label={translate("nav.groups.settings")}
+      />
+
+      <HubGroup
+        items={[
+          { ...row(NEWS_ENTRY), badge: news?.unreadCount ?? 0 },
           {
             // The operator's published documents. They are readable without a
             // session — a payment provider's reviewer opens them too — so this
             // is a way in rather than the only one.
-            description: hub("hub.documentsHint"),
             href: "/pages",
             icon: FileText,
             label: hub("hub.documents"),
           },
         ]}
-        label={hub("hub.data")}
+        label={translate("nav.groups.about")}
       />
 
       <SignOutButton />
     </div>
+  );
+}
+
+function HubGroup({ items, label }: { items: HubNavItem[]; label: string }) {
+  return (
+    <>
+      <SectionLabel>{label}</SectionLabel>
+      <HubNav items={items} label={label} />
+    </>
+  );
+}
+
+/**
+ * Who is signed in, and the reference support will ask for.
+ *
+ * The identifier is shown by its ends, which are enough to recognise it, and
+ * one tap copies all of it — which is how it reaches support. Printed whole it
+ * was a wrapped line of hexadecimal nobody reads.
+ */
+function AccountCard({ id, method }: { id?: string; method: string }) {
+  const translate = useTranslations("account");
+  const [copied, setCopied] = useState(false);
+  const [pictured, setPictured] = useState(true);
+
+  return (
+    <section className="flex items-center gap-3 rounded-xl border border-border bg-card p-4">
+      {pictured && (
+        // biome-ignore lint/performance/noImgElement: a private, same-origin photo the API serves
+        <img
+          alt=""
+          className="size-10 shrink-0 rounded-full object-cover"
+          height={40}
+          onError={() => setPictured(false)}
+          src="/v1/account/avatar"
+          width={40}
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-[12.5px] text-subtle-foreground">{translate("profile.signedIn")}</p>
+        <p className="truncate font-semibold text-[15px]">{method}</p>
+      </div>
+      {id && (
+        <Button
+          className="shrink-0 font-mono text-[12px] text-muted-foreground"
+          onClick={() => {
+            void navigator.clipboard?.writeText(id).then(
+              () => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 2000);
+              },
+              () => undefined,
+            );
+          }}
+          size="sm"
+          title={id}
+          variant="outline"
+        >
+          {copied ? translate("nav.copied") : `ID ${id.slice(0, 4)}…${id.slice(-4)}`}
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          <span className="sr-only">{translate("nav.copyAccountId")}</span>
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -240,7 +311,6 @@ function ThemeChoice() {
   // section label above nothing.
   return (
     <>
-      <SectionLabel>{translate("profile.appearance")}</SectionLabel>
       {/* Three equal columns that never overflow: on the narrowest phone a
           label shortens with an ellipsis instead of pushing the last option
           out of the card. */}
