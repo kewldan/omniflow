@@ -7,6 +7,7 @@ import { Label } from "@omniflow/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@omniflow/ui/select";
 import { Switch } from "@omniflow/ui/switch";
 import { toast } from "@omniflow/ui/toast";
+import { BellOff } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import useSWR from "swr";
@@ -16,6 +17,8 @@ import { BrowserNotificationSetting } from "@/components/account/support/browser
 import { DeliveryHistory } from "@/components/account/support/delivery-history";
 import {
   type CommunicationPreferences,
+  NOTIFICATION_HISTORY_KEY,
+  type NotificationDelivery,
   PREFERENCES_KEY,
   type PreferencesPatch,
 } from "@/components/account/support/types";
@@ -34,6 +37,19 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
  */
 const DEFAULT_QUIET_WINDOW = { endHour: 8, startHour: 23 };
 
+/** Reasons a message did not arrive that the customer can undo in Telegram. */
+const UNREACHABLE = [
+  "bot_blocked",
+  "chat_not_found",
+  "user_deactivated",
+  "not_started",
+  "unreachable",
+  "delivery_blocked",
+];
+
+/** The notification kinds a customer can switch, in the order they are shown. */
+const KINDS = ["expiry", "traffic", "renewal", "servers", "news"] as const;
+
 /**
  * The communication-preferences screen.
  *
@@ -47,6 +63,13 @@ const DEFAULT_QUIET_WINDOW = { endHour: 8, startHour: 23 };
  * customer who thinks it also silences an expiry warning will miss the expiry.
  * And the contact list carries flags only: the API never returns an address, and
  * this page does not invent a masked one that would look like it did.
+ *
+ * The screen is as long as what applies to its reader. A switch for traffic
+ * warnings is left out for somebody whose plans have no traffic limit, an
+ * unsubscribe button for somebody subscribed to nothing, and a list of contacts
+ * for somebody with none. And when the last message did not get through, that
+ * is said first, with the way to fix it: no switch below changes anything
+ * until it is.
  */
 export default function PreferencesPage() {
   const translate = useTranslations("account.support");
@@ -55,6 +78,11 @@ export default function PreferencesPage() {
     PREFERENCES_KEY,
     fetcher,
   );
+  const quiet = { revalidateOnFocus: false, shouldRetryOnError: false };
+  const { data: overview } = useSWR<
+    { subscriptions: { traffic: { unlimited: boolean } }[] },
+    ApiError
+  >("/v1/account/overview", fetcher, quiet);
   const [busy, setBusy] = useState(false);
 
   async function patch(change: PreferencesPatch) {
@@ -92,15 +120,23 @@ export default function PreferencesPage() {
     );
   }
 
+  // A traffic warning means something only where traffic can run out.
+  const subscriptions = overview?.subscriptions ?? [];
+  const metered =
+    subscriptions.length === 0 || subscriptions.some((item) => !item.traffic.unlimited);
+  const kinds = KINDS.filter((kind) => kind !== "traffic" || metered);
+
   return (
     <div className="animate-step-in space-y-5">
       <h1 className="font-semibold text-[19px] tracking-[-0.02em]">
         {translate("preferences.title")}
       </h1>
 
+      <Unreachable />
+
       <SectionLabel>{translate("preferences.notifications.title")}</SectionLabel>
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-        {(["expiry", "traffic", "renewal", "servers", "news"] as const).map((kind) => (
+        {kinds.map((kind) => (
           <ToggleRow
             busy={busy}
             checked={data.notifications[kind]}
@@ -112,11 +148,11 @@ export default function PreferencesPage() {
         ))}
       </div>
 
-      <SectionLabel>{translate("preferences.locale.title")}</SectionLabel>
-      <MessageLanguage busy={busy} current={data.locale} onChange={patch} />
-
-      <SectionLabel>{translate("preferences.quietHours.title")}</SectionLabel>
-      <QuietHours busy={busy} onChange={patch} window={data.quietHours} />
+      <SectionLabel>{translate("preferences.delivery")}</SectionLabel>
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        <MessageLanguage busy={busy} current={data.locale} onChange={patch} />
+        <QuietHours busy={busy} onChange={patch} window={data.quietHours} />
+      </div>
       {/* Quiet hours are computed in the account's timezone, so the control
           that sets it sits beside them rather than on a profile screen the
           customer has no reason to connect with a window of hours. */}
@@ -139,6 +175,62 @@ export default function PreferencesPage() {
       <SectionLabel>{translate("history.title")}</SectionLabel>
       <DeliveryHistory />
     </div>
+  );
+}
+
+/**
+ * Says that messages are not getting through, when the last one did not.
+ *
+ * It reads the newest record that is an attempt to reach the customer — one
+ * sent, one failed, or one given up on because there was no way to deliver it.
+ * A message held back by a setting is not an attempt and is skipped. The fix
+ * for every one of these reasons is the same and is in Telegram, so the button
+ * goes there; the bot's name comes from the sign-in methods the panel already
+ * reads.
+ */
+function Unreachable() {
+  const translate = useTranslations("account.support");
+  const quiet = { revalidateOnFocus: false, shouldRetryOnError: false };
+  const { data: history } = useSWR<{ items: NotificationDelivery[] }, ApiError>(
+    NOTIFICATION_HISTORY_KEY,
+    fetcher,
+    quiet,
+  );
+  const { data: methods } = useSWR<{ telegramBot?: string }, ApiError>(
+    "/v1/account/auth/methods",
+    fetcher,
+    quiet,
+  );
+  const last = (history?.items ?? []).find(
+    (item) =>
+      item.status === "sent" || item.status === "failed" || UNREACHABLE.includes(item.reason ?? ""),
+  );
+  if (!last || last.status === "sent" || !UNREACHABLE.includes(last.reason ?? "")) {
+    return null;
+  }
+
+  return (
+    <section
+      className="space-y-3 rounded-xl border border-warning/40 bg-warning/10 p-4"
+      role="status"
+    >
+      <div className="flex items-start gap-3">
+        <BellOff aria-hidden className="mt-0.5 size-[18px] shrink-0 text-warning" />
+        <div className="min-w-0 space-y-1">
+          <h2 className="font-semibold text-[15px] leading-snug">{translate("reach.title")}</h2>
+          <p className="text-[13px] leading-relaxed">
+            {translate(`history.why.${last.reason}`)}. {translate("reach.fix")}
+          </p>
+        </div>
+      </div>
+      {methods?.telegramBot && (
+        <Button asChild className="w-full" size="lg">
+          <a href={`https://t.me/${methods.telegramBot}`} rel="noopener noreferrer" target="_blank">
+            {translate("reach.open")}
+          </a>
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -196,14 +288,19 @@ function MessageLanguage({
   const translate = useTranslations("account.support");
   const fieldId = useId();
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-      <Label htmlFor={fieldId}>{translate("preferences.locale.title")}</Label>
+    <div className="flex items-start gap-3 px-4 py-3.5">
+      <div className="min-w-0 flex-1">
+        <Label htmlFor={fieldId}>{translate("preferences.locale.title")}</Label>
+        <p className="mt-1 text-[12px] text-muted-foreground leading-relaxed">
+          {translate("preferences.locale.description")}
+        </p>
+      </div>
       <Select
         disabled={busy}
         onValueChange={(value) => onChange({ locale: value as CommunicationPreferences["locale"] })}
         value={current}
       >
-        <SelectTrigger id={fieldId}>
+        <SelectTrigger className="w-[9.5rem] shrink-0" id={fieldId}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -212,9 +309,6 @@ function MessageLanguage({
           <SelectItem value="en">{translate("preferences.locale.en")}</SelectItem>
         </SelectContent>
       </Select>
-      <p className="text-[12px] text-muted-foreground leading-relaxed">
-        {translate("preferences.locale.description")}
-      </p>
     </div>
   );
 }
@@ -244,7 +338,7 @@ function QuietHours({
   const enabled = Boolean(window);
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+    <div className="space-y-3 px-4 py-3.5">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <Label htmlFor={enabledId}>{translate("preferences.quietHours.enable")}</Label>
@@ -316,11 +410,6 @@ function QuietHours({
           </p>
         </>
       )}
-      {!window && (
-        <p className="text-[12.5px] text-subtle-foreground" role="status">
-          {translate("preferences.quietHours.inactive")}
-        </p>
-      )}
     </div>
   );
 }
@@ -351,6 +440,7 @@ function Marketing({
   const [confirm, setConfirm] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const { marketing } = preferences;
+  const subscribed = marketing.enabled || preferences.contacts.some((contact) => contact.marketing);
 
   async function unsubscribe() {
     setLeaving(true);
@@ -409,15 +499,19 @@ function Marketing({
           : translate("preferences.marketing.undecided")}
       </p>
 
-      <Button
-        className="w-full"
-        disabled={busy || leaving}
-        onClick={() => setConfirm(true)}
-        size="lg"
-        variant="outline"
-      >
-        {translate("preferences.marketing.unsubscribe")}
-      </Button>
+      {/* Leaving everything at once is offered to somebody who is in
+          something. With offers off and no contact taking them, the button
+          asked a customer to unsubscribe from nothing. */}
+      {subscribed && (
+        <button
+          className="min-h-9 text-[13px] text-subtle-foreground underline underline-offset-2 disabled:opacity-50"
+          disabled={busy || leaving}
+          onClick={() => setConfirm(true)}
+          type="button"
+        >
+          {translate("preferences.marketing.unsubscribe")}
+        </button>
+      )}
 
       <ConfirmDialog
         cancelLabel={translate("actions.cancel")}
@@ -485,10 +579,9 @@ function Contacts({ contacts }: { contacts: CommunicationPreferences["contacts"]
 
   if (contacts.length === 0) {
     return (
-      <AccountNotice
-        description={translate("preferences.contacts.emptyDescription")}
-        title={translate("preferences.contacts.empty")}
-      />
+      <p className="rounded-xl border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground leading-relaxed">
+        {translate("preferences.contacts.emptyDescription")}
+      </p>
     );
   }
 

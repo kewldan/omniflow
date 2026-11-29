@@ -1218,6 +1218,16 @@ writes one field: the route is a genuine PATCH where an omitted field is left
 untouched, because sending the whole document back would let this page overwrite
 a choice the customer made in Telegram between the fetch and the toggle.
 
+The screen is as long as what applies to its reader. The traffic switch is left
+out for a customer none of whose subscriptions has a traffic limit, the
+unsubscribe control for one subscribed to nothing, and the contact list is one
+line for a customer reached through Telegram alone. The delivery history shows
+its latest four records and the rest on request; a notice that found nothing to
+say is not in it, because it was never a message. When the newest attempt to
+reach the customer failed because Telegram would not deliver it — the bot is
+blocked, there is no chat, the account is deactivated — the screen opens with
+that and a button to the bot: no switch below changes anything until it is fixed.
+
 There are two language controls, and they write to different places on purpose.
 The **profile** language (`PATCH /v1/account/me`) is the account's language: it
 is written to `users.locale` and, in the same transaction, to
