@@ -6612,6 +6612,8 @@ export type AccountReferralsRewardsItemsItem = {
   role: AccountReferralsRewardsItemsItemRole;
   state: AccountReferralsRewardsItemsItemState;
   amountMinor: number;
+  /** The reward in subscription days when it was granted that way; `amountMinor` is zero then. */
+  days?: number;
   currency: string;
   grantedAt: string;
   reversedAt?: string;
@@ -6636,6 +6638,10 @@ export interface AccountReferrals {
   /** Excludes reversed rewards. */
   rewardedMinor: number;
   reversedMinor: number;
+  /** Subscription days earned, for a programme that pays in days; such a reward has no amount, so it is not in `rewardedMinor`. Excludes reversed rewards. */
+  rewardedDays?: number;
+  /** Subscription days granted and later taken back. */
+  reversedDays?: number;
   rewardCount: number;
   currency: string;
   /** @nullable */
@@ -9486,12 +9492,18 @@ export type GetAccountReferralInsights200Earnings = {
   last7Minor: number;
   last30Minor: number;
   allMinor: number;
+  /** The same period in subscription days, for rewards granted as days. */
+  last7Days?: number;
+  last30Days?: number;
+  allDays?: number;
 };
 
 export type GetAccountReferralInsights200InviteesItem = {
   joinedAt: string;
   paid: boolean;
   earnedMinor: number;
+  /** What the friend earned the inviter in subscription days. */
+  earnedDays?: number;
 };
 
 export type GetAccountReferralInsights200 = {

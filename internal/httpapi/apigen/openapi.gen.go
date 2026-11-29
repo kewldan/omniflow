@@ -7500,20 +7500,29 @@ type AccountReferrals struct {
 	Qualified      int64 `json:"qualified"`
 	Rejected       int64 `json:"rejected"`
 	RemainingSlots *int  `json:"remainingSlots,omitempty"`
-	ReversedMinor  int64 `json:"reversedMinor"`
-	RewardCount    int   `json:"rewardCount"`
+
+	// ReversedDays Subscription days granted and later taken back.
+	ReversedDays  *int64 `json:"reversedDays,omitempty"`
+	ReversedMinor int64  `json:"reversedMinor"`
+	RewardCount   int    `json:"rewardCount"`
+
+	// RewardedDays Subscription days earned, for a programme that pays in days; such a reward has no amount, so it is not in `rewardedMinor`. Excludes reversed rewards.
+	RewardedDays *int64 `json:"rewardedDays,omitempty"`
 
 	// RewardedMinor Excludes reversed rewards.
 	RewardedMinor int64 `json:"rewardedMinor"`
 	Rewards       struct {
 		Items []struct {
-			AmountMinor int64                             `json:"amountMinor"`
-			Currency    string                            `json:"currency"`
-			GrantedAt   time.Time                         `json:"grantedAt"`
-			Id          openapi_types.UUID                `json:"id"`
-			ReversedAt  *time.Time                        `json:"reversedAt,omitempty"`
-			Role        AccountReferralsRewardsItemsRole  `json:"role"`
-			State       AccountReferralsRewardsItemsState `json:"state"`
+			AmountMinor int64  `json:"amountMinor"`
+			Currency    string `json:"currency"`
+
+			// Days The reward in subscription days when it was granted that way; `amountMinor` is zero then.
+			Days       *int                              `json:"days,omitempty"`
+			GrantedAt  time.Time                         `json:"grantedAt"`
+			Id         openapi_types.UUID                `json:"id"`
+			ReversedAt *time.Time                        `json:"reversedAt,omitempty"`
+			Role       AccountReferralsRewardsItemsRole  `json:"role"`
+			State      AccountReferralsRewardsItemsState `json:"state"`
 		} `json:"items"`
 		NextCursor *string `json:"nextCursor,omitempty"`
 	} `json:"rewards"`
@@ -43638,11 +43647,18 @@ type GetAccountReferralInsightsResponseObject interface {
 
 type GetAccountReferralInsights200JSONResponse struct {
 	Earnings struct {
-		AllMinor    int64 `json:"allMinor"`
-		Last30Minor int64 `json:"last30Minor"`
-		Last7Minor  int64 `json:"last7Minor"`
+		AllDays     *int64 `json:"allDays,omitempty"`
+		AllMinor    int64  `json:"allMinor"`
+		Last30Days  *int64 `json:"last30Days,omitempty"`
+		Last30Minor int64  `json:"last30Minor"`
+
+		// Last7Days The same period in subscription days, for rewards granted as days.
+		Last7Days  *int64 `json:"last7Days,omitempty"`
+		Last7Minor int64  `json:"last7Minor"`
 	} `json:"earnings"`
 	Invitees []struct {
+		// EarnedDays What the friend earned the inviter in subscription days.
+		EarnedDays  *int64    `json:"earnedDays,omitempty"`
 		EarnedMinor int64     `json:"earnedMinor"`
 		JoinedAt    time.Time `json:"joinedAt"`
 		Paid        bool      `json:"paid"`

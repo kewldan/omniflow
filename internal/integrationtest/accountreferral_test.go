@@ -550,6 +550,53 @@ func TestReferralRewardsAreScopedToTheirBeneficiary(t *testing.T) {
 	}
 }
 
+// TestReferralRewardsInDaysAreCountedAsDays covers a programme that pays in
+// subscription days. Such a reward has no amount, so every money total is zero
+// for it; the summary, the history and the insights have to report the days or
+// the customer reads "earned 0" beside two friends who paid.
+func TestReferralRewardsInDaysAreCountedAsDays(t *testing.T) {
+	harness := newHarness(t)
+	ctx := context.Background()
+	service := referralService(t, harness)
+
+	earner := harness.seedReferralAccount(ctx, t, "delta")
+	invitee := harness.customer(ctx, t)
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO referral_attributions
+		(referred_user_id, referrer_user_id, code, qualified_at)
+		VALUES ($1::uuid, $2::uuid, $3, now())`,
+		invitee, earner.customerID, referralCodeFor("delta")); err != nil {
+		t.Fatalf("seed attribution: %v", err)
+	}
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO referral_rewards
+		(referred_user_id, beneficiary_user_id, role, order_id, amount_minor, currency, days)
+		VALUES ($1::uuid, $2::uuid, 'inviter', $3::uuid, 0, 'RUB', 14)`,
+		invitee, earner.customerID, earner.orderID); err != nil {
+		t.Fatalf("seed a day reward: %v", err)
+	}
+
+	summary, err := service.Referrals(ctx, earner.customerID, "", 0)
+	if err != nil {
+		t.Fatalf("read referrals: %v", err)
+	}
+	if summary.RewardedDays != 14 || summary.RewardedMinor != 0 {
+		t.Fatalf("earned = %d days and %d minor, want 14 days and no money", summary.RewardedDays, summary.RewardedMinor)
+	}
+	if len(summary.Rewards.Items) != 1 || summary.Rewards.Items[0].Days != 14 {
+		t.Fatalf("the history does not carry the days: %+v", summary.Rewards.Items)
+	}
+
+	insights, err := service.Insights(ctx, earner.customerID)
+	if err != nil {
+		t.Fatalf("read insights: %v", err)
+	}
+	if insights.Last7Days != 14 || insights.Last30Days != 14 || insights.AllDays != 14 || insights.AllMinor != 0 {
+		t.Fatalf("earnings by period = %+v, want 14 days in each and no money", insights)
+	}
+	if len(insights.Invitees) != 1 || insights.Invitees[0].EarnedDays != 14 {
+		t.Fatalf("the friend's line does not carry the days: %+v", insights.Invitees)
+	}
+}
+
 // TestContactChannelsAreOwnedAndConflictsHandOffToSupport covers the identity
 // half of the surface. The conflict answer is deliberately the same whoever owns
 // the address, so the route cannot be used to ask whether somebody has an

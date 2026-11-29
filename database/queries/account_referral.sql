@@ -74,6 +74,13 @@ SELECT mine.code,
     WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NULL)::bigint AS rewarded_minor,
   (SELECT COALESCE(sum(w.amount_minor), 0) FROM referral_rewards w
     WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NOT NULL)::bigint AS reversed_minor,
+  -- A programme that pays in subscription days writes rows with a zero amount
+  -- and the days beside it, so the money totals above are zero for it and the
+  -- reward is counted here.
+  (SELECT COALESCE(sum(w.days), 0) FROM referral_rewards w
+    WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NULL)::bigint AS rewarded_days,
+  (SELECT COALESCE(sum(w.days), 0) FROM referral_rewards w
+    WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NOT NULL)::bigint AS reversed_days,
   (SELECT count(*)::integer FROM referral_rewards w
     WHERE w.beneficiary_user_id = mine.user_id
       AND w.role = 'inviter' AND w.reversed_at IS NULL) AS reward_count
@@ -84,7 +91,8 @@ FROM mine;
 -- is (granted_at, id); a forged one selects nothing because ownership is the
 -- beneficiary predicate. The invited customer's identifier is not projected.
 SELECT w.id, w.role, w.amount_minor, w.currency, w.granted_at, w.reversed_at,
-  COALESCE(a.review_state, 'clear') AS review_state
+  COALESCE(a.review_state, 'clear') AS review_state,
+  COALESCE(w.days, 0)::integer AS days
 FROM referral_rewards w
 LEFT JOIN referral_attributions a ON a.referred_user_id = w.referred_user_id
 WHERE w.beneficiary_user_id = sqlc.arg(user_id)
@@ -246,7 +254,8 @@ WHERE referred_user_id = sqlc.arg(user_id);
 
 -- name: ListAccountExportReferralRewards :many
 SELECT w.role, w.amount_minor, w.currency, w.granted_at, w.reversed_at,
-  COALESCE(a.review_state, 'clear') AS review_state
+  COALESCE(a.review_state, 'clear') AS review_state,
+  COALESCE(w.days, 0)::integer AS days
 FROM referral_rewards w
 LEFT JOIN referral_attributions a ON a.referred_user_id = w.referred_user_id
 WHERE w.beneficiary_user_id = sqlc.arg(user_id)

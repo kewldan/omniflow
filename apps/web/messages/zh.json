@@ -6554,7 +6554,8 @@
           "expires": "未使用的奖励过期",
           "afterDays": "{count, plural, other {# 天后}}"
         },
-        "newTab": "（在新标签页中打开）"
+        "newTab": "（在新标签页中打开）",
+        "daysEarned": "{count, plural, one {# 天} other {# 天}}"
       },
       "loyalty": {
         "title": "会员等级",
@@ -6796,8 +6797,8 @@
       },
       "referralInsights": {
         "periods": {
-          "last7": "7 天",
-          "last30": "30 天"
+          "last7": "近 7 天",
+          "last30": "近 30 天"
         },
         "invitees": "您邀请的好友",
         "noInvitees": "还没有人通过您的邀请加入。",

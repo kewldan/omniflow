@@ -73,7 +73,12 @@ type Summary struct {
 	// ReversedMinor is what was granted and later taken back, carried separately
 	// so a customer whose total dropped can see why rather than guess.
 	ReversedMinor int64
-	RewardCount   int
+	// RewardedDays and ReversedDays are the same two figures for a programme
+	// that pays in subscription days. Such a reward carries no amount, so the
+	// money totals are zero for it and these are what the customer earned.
+	RewardedDays int64
+	ReversedDays int64
+	RewardCount  int
 	// Currency denominates every amount in this summary, carried once rather
 	// than repeated on each figure.
 	Currency string
@@ -98,9 +103,12 @@ type Reward struct {
 	// already taken back.
 	State       string
 	AmountMinor int64
-	Currency    string
-	GrantedAt   time.Time
-	ReversedAt  *time.Time
+	// Days is the reward when it was granted as subscription days; the amount
+	// is zero then.
+	Days       int
+	Currency   string
+	GrantedAt  time.Time
+	ReversedAt *time.Time
 }
 
 // RewardPage is one page of history plus the position after it.
@@ -153,6 +161,8 @@ func (service *Service) Referrals(
 	summary.Pending = counts.Pending
 	summary.RewardedMinor = counts.RewardedMinor
 	summary.ReversedMinor = counts.ReversedMinor
+	summary.RewardedDays = counts.RewardedDays
+	summary.ReversedDays = counts.ReversedDays
 	summary.RewardCount = int(counts.RewardCount)
 
 	summary.Currency = program.Currency
@@ -217,6 +227,7 @@ func (service *Service) rewards(
 			Role:        row.Role,
 			State:       RewardState(row.ReversedAt.Valid, row.ReviewState),
 			AmountMinor: row.AmountMinor,
+			Days:        int(row.Days),
 			Currency:    row.Currency,
 			GrantedAt:   row.GrantedAt.Time.UTC(),
 			ReversedAt:  timePointer(row.ReversedAt),

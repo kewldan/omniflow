@@ -566,7 +566,8 @@ func (q *Queries) ListAccountExportPayments(ctx context.Context, arg ListAccount
 
 const listAccountExportReferralRewards = `-- name: ListAccountExportReferralRewards :many
 SELECT w.role, w.amount_minor, w.currency, w.granted_at, w.reversed_at,
-  COALESCE(a.review_state, 'clear') AS review_state
+  COALESCE(a.review_state, 'clear') AS review_state,
+  COALESCE(w.days, 0)::integer AS days
 FROM referral_rewards w
 LEFT JOIN referral_attributions a ON a.referred_user_id = w.referred_user_id
 WHERE w.beneficiary_user_id = $1
@@ -586,6 +587,7 @@ type ListAccountExportReferralRewardsRow struct {
 	GrantedAt   pgtype.Timestamptz `json:"granted_at"`
 	ReversedAt  pgtype.Timestamptz `json:"reversed_at"`
 	ReviewState string             `json:"review_state"`
+	Days        int32              `json:"days"`
 }
 
 func (q *Queries) ListAccountExportReferralRewards(ctx context.Context, arg ListAccountExportReferralRewardsParams) ([]ListAccountExportReferralRewardsRow, error) {
@@ -604,6 +606,7 @@ func (q *Queries) ListAccountExportReferralRewards(ctx context.Context, arg List
 			&i.GrantedAt,
 			&i.ReversedAt,
 			&i.ReviewState,
+			&i.Days,
 		); err != nil {
 			return nil, err
 		}
@@ -717,7 +720,8 @@ func (q *Queries) ListAccountExportSupport(ctx context.Context, arg ListAccountE
 
 const listAccountReferralRewards = `-- name: ListAccountReferralRewards :many
 SELECT w.id, w.role, w.amount_minor, w.currency, w.granted_at, w.reversed_at,
-  COALESCE(a.review_state, 'clear') AS review_state
+  COALESCE(a.review_state, 'clear') AS review_state,
+  COALESCE(w.days, 0)::integer AS days
 FROM referral_rewards w
 LEFT JOIN referral_attributions a ON a.referred_user_id = w.referred_user_id
 WHERE w.beneficiary_user_id = $1
@@ -744,6 +748,7 @@ type ListAccountReferralRewardsRow struct {
 	GrantedAt   pgtype.Timestamptz `json:"granted_at"`
 	ReversedAt  pgtype.Timestamptz `json:"reversed_at"`
 	ReviewState string             `json:"review_state"`
+	Days        int32              `json:"days"`
 }
 
 // One keyset page of the customer's reward history, newest first. The cursor
@@ -771,6 +776,7 @@ func (q *Queries) ListAccountReferralRewards(ctx context.Context, arg ListAccoun
 			&i.GrantedAt,
 			&i.ReversedAt,
 			&i.ReviewState,
+			&i.Days,
 		); err != nil {
 			return nil, err
 		}
@@ -802,6 +808,13 @@ SELECT mine.code,
     WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NULL)::bigint AS rewarded_minor,
   (SELECT COALESCE(sum(w.amount_minor), 0) FROM referral_rewards w
     WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NOT NULL)::bigint AS reversed_minor,
+  -- A programme that pays in subscription days writes rows with a zero amount
+  -- and the days beside it, so the money totals above are zero for it and the
+  -- reward is counted here.
+  (SELECT COALESCE(sum(w.days), 0) FROM referral_rewards w
+    WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NULL)::bigint AS rewarded_days,
+  (SELECT COALESCE(sum(w.days), 0) FROM referral_rewards w
+    WHERE w.beneficiary_user_id = mine.user_id AND w.reversed_at IS NOT NULL)::bigint AS reversed_days,
   (SELECT count(*)::integer FROM referral_rewards w
     WHERE w.beneficiary_user_id = mine.user_id
       AND w.role = 'inviter' AND w.reversed_at IS NULL) AS reward_count
@@ -821,6 +834,8 @@ type OpenAccountReferralSummaryRow struct {
 	Pending       int64  `json:"pending"`
 	RewardedMinor int64  `json:"rewarded_minor"`
 	ReversedMinor int64  `json:"reversed_minor"`
+	RewardedDays  int64  `json:"rewarded_days"`
+	ReversedDays  int64  `json:"reversed_days"`
 	RewardCount   int32  `json:"reward_count"`
 }
 
@@ -842,6 +857,8 @@ func (q *Queries) OpenAccountReferralSummary(ctx context.Context, arg OpenAccoun
 		&i.Pending,
 		&i.RewardedMinor,
 		&i.ReversedMinor,
+		&i.RewardedDays,
+		&i.ReversedDays,
 		&i.RewardCount,
 	)
 	return i, err

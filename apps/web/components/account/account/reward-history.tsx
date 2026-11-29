@@ -119,7 +119,9 @@ export function RewardHistory({ firstPage }: { firstPage: ReferralRewardPage }) 
             </div>
             <div className="shrink-0 space-y-1 text-right">
               <p className="font-semibold text-[14px]" data-numeric>
-                {money(reward.amountMinor, reward.currency)}
+                {(reward.days ?? 0) > 0
+                  ? translate("referrals.daysEarned", { count: reward.days ?? 0 })
+                  : money(reward.amountMinor, reward.currency)}
               </p>
               <Badge variant={STATE_TONE[reward.state]}>
                 {translate(`referrals.state.${reward.state}`)}
