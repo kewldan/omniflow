@@ -62,7 +62,7 @@ diagnostics bundle needs `system.read` and lives on the system screen. See
 | Telegram bot | `miniAppUrl`, `cabinetOnly` | bot | An https Mini App address adds a «My account» button that opens it inside Telegram; cabinet-only shrinks the menu to that button and support | none |
 | Telegram bot | `miniAppFullscreen`, `miniAppLite` | api, web | Inside Telegram, open the customer panel full screen, and keep only subscription, store, and support in its navigation. See [Customer web panel](/customer/web-panel#inside-telegram-as-a-mini-app) | off |
 | Telegram bot | `menuLayout` | bot | The order of the main menu, row by row — edited on the **Main menu layout** card with a live preview. See [Main menu layout](#main-menu-layout) | the shipped order |
-| Telegram bot | `hiddenMenu` | bot | Built-in main-menu entries to hide (plans, subscription, connect, devices, orders, wallet, gifts, support, news, invite, settings) | none hidden |
+| Telegram bot | `hiddenMenu` | bot | Built-in main-menu entries to hide (plans, subscription, connect, devices, orders, wallet, top-up, gifts, support, news, rules and FAQ, invite, settings). Top-up stays reachable from the wallet screen | none hidden |
 | Telegram bot | `buttons`, `texts` | bot | Custom main-menu buttons opening an https link or a Mini App, and overrides of any bot message per language — edited on the **Bot menu and wording** card below the sections. An override must keep the message's `%s`/`%d` placeholders in order | none |
 | Operator group | `chatId` | bot | The group notices go to; changing it rebinds every topic in the new group | `APP_OPERATOR_CHAT_ID` |
 | Operator group | `createTopics` | bot | Off sends every notice to the group itself, for a group without topics | on |

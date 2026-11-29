@@ -4067,6 +4067,7 @@
         "reportPeriods": "Reports to send",
         "reportTime": "Send at (local time)",
         "options": {
+          "pages": "Rules and FAQ",
           "purchase": "Purchases",
           "renewal": "Renewals",
           "topup": "Top-ups",
