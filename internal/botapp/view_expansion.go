@@ -72,7 +72,7 @@ func topUpMethodView(locale Locale, amountMinor int64, currency string, choices 
 }
 
 // topUpHistoryView lists past top-ups with the state each one reached.
-func topUpHistoryView(locale Locale, rows []dbgen.ListWalletTopupsRow) View {
+func topUpHistoryView(locale Locale, zone *time.Location, rows []dbgen.ListWalletTopupsRow) View {
 	if len(rows) == 0 {
 		return View{Text: text(locale, "topup.historyEmpty"), Keyboard: keyboard(row(callbackButton(text(locale, "action.back"), routeTopUp)))}
 	}
@@ -87,7 +87,7 @@ func topUpHistoryView(locale Locale, rows []dbgen.ListWalletTopupsRow) View {
 			amount, state = entry.CreditedMinor, "credited"
 		}
 		fmt.Fprintf(body, "\n• %s · %s · %s", formatMoney(amount, entry.Currency),
-			html.EscapeString(text(locale, "topup.state."+state)), formatDate(locale, entry.CreatedAt.Time))
+			html.EscapeString(text(locale, "topup.state."+state)), formatDate(locale, zone, entry.CreatedAt.Time))
 		if !entry.CreditedAt.Valid && entry.State == "pending" {
 			buttons = append(buttons, row(actionButton(text(locale, "topup.openPending"), "order:"+uuidText(entry.OrderID))))
 		}
@@ -97,7 +97,7 @@ func topUpHistoryView(locale Locale, rows []dbgen.ListWalletTopupsRow) View {
 }
 
 // cartView explains a saved cart, what it still needs, and what happens next.
-func cartView(locale Locale, cart commercepg.Cart, quote commerce.CartQuote, planName string, now time.Time) View {
+func cartView(locale Locale, zone *time.Location, cart commercepg.Cart, quote commerce.CartQuote, planName string, now time.Time) View {
 	body := &strings.Builder{}
 	body.WriteString(text(locale, "cart.title"))
 	body.WriteString("\n\n")
@@ -131,7 +131,7 @@ func cartView(locale Locale, cart commercepg.Cart, quote commerce.CartQuote, pla
 	}
 	if remaining := cartExpiry(cart, now); remaining > 0 {
 		body.WriteString("\n")
-		body.WriteString(text(locale, "cart.expires", formatDate(locale, cart.ExpiresAt.Time)))
+		body.WriteString(text(locale, "cart.expires", formatDate(locale, zone, cart.ExpiresAt.Time)))
 	}
 	buttons := make([][]models.InlineKeyboardButton, 0, 5)
 	if quote.Covered() {
@@ -162,7 +162,7 @@ func cartEmptyView(locale Locale) View {
 
 // subscriptionsView is the switcher. A single-subscription installation never
 // reaches it: the caller renders the subscription screen directly instead.
-func subscriptionsView(locale Locale, subscriptions []SubscriptionSummary, canAdd bool, now time.Time) View {
+func subscriptionsView(locale Locale, zone *time.Location, subscriptions []SubscriptionSummary, canAdd bool, now time.Time) View {
 	body := &strings.Builder{}
 	body.WriteString(text(locale, "subs.title"))
 	buttons := make([][]models.InlineKeyboardButton, 0, len(subscriptions)+2)
@@ -170,7 +170,7 @@ func subscriptionsView(locale Locale, subscriptions []SubscriptionSummary, canAd
 		phase := subscription.Phase(now, 0, 0)
 		fmt.Fprintf(body, "\n\n<b>%s</b>\n%s", html.EscapeString(subscription.Label), phaseLabel(locale, phase))
 		if subscription.Found && !subscription.EndsAt.IsZero() {
-			fmt.Fprintf(body, "\n%s", text(locale, "subs.until", formatDate(locale, subscription.EndsAt)))
+			fmt.Fprintf(body, "\n%s", text(locale, "subs.until", formatDate(locale, zone, subscription.EndsAt)))
 		}
 		buttons = append(buttons, row(actionButton(subscription.Label, "sub:"+subscription.ID)))
 	}
@@ -187,7 +187,7 @@ func subscriptionsView(locale Locale, subscriptions []SubscriptionSummary, canAd
 
 // subscriptionDetailView names the subscription unambiguously in every state, so
 // an action can never be applied to the wrong one by accident.
-func subscriptionDetailView(locale Locale, subscription SubscriptionSummary, now time.Time, hasAddons bool) View {
+func subscriptionDetailView(locale Locale, zone *time.Location, subscription SubscriptionSummary, now time.Time, hasAddons bool) View {
 	body := &strings.Builder{}
 	fmt.Fprintf(body, "%s\n\n", text(locale, "subs.detail", html.EscapeString(subscription.Label)))
 	if subscription.Found {
@@ -196,7 +196,7 @@ func subscriptionDetailView(locale Locale, subscription SubscriptionSummary, now
 		body.WriteString(phaseLabel(locale, subscription.Phase(now, 0, 0)))
 		if !subscription.EndsAt.IsZero() {
 			body.WriteString("\n")
-			body.WriteString(text(locale, "subs.until", formatDate(locale, subscription.EndsAt)))
+			body.WriteString(text(locale, "subs.until", formatDate(locale, zone, subscription.EndsAt)))
 		}
 	} else {
 		body.WriteString(text(locale, "life.none"))
@@ -356,7 +356,7 @@ func addonConfirmView(locale Locale, subscription SubscriptionSummary, addon Add
 
 // maintenanceView is what a customer sees while purchases are paused. The
 // operator's own wording wins when they supplied it.
-func maintenanceView(locale Locale, state commerce.Maintenance) View {
+func maintenanceView(locale Locale, zone *time.Location, state commerce.Maintenance) View {
 	notice := state.NoticeEN
 	if locale == LocaleRussian {
 		notice = state.NoticeRU
@@ -371,7 +371,7 @@ func maintenanceView(locale Locale, state commerce.Maintenance) View {
 	}
 	if !state.ExpectedReturnAt.IsZero() {
 		body.WriteString("\n\n")
-		body.WriteString(text(locale, "maintenance.until", formatDate(locale, state.ExpectedReturnAt)))
+		body.WriteString(text(locale, "maintenance.until", formatDate(locale, zone, state.ExpectedReturnAt)))
 	}
 	return View{
 		Text:     body.String(),

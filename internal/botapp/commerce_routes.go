@@ -52,8 +52,10 @@ type MenuState struct {
 // commerceContext is everything a commerce screen needs about the caller. It is
 // resolved once per update so a screen never re-derives identity mid-render.
 type commerceContext struct {
-	Customer   Customer
-	Locale     Locale
+	Customer Customer
+	Locale   Locale
+	// Zone is the timezone dates are written in for this customer.
+	Zone       *time.Location
 	TelegramID int64
 	// TelegramLanguage is the interface language of the customer's Telegram
 	// client on this update. It is only ever a suggestion — of a time zone to
@@ -97,7 +99,8 @@ func (app *App) commerceContext(ctx context.Context, telegramID int64, telegramL
 		}
 	}
 	return commerceContext{
-		Customer: customer, Locale: locale, TelegramID: telegramID, Username: handle,
+		Customer: customer, Locale: locale, Zone: app.customerZone(ctx, customer.Timezone),
+		TelegramID: telegramID, Username: handle,
 	}, nil
 }
 
@@ -463,7 +466,7 @@ func (app *App) confirmCheckout(ctx context.Context, session commerceContext) Vi
 	}
 	// A fully wallet-funded order is already settled and needs no provider.
 	if order.ExternalMinor == 0 {
-		return orderStatusView(session.Locale, order, nil)
+		return orderStatusView(session.Locale, session.Zone, order, nil)
 	}
 	description := plan.Name + " · " + formatDuration(session.Locale, checkoutDuration(plan, checkout))
 	if _, err = app.commerce.StartPayment(ctx, order, payments.OptionKey(checkout.Provider, checkout.Method), session.TelegramID, description); err != nil {
@@ -478,7 +481,7 @@ func (app *App) confirmCheckout(ctx context.Context, session commerceContext) Vi
 		app.logError(ctx, "order lookup failed", "error", err)
 		return app.errorView(session.Locale, routeOrders)
 	}
-	return orderStatusView(session.Locale, order, nil)
+	return orderStatusView(session.Locale, session.Zone, order, nil)
 }
 
 // trialReasonOf recovers the machine reason from a wrapped trial rejection.
@@ -510,7 +513,7 @@ func (app *App) orderScreen(ctx context.Context, session commerceContext, orderI
 	if err != nil {
 		app.logger.Warn("refund lookup failed", "error", err)
 	}
-	return orderView(session.Locale, order, refunds, app.orderExtras(ctx, session, order))
+	return orderView(session.Locale, session.Zone, order, refunds, app.orderExtras(ctx, session, order))
 }
 
 // orderExtras reads what the order screen says about a gift or a shop
@@ -678,7 +681,7 @@ func (app *App) ordersScreen(ctx context.Context, session commerceContext) View 
 		app.logError(ctx, "order history lookup failed", "error", err)
 		return app.errorView(session.Locale, routeOrders)
 	}
-	return ordersView(session.Locale, orders)
+	return ordersView(session.Locale, session.Zone, orders)
 }
 
 func (app *App) walletScreen(ctx context.Context, session commerceContext) View {
@@ -701,7 +704,7 @@ func (app *App) walletScreen(ctx context.Context, session commerceContext) View 
 	if err != nil {
 		app.logger.Warn("payment guidance lookup failed", "error", err)
 	}
-	view := walletView(session.Locale, balance, reserved, app.settings.Currency, entries, app.commerce.TopUpLimits().Enabled)
+	view := walletView(session.Locale, session.Zone, balance, reserved, app.settings.Currency, entries, app.commerce.TopUpLimits().Enabled)
 	if guidance.SupportTopUp {
 		// Bedolaga's "top up through support": a person takes the money and
 		// credits it, for customers no configured provider serves.
@@ -718,7 +721,7 @@ func (app *App) newsScreen(ctx context.Context, session commerceContext) View {
 		app.logError(ctx, "news lookup failed", "error", err)
 		return app.errorView(session.Locale, routeNews)
 	}
-	return newsListView(session.Locale, items)
+	return newsListView(session.Locale, session.Zone, items)
 }
 
 func (app *App) newsItemScreen(ctx context.Context, session commerceContext, postID string) View {
@@ -742,7 +745,7 @@ func (app *App) supportScreen(ctx context.Context, session commerceContext) View
 		app.logError(ctx, "support ticket lookup failed", "error", err)
 		return app.errorView(session.Locale, routeSupport)
 	}
-	return app.supportModeView(session.Locale, tickets)
+	return app.supportModeView(session.Locale, session.Zone, tickets)
 }
 
 func (app *App) ticketScreen(ctx context.Context, session commerceContext, ticketID string) View {
@@ -757,7 +760,7 @@ func (app *App) ticketScreen(ctx context.Context, session commerceContext, ticke
 	if err = app.customers.MarkTicketRead(ctx, session.Customer.ID, ticketID); err != nil {
 		app.logger.Warn("support read state update failed", "error", err)
 	}
-	return supportTicketView(session.Locale, ticket, messages)
+	return supportTicketView(session.Locale, session.Zone, ticket, messages)
 }
 
 // autoRenewScreen is the settings entry point. Auto-renew is configured per

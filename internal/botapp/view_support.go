@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"strings"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 )
@@ -12,7 +13,7 @@ import (
 // supportModeView applies the support section of the installation settings:
 // tickets only, a contact link only, or both (the default), with the
 // operator's own introduction in the customer's language above the list.
-func (app *App) supportModeView(locale Locale, tickets []Ticket) View {
+func (app *App) supportModeView(locale Locale, zone *time.Location, tickets []Ticket) View {
 	support := app.section("support")
 	link := app.supportLink()
 	intro := support.String("introEn", "")
@@ -34,14 +35,14 @@ func (app *App) supportModeView(locale Locale, tickets []Ticket) View {
 			), RetryRoute: routeSupport}
 		}
 	}
-	view := supportListView(locale, tickets, link)
+	view := supportListView(locale, zone, tickets, link)
 	if intro != "" {
 		view.Text = html.EscapeString(intro) + "\n\n" + view.Text
 	}
 	return view
 }
 
-func supportListView(locale Locale, tickets []Ticket, supportURL string) View {
+func supportListView(locale Locale, zone *time.Location, tickets []Ticket, supportURL string) View {
 	rows := make([][]models.InlineKeyboardButton, 0, len(tickets)+3)
 	rows = append(rows, row(actionButton(text(locale, "support.new"), "support-new")))
 	// The customer may say what the ticket is about before writing it: a
@@ -69,7 +70,7 @@ func supportListView(locale Locale, tickets []Ticket, supportURL string) View {
 		}
 		lines = append(lines, fmt.Sprintf("• <b>%s</b> · %s · %s%s",
 			html.EscapeString(truncateRunes(subject, 40)), text(locale, "support.status."+ticket.Status),
-			formatDate(locale, ticket.LastMessageAt), unread))
+			formatDate(locale, zone, ticket.LastMessageAt), unread))
 		rows = append(rows, row(actionButton(text(locale, "support.row", truncateRunes(subject, 24), text(locale, "support.status."+ticket.Status), unread), "ticket:"+ticket.ID)))
 	}
 	if safeURL(supportURL) {
@@ -81,15 +82,15 @@ func supportListView(locale Locale, tickets []Ticket, supportURL string) View {
 
 // supportTicketView renders one conversation with its attachments described but
 // never re-uploaded, and the actions the ticket state allows.
-func supportTicketView(locale Locale, ticket Ticket, messages []TicketMessage) View {
+func supportTicketView(locale Locale, zone *time.Location, ticket Ticket, messages []TicketMessage) View {
 	subject := ticket.Subject
 	if strings.TrimSpace(subject) == "" {
 		subject = shortID(ticket.ID)
 	}
-	lines := []string{text(locale, "support.ticket", html.EscapeString(truncateRunes(subject, 60)), text(locale, "support.status."+ticket.Status), formatDate(locale, ticket.UpdatedAt)), ""}
+	lines := []string{text(locale, "support.ticket", html.EscapeString(truncateRunes(subject, 60)), text(locale, "support.status."+ticket.Status), formatDate(locale, zone, ticket.UpdatedAt)), ""}
 	blocks := make([]string, len(messages))
 	for index, message := range messages {
-		blocks[index] = ticketMessageBlock(locale, message)
+		blocks[index] = ticketMessageBlock(locale, zone, message)
 	}
 	shown := newestWithin(blocks, ticketMessageBudget)
 	if hidden := len(blocks) - len(shown); hidden > 0 {
@@ -122,7 +123,7 @@ const ticketMessageBudget = 3400
 // ticketMessageBlock renders one message of a conversation with its
 // attachments described, followed by the blank line that separates it from the
 // next.
-func ticketMessageBlock(locale Locale, message TicketMessage) string {
+func ticketMessageBlock(locale Locale, zone *time.Location, message TicketMessage) string {
 	sender := text(locale, "support.messageSystem")
 	switch message.Sender {
 	case "customer":
@@ -130,7 +131,7 @@ func ticketMessageBlock(locale Locale, message TicketMessage) string {
 	case "operator":
 		sender = text(locale, "support.messageOperator")
 	}
-	lines := []string{fmt.Sprintf("<b>%s</b> · %s\n%s", sender, formatDate(locale, message.CreatedAt), html.EscapeString(truncateRunes(message.Body, 600)))}
+	lines := []string{fmt.Sprintf("<b>%s</b> · %s\n%s", sender, formatDate(locale, zone, message.CreatedAt), html.EscapeString(truncateRunes(message.Body, 600)))}
 	for _, attachment := range message.Attachments {
 		name := attachment.FileName
 		switch {

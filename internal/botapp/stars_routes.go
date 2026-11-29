@@ -277,7 +277,7 @@ func (app *App) starsConfirmScreen(
 	quote, err := app.commerce.QuoteStars(ctx, product, 1, stars)
 	if err != nil {
 		app.logger.Warn("stars quote failed", "product", product.Code, "error", err)
-		return shopItemView(session.Locale, product, ShopQuote{}, true)
+		return shopItemView(session.Locale, session.Zone, product, ShopQuote{}, true)
 	}
 	balance, err := app.commerce.AvailableBalance(ctx, session.Customer.ID, quote.Currency)
 	if err != nil {
@@ -314,7 +314,7 @@ func (app *App) starsBuy(ctx context.Context, session commerceContext, review Sh
 	}
 	quote, err := app.commerce.QuoteStars(ctx, product, 1, stars)
 	if err != nil {
-		return shopItemView(session.Locale, product, ShopQuote{}, true)
+		return shopItemView(session.Locale, session.Zone, product, ShopQuote{}, true)
 	}
 	isSelf := strings.EqualFold(review.Recipient, session.Username)
 	balance, err := app.commerce.AvailableBalance(ctx, session.Customer.ID, quote.Currency)
@@ -447,7 +447,7 @@ func (app *App) starsPayRemainder(
 		app.logError(ctx, "order lookup failed", "error", err)
 		return app.errorView(session.Locale, routeOrders)
 	}
-	return orderStatusView(session.Locale, refreshed, nil)
+	return orderStatusView(session.Locale, session.Zone, refreshed, nil)
 }
 
 // starsCatalog is the Stars flow's copy, merged into the bot catalogue.

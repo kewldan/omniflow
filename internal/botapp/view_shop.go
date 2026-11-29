@@ -3,6 +3,7 @@ package botapp
 import (
 	"fmt"
 	"html"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 )
@@ -59,7 +60,7 @@ func shopButtonLabel(locale Locale, product ShopProduct) string {
 }
 
 // shopItemView is one product with a quoted price and the two ways to buy it.
-func shopItemView(locale Locale, product ShopProduct, quote ShopQuote, quoteFailed bool) View {
+func shopItemView(locale Locale, zone *time.Location, product ShopProduct, quote ShopQuote, quoteFailed bool) View {
 	body := text(locale, "shop.item", html.EscapeString(product.Name))
 	if product.Description != "" {
 		body += "\n\n" + html.EscapeString(product.Description)
@@ -76,7 +77,7 @@ func shopItemView(locale Locale, product ShopProduct, quote ShopQuote, quoteFail
 	}
 	body += "\n" + text(locale, "shop.price", formatMoney(quote.PriceMinor, quote.Currency))
 	if !quote.ExpiresAt.IsZero() {
-		body += "\n" + text(locale, "shop.quoteExpiry", formatDate(locale, quote.ExpiresAt))
+		body += "\n" + text(locale, "shop.quoteExpiry", formatDate(locale, zone, quote.ExpiresAt))
 	}
 	return View{Text: body, Keyboard: keyboard(
 		row(actionButton(text(locale, "shop.buyForMe"), "shop-self:"+product.ID)),

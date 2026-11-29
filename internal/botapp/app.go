@@ -1270,7 +1270,7 @@ func (app *App) loadView(ctx context.Context, telegramID int64, locale Locale, r
 	if route == routeSupport {
 		return supportView(locale, app.supportLink())
 	}
-	return app.loadRemnawaveView(ctx, telegramID, locale, route, MenuState{})
+	return app.loadRemnawaveView(ctx, telegramID, locale, app.zone(ctx, telegramID), route, MenuState{})
 }
 
 // loadCustomerView renders a screen for an installation with commerce enabled.
@@ -1319,7 +1319,7 @@ func (app *App) loadCustomerView(ctx context.Context, telegramID int64, locale L
 		}
 		session.Customer.RemnawaveID = linked
 	}
-	return app.loadRemnawaveView(ctx, telegramID, session.Locale, route, menu)
+	return app.loadRemnawaveView(ctx, telegramID, session.Locale, session.Zone, route, menu)
 }
 
 // linkRemnawaveByTelegramID looks for a Remnawave user carrying the customer's
@@ -1369,7 +1369,7 @@ func (app *App) noSubscriptionView(ctx context.Context, session commerceContext,
 	notice := text(session.Locale, "life.none")
 	if entitlement.Found {
 		phase := commerce.EvaluatePhase(time.Now().UTC(), commerce.Subscription{Status: entitlement.Status, EndsAt: entitlement.EndsAt, GracePeriod: entitlement.GracePeriod})
-		if explanation := lifecycleNotice(session.Locale, phase, entitlement); explanation != "" {
+		if explanation := lifecycleNotice(session.Locale, session.Zone, phase, entitlement); explanation != "" {
 			notice = explanation
 		}
 	}
@@ -1380,7 +1380,7 @@ func (app *App) noSubscriptionView(ctx context.Context, session commerceContext,
 	}
 }
 
-func (app *App) loadRemnawaveView(ctx context.Context, telegramID int64, locale Locale, route string, menu MenuState) View {
+func (app *App) loadRemnawaveView(ctx context.Context, telegramID int64, locale Locale, zone *time.Location, route string, menu MenuState) View {
 	userID, err := app.store.RemnawaveUserID(ctx, telegramID)
 	if errors.Is(err, ErrNotLinked) {
 		user, lookupErr := app.remnawave.UserByTelegramID(ctx, telegramID)
@@ -1424,7 +1424,7 @@ func (app *App) loadRemnawaveView(ctx context.Context, telegramID int64, locale 
 		if route == routeConnect {
 			return connectView(locale, subscription)
 		}
-		return subscriptionView(locale, subscription)
+		return subscriptionView(locale, zone, subscription)
 	case routeDevices:
 		user, err := app.remnawave.User(ctx, userID)
 		if err != nil {
@@ -1436,14 +1436,14 @@ func (app *App) loadRemnawaveView(ctx context.Context, telegramID int64, locale 
 			app.logError(ctx, "Remnawave device lookup failed", "error", err)
 			return errorView(locale, route)
 		}
-		return devicesView(locale, devices, user.HWIDDeviceLimit)
+		return devicesView(locale, zone, devices, user.HWIDDeviceLimit)
 	default:
 		user, err := app.remnawave.User(ctx, userID)
 		if err != nil {
 			app.logError(ctx, "Remnawave user lookup failed", "error", err)
 			return errorView(locale, routeHome)
 		}
-		return homeMenuView(locale, user, menu, app.lifecycleNoticeFor(ctx, telegramID, locale, user))
+		return homeMenuView(locale, zone, user, menu, app.lifecycleNoticeFor(ctx, telegramID, locale, user))
 	}
 }
 
@@ -1466,7 +1466,7 @@ func (app *App) lifecycleNoticeFor(ctx context.Context, telegramID int64, locale
 		Status: entitlement.Status, EndsAt: entitlement.EndsAt, GracePeriod: entitlement.GracePeriod,
 		TrafficUsedBytes: user.Traffic.UsedBytes, TrafficLimitBytes: user.TrafficLimitBytes,
 	})
-	return lifecycleNotice(locale, phase, entitlement)
+	return lifecycleNotice(locale, session.Zone, phase, entitlement)
 }
 
 // commerceOnlyRoute reports whether a route needs the commerce surface. Without
@@ -1489,6 +1489,21 @@ func knownRoute(route string) bool {
 	default:
 		return false
 	}
+}
+
+// customerZone is the zone a customer reads dates in.
+func (app *App) customerZone(ctx context.Context, stored string) *time.Location {
+	return readingZone(ctx, app.installation, stored)
+}
+
+// zone is locale's counterpart for the timezone of a Telegram account.
+func (app *App) zone(ctx context.Context, telegramID int64) *time.Location {
+	if app.commerceEnabled() {
+		if session, err := app.commerceContext(ctx, telegramID, ""); err == nil {
+			return session.Zone
+		}
+	}
+	return readingZone(ctx, app.installation, "")
 }
 
 func (app *App) locale(ctx context.Context, telegramID int64, telegramLocale string) Locale {

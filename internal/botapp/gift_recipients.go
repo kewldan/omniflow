@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html"
 	"slices"
+	"time"
 
 	"github.com/omniflow/omniflow/internal/commercepg"
 	"github.com/omniflow/omniflow/internal/gifts"
@@ -248,7 +249,7 @@ func (notifier *Notifier) deliverGifts(ctx context.Context) {
 			// The gift is theirs either way; the web panel lists it.
 			continue
 		}
-		view := giftDeliveredView(localeFrom(candidate.Locale), gift, ClaimedGift{
+		view := giftDeliveredView(localeFrom(candidate.Locale), notifier.zone(ctx, candidate), gift, ClaimedGift{
 			Kind: claimed.Kind, CreditMinor: claimed.CreditMinor.Int64, Currency: claimed.Currency,
 		})
 		notifier.deliver(ctx, candidate, "", "fulfillment", "gift:"+gift.GiftID, view)
@@ -277,8 +278,8 @@ func (notifier *Notifier) tellGiftSender(ctx context.Context, lookup func(contex
 
 // giftDeliveredView tells a recipient what they were given and that it is
 // already theirs.
-func giftDeliveredView(locale Locale, gift commercepg.AddressedGift, claimed ClaimedGift) View {
-	view := giftClaimedView(locale, claimed)
+func giftDeliveredView(locale Locale, zone *time.Location, gift commercepg.AddressedGift, claimed ClaimedGift) View {
+	view := giftClaimedView(locale, zone, claimed)
 	what := gift.PlanName
 	if gift.Kind != gifts.KindSubscription || what == "" {
 		what = formatMoney(gift.CreditMinor, gift.Currency)

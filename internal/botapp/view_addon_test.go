@@ -3,6 +3,7 @@ package botapp
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/omniflow/omniflow/internal/commerce"
 )
@@ -70,12 +71,12 @@ func TestAddonConfirmationStatesTheChargeAndItsSource(t *testing.T) {
 func TestUnpaidGiftOffersToPickAPaymentMethod(t *testing.T) {
 	t.Parallel()
 	purchase := GiftPurchase{OrderID: "abcdef12-0000-0000-0000-000000000000", Code: "ABCD-EFGH", CodeHint: "EFGH"}
-	view := giftCodeView(LocaleEnglish, purchase, OrderSummary{ID: purchase.OrderID, State: commerce.OrderPending, ExternalMinor: 100})
+	view := giftCodeView(LocaleEnglish, time.UTC, purchase, OrderSummary{ID: purchase.OrderID, State: commerce.OrderPending, ExternalMinor: 100})
 	callbacks := strings.Join(callbackData(view), " ")
 	if !strings.Contains(callbacks, actionPrefix+"pay:"+purchase.OrderID+":pick") {
 		t.Fatalf("an unpaid gift must let the sender pick how to pay: %s", callbacks)
 	}
-	paid := giftCodeView(LocaleEnglish, purchase, OrderSummary{ID: purchase.OrderID, State: commerce.OrderPaid})
+	paid := giftCodeView(LocaleEnglish, time.UTC, purchase, OrderSummary{ID: purchase.OrderID, State: commerce.OrderPaid})
 	if strings.Contains(strings.Join(callbackData(paid), " "), actionPrefix+"pay:") {
 		t.Fatal("a gift the wallet covered has nothing to pay")
 	}

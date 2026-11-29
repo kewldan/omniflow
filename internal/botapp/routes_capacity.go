@@ -207,7 +207,7 @@ func (app *App) capacityOrderView(ctx context.Context, session commerceContext, 
 		return app.errorView(session.Locale, routeOrders)
 	}
 	if summary.ExternalMinor == 0 {
-		return orderStatusView(session.Locale, summary, nil)
+		return orderStatusView(session.Locale, session.Zone, summary, nil)
 	}
 	return orderPaymentMethodView(session.Locale, summary, app.saveableChoices(ctx, app.orderPaymentChoices(ctx, session.Customer.ID, summary)))
 }

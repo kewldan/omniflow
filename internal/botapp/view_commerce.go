@@ -326,7 +326,7 @@ func paymentStartFailedView(locale Locale, orderID string) View {
 }
 
 // ordersView lists order history with the payment and refund state of each.
-func ordersView(locale Locale, orders []OrderSummary) View {
+func ordersView(locale Locale, zone *time.Location, orders []OrderSummary) View {
 	if len(orders) == 0 {
 		return View{Text: text(locale, "orders.empty"), Keyboard: keyboard(row(callbackButton(text(locale, "menu.plans"), routePlans)), row(callbackButton(text(locale, "action.back"), routeHome))), RetryRoute: routeOrders}
 	}
@@ -335,7 +335,7 @@ func ordersView(locale Locale, orders []OrderSummary) View {
 	for _, order := range orders {
 		state := text(locale, "state."+string(order.State))
 		lines = append(lines, fmt.Sprintf("• %s · <b>%s</b> · %s · %s",
-			formatDate(locale, order.CreatedAt), html.EscapeString(order.PlanName),
+			formatDate(locale, zone, order.CreatedAt), html.EscapeString(order.PlanName),
 			formatMoney(order.SubtotalMinor-order.DiscountMinor, order.Currency), state))
 		label := text(locale, "orders.row", shortID(order.ID), truncateRunes(order.PlanName, 16), state)
 		rows = append(rows, row(actionButton(label, "order:"+order.ID)))
@@ -345,9 +345,9 @@ func ordersView(locale Locale, orders []OrderSummary) View {
 }
 
 // orderDetailView shows one order with its receipt and refund state.
-func orderDetailView(locale Locale, order OrderSummary, refunds []RefundStatus) View {
+func orderDetailView(locale Locale, zone *time.Location, order OrderSummary, refunds []RefundStatus) View {
 	body := text(locale, "orders.detail", shortID(order.ID), html.EscapeString(order.PlanName),
-		formatDate(locale, order.CreatedAt), text(locale, "state."+string(order.State)),
+		formatDate(locale, zone, order.CreatedAt), text(locale, "state."+string(order.State)),
 		formatMoney(order.SubtotalMinor-order.DiscountMinor, order.Currency),
 		formatMoney(order.PaidMinor, order.Currency))
 	for _, refund := range refunds {
@@ -366,7 +366,7 @@ func orderDetailView(locale Locale, order OrderSummary, refunds []RefundStatus) 
 }
 
 // walletView shows the balance and the customer's own ledger history.
-func walletView(locale Locale, balanceMinor, reservedMinor int64, currency string, entries []WalletEntry, topUpEnabled bool) View {
+func walletView(locale Locale, zone *time.Location, balanceMinor, reservedMinor int64, currency string, entries []WalletEntry, topUpEnabled bool) View {
 	body := text(locale, "wallet.title", formatMoney(balanceMinor, currency))
 	if reservedMinor > 0 {
 		// Money an unpaid order holds is not gone, and the customer can get it
@@ -383,7 +383,7 @@ func walletView(locale Locale, balanceMinor, reservedMinor int64, currency strin
 			if entry.AmountMinor > 0 {
 				amount = "+" + amount
 			}
-			lines = append(lines, "• "+text(locale, "wallet.entry", formatDate(locale, entry.OccurredAt), text(locale, "wallet."+entry.Type), amount))
+			lines = append(lines, "• "+text(locale, "wallet.entry", formatDate(locale, zone, entry.OccurredAt), text(locale, "wallet."+entry.Type), amount))
 		}
 		body += "\n" + strings.Join(lines, "\n")
 	}
@@ -396,12 +396,12 @@ func walletView(locale Locale, balanceMinor, reservedMinor int64, currency strin
 }
 
 // lifecycleNotice explains the current subscription phase in plain language.
-func lifecycleNotice(locale Locale, phase commerce.SubscriptionPhase, entitlement Entitlement) string {
+func lifecycleNotice(locale Locale, zone *time.Location, phase commerce.SubscriptionPhase, entitlement Entitlement) string {
 	switch phase {
 	case commerce.PhaseProvisioning:
 		return text(locale, "life.provisioning")
 	case commerce.PhaseGrace:
-		return text(locale, "life.grace", formatDate(locale, entitlement.EndsAt), formatDate(locale, entitlement.EndsAt.Add(entitlement.GracePeriod)))
+		return text(locale, "life.grace", formatDate(locale, zone, entitlement.EndsAt), formatDate(locale, zone, entitlement.EndsAt.Add(entitlement.GracePeriod)))
 	case commerce.PhaseLimited:
 		return text(locale, "life.limited")
 	case commerce.PhaseExpired:

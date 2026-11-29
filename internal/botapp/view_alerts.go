@@ -3,6 +3,7 @@ package botapp
 import (
 	"html"
 	"strconv"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 	"github.com/omniflow/omniflow/internal/notice"
@@ -46,7 +47,7 @@ func trafficAlertView(set notices, locale Locale, percent int64, subscriptionLab
 // twice resumes the same checkout rather than creating a second order, and the
 // action names the subscription so a multi-subscription customer renews the one
 // the reminder is about.
-func renewalReminderView(set notices, locale Locale, entitlement Entitlement, days int) View {
+func renewalReminderView(set notices, locale Locale, zone *time.Location, entitlement Entitlement, days int) View {
 	rows := []([]models.InlineKeyboardButton){
 		row(actionButton(text(locale, "menu.renew"), renewAction(entitlement))),
 		row(callbackButton(text(locale, "menu.plans"), routePlans)),
@@ -60,7 +61,7 @@ func renewalReminderView(set notices, locale Locale, entitlement Entitlement, da
 			set.text(locale, notice.CodeRenewal, map[string]string{
 				"plan":  html.EscapeString(entitlement.PlanName),
 				"days":  strconv.Itoa(days),
-				"until": formatDate(locale, entitlement.EndsAt),
+				"until": formatDate(locale, zone, entitlement.EndsAt),
 			}),
 		Keyboard: keyboard(rows...),
 	}
@@ -77,12 +78,12 @@ func renewAction(entitlement Entitlement) string {
 }
 
 // gracePeriodView explains that access continues briefly after expiry.
-func gracePeriodView(set notices, locale Locale, entitlement Entitlement) View {
+func gracePeriodView(set notices, locale Locale, zone *time.Location, entitlement Entitlement) View {
 	return View{
 		Text: subscriptionPrefix(locale, entitlement.SubscriptionLabel) +
 			set.text(locale, notice.CodeGrace, map[string]string{
-				"until":      formatDate(locale, entitlement.EndsAt),
-				"graceUntil": formatDate(locale, entitlement.EndsAt.Add(entitlement.GracePeriod)),
+				"until":      formatDate(locale, zone, entitlement.EndsAt),
+				"graceUntil": formatDate(locale, zone, entitlement.EndsAt.Add(entitlement.GracePeriod)),
 			}),
 		Keyboard: keyboard(
 			row(actionButton(text(locale, "menu.renew"), renewAction(entitlement))),

@@ -70,17 +70,17 @@ func loadingView(locale Locale) View {
 	return View{Text: "⏳ <b>Refreshing your data…</b>"}
 }
 
-func homeView(locale Locale, user remnawave.User) View {
-	return homeMenuView(locale, user, MenuState{}, "")
+func homeView(locale Locale, zone *time.Location, user remnawave.User) View {
+	return homeMenuView(locale, zone, user, MenuState{}, "")
 }
 
 // homeMenuView renders the account overview. The menu adapts to whether the
 // commerce surface is enabled, and notice carries any lifecycle explanation the
 // customer needs to read before choosing an action.
-func homeMenuView(locale Locale, user remnawave.User, menu MenuState, notice string) View {
+func homeMenuView(locale Locale, zone *time.Location, user remnawave.User, menu MenuState, notice string) View {
 	status := statusLabel(locale, user.Status)
 	traffic := trafficLine(locale, user.Traffic.UsedBytes, user.TrafficLimitBytes)
-	expires := formatDate(locale, user.ExpireAt)
+	expires := formatDate(locale, zone, user.ExpireAt)
 	var body string
 	if locale == LocaleRussian {
 		body = fmt.Sprintf("🌊 <b>Omniflow</b>\n\n%s\n\n👤 <b>%s</b>\n%s\n📅 До: <b>%s</b>\n\nВыберите действие:", status, html.EscapeString(user.Username), traffic, expires)
@@ -93,14 +93,14 @@ func homeMenuView(locale Locale, user remnawave.User, menu MenuState, notice str
 	return View{Text: body, Keyboard: commerceMainKeyboard(locale, menu), RetryRoute: routeHome}
 }
 
-func subscriptionView(locale Locale, subscription remnawave.Subscription) View {
+func subscriptionView(locale Locale, zone *time.Location, subscription remnawave.Subscription) View {
 	user := subscription.User
 	status := statusLabel(locale, user.Status)
 	var text string
 	if locale == LocaleRussian {
-		text = fmt.Sprintf("📊 <b>Моя подписка</b>\n\n%s\n⏳ Осталось: <b>%d дн.</b>\n📅 До: <b>%s</b>\n📡 Использовано: <b>%s / %s</b>\n\nНажмите кнопку ниже, чтобы открыть или скопировать подписку.", status, user.DaysLeft, formatDate(locale, user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
+		text = fmt.Sprintf("📊 <b>Моя подписка</b>\n\n%s\n⏳ Осталось: <b>%d дн.</b>\n📅 До: <b>%s</b>\n📡 Использовано: <b>%s / %s</b>\n\nНажмите кнопку ниже, чтобы открыть или скопировать подписку.", status, user.DaysLeft, formatDate(locale, zone, user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
 	} else {
-		text = fmt.Sprintf("📊 <b>My subscription</b>\n\n%s\n⏳ Remaining: <b>%d days</b>\n📅 Until: <b>%s</b>\n📡 Used: <b>%s / %s</b>\n\nUse a button below to open or copy your subscription.", status, user.DaysLeft, formatDate(locale, user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
+		text = fmt.Sprintf("📊 <b>My subscription</b>\n\n%s\n⏳ Remaining: <b>%d days</b>\n📅 Until: <b>%s</b>\n📡 Used: <b>%s / %s</b>\n\nUse a button below to open or copy your subscription.", status, user.DaysLeft, formatDate(locale, zone, user.ExpiresAt), html.EscapeString(user.TrafficUsed), html.EscapeString(user.TrafficLimit))
 	}
 	return View{
 		Text:       text,
@@ -123,7 +123,7 @@ func connectView(locale Locale, subscription remnawave.Subscription) View {
 	}
 }
 
-func devicesView(locale Locale, devices remnawave.Devices, limit *int) View {
+func devicesView(locale Locale, zone *time.Location, devices remnawave.Devices, limit *int) View {
 	// Remnawave spells an unlimited device count as zero.
 	limitText := "∞"
 	if limit != nil && *limit > 0 {
@@ -142,7 +142,7 @@ func devicesView(locale Locale, devices remnawave.Devices, limit *int) View {
 				name = "Unknown device"
 			}
 		}
-		lines = append(lines, fmt.Sprintf("• %s · %s", html.EscapeString(name), formatDate(locale, device.UpdatedAt)))
+		lines = append(lines, fmt.Sprintf("• %s · %s", html.EscapeString(name), formatDate(locale, zone, device.UpdatedAt)))
 	}
 	if len(lines) == 0 {
 		if locale == LocaleRussian {
@@ -360,8 +360,8 @@ func deviceConfirmView(locale Locale, all bool, action string, cancel models.Inl
 // names the subscription, so removing a device acts on that subscription's VPN
 // user — the legacy screen's buttons resolved the customer's first one, and a
 // customer with two subscriptions removed devices from the wrong one.
-func subscriptionDevicesView(locale Locale, subscriptionID string, devices remnawave.Devices, limit *int) View {
-	view := devicesView(locale, devices, limit)
+func subscriptionDevicesView(locale Locale, zone *time.Location, subscriptionID string, devices remnawave.Devices, limit *int) View {
+	view := devicesView(locale, zone, devices, limit)
 	rows := make([][]models.InlineKeyboardButton, 0, len(devices.Devices)+2)
 	for index, device := range listedDevices(devices) {
 		rows = append(rows, row(actionButton(deviceButtonLabel(index, device),
@@ -587,13 +587,17 @@ var monthsGenitive = map[Locale][12]string{
 		"ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"},
 }
 
-// formatDate writes a moment in UTC in the customer's language.
-func formatDate(locale Locale, value time.Time) string {
+// formatDate writes a moment in the customer's zone and language. A nil zone
+// is UTC.
+func formatDate(locale Locale, zone *time.Location, value time.Time) string {
 	if value.IsZero() {
 		return "—"
 	}
-	value = value.UTC()
-	clock := value.Format("15:04") + " UTC"
+	if zone == nil {
+		zone = time.UTC
+	}
+	value = value.In(zone)
+	clock := value.Format("15:04") + " " + zoneAbbreviation(locale, value)
 	if names, ok := monthsGenitive[locale]; ok {
 		separator := ", "
 		if locale == LocalePersian {
@@ -605,6 +609,20 @@ func formatDate(locale Locale, value time.Time) string {
 		return fmt.Sprintf("%d年%d月%d日 %s", value.Year(), int(value.Month()), value.Day(), clock)
 	}
 	return value.Format("02 Jan 2006") + ", " + clock
+}
+
+// zoneAbbreviation names the zone a moment is written in: "UTC", "МСК" for
+// Moscow time in Russian and Ukrainian, the tz database's letters where it has
+// them, and "UTC+05" where it has only an offset.
+func zoneAbbreviation(locale Locale, value time.Time) string {
+	name, _ := value.Zone()
+	switch {
+	case name == "MSK" && (locale == LocaleRussian || locale == LocaleUkrainian):
+		return "МСК"
+	case strings.HasPrefix(name, "+") || strings.HasPrefix(name, "-"):
+		return "UTC" + name
+	}
+	return name
 }
 
 func firstNonEmpty(values ...*string) string {

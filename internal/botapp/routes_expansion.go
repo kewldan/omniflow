@@ -113,7 +113,7 @@ func (app *App) startTopUp(ctx context.Context, session commerceContext, provide
 		app.logError(ctx, "top-up order lookup failed", "error", err)
 		return app.errorView(session.Locale, routeTopUp)
 	}
-	return orderStatusView(session.Locale, summary, nil)
+	return orderStatusView(session.Locale, session.Zone, summary, nil)
 }
 
 // completeTopUpAmount handles the free-entry message. The amount is parsed as a
@@ -189,7 +189,7 @@ func (app *App) cartScreen(ctx context.Context, session commerceContext) View {
 	} else if plan, planErr := app.customers.Plan(ctx, uuidText(cart.PlanVersionID), session.Locale, cart.Currency); planErr == nil {
 		planName = plan.Name
 	}
-	return cartView(session.Locale, cart, quote, planName, time.Now().UTC())
+	return cartView(session.Locale, session.Zone, cart, quote, planName, time.Now().UTC())
 }
 
 // saveCart turns the open checkout into a saved cart. It is what makes an
@@ -255,7 +255,7 @@ func (app *App) purchaseCart(ctx context.Context, session commerceContext) View 
 		app.logError(ctx, "cart order lookup failed", "error", err)
 		return app.errorView(session.Locale, routeOrders)
 	}
-	return orderStatusView(session.Locale, summary, nil)
+	return orderStatusView(session.Locale, session.Zone, summary, nil)
 }
 
 // subscriptionsScreen is the switcher. With concurrent subscriptions disabled it
@@ -272,7 +272,7 @@ func (app *App) subscriptionsScreen(ctx context.Context, session commerceContext
 		return app.subscriptionDetailScreen(ctx, session, subscriptions[0].ID)
 	}
 	canAdd := policy.MultiEnabled && len(subscriptions) < policy.EffectiveMax()
-	return subscriptionsView(session.Locale, subscriptions, canAdd, time.Now().UTC())
+	return subscriptionsView(session.Locale, session.Zone, subscriptions, canAdd, time.Now().UTC())
 }
 
 func (app *App) subscriptionDetailScreen(ctx context.Context, session commerceContext, subscriptionID string) View {
@@ -290,7 +290,7 @@ func (app *App) subscriptionDetailScreen(ctx context.Context, session commerceCo
 			hasAddons = len(addons) > 0
 		}
 	}
-	view := subscriptionDetailView(session.Locale, subscription, time.Now().UTC(), hasAddons)
+	view := subscriptionDetailView(session.Locale, session.Zone, subscription, time.Now().UTC(), hasAddons)
 	// A daily plan says how it is billed and offers the customer's pause.
 	if subscription.Found && app.commerce != nil && app.commerce.orders != nil {
 		status, statusErr := app.commerce.orders.DailyBillingStatus(ctx, session.Customer.ID, subscription.ID)
@@ -360,7 +360,7 @@ func (app *App) buyTrafficReset(ctx context.Context, session commerceContext, sl
 		return app.errorView(session.Locale, routeOrders)
 	}
 	if summary.ExternalMinor == 0 {
-		return orderStatusView(session.Locale, summary, nil)
+		return orderStatusView(session.Locale, session.Zone, summary, nil)
 	}
 	return orderPaymentMethodView(session.Locale, summary, app.saveableChoices(ctx, app.orderPaymentChoices(ctx, session.Customer.ID, summary)))
 }
@@ -486,7 +486,7 @@ func (app *App) buyAddon(ctx context.Context, session commerceContext, addonVers
 		return view
 	}
 	if summary.ExternalMinor == 0 {
-		return orderStatusView(session.Locale, summary, nil)
+		return orderStatusView(session.Locale, session.Zone, summary, nil)
 	}
 	return orderPaymentMethodView(session.Locale, summary, app.saveableChoices(ctx, app.orderPaymentChoices(ctx, session.Customer.ID, summary)))
 }
@@ -616,7 +616,7 @@ func (app *App) subscriptionRemnawaveView(ctx context.Context, session commerceC
 			app.logError(ctx, "Remnawave device lookup failed", "error", deviceErr)
 			return app.errorView(session.Locale, routeSubscriptions)
 		}
-		return subscriptionDevicesView(session.Locale, subscription.ID, devices, user.HWIDDeviceLimit)
+		return subscriptionDevicesView(session.Locale, session.Zone, subscription.ID, devices, user.HWIDDeviceLimit)
 	default:
 		return app.subscriptionDetailScreen(ctx, session, subscriptionID)
 	}
@@ -690,7 +690,7 @@ func (app *App) blockedByMaintenance(ctx context.Context, session commerceContex
 	if !state.Blocks(commerce.ActionPurchase) {
 		return View{}, false
 	}
-	return maintenanceView(session.Locale, state), true
+	return maintenanceView(session.Locale, session.Zone, state), true
 }
 
 // maintenanceScreen explains a paused installation to a customer.
@@ -700,7 +700,7 @@ func (app *App) maintenanceScreen(ctx context.Context, session commerceContext) 
 		app.logger.Warn("maintenance state lookup failed", "error", err)
 		state = commerce.Maintenance{Active: true, Source: commerce.MaintenanceManual}
 	}
-	return maintenanceView(session.Locale, state)
+	return maintenanceView(session.Locale, session.Zone, state)
 }
 
 // expansionActions is the closed set of callback actions the v0.5 surfaces own.
@@ -752,7 +752,7 @@ func (app *App) handleExpansionAction(ctx context.Context, session commerceConte
 			app.logError(ctx, "top-up history lookup failed", "error", err)
 			return app.errorView(session.Locale, routeTopUp), true
 		}
-		return topUpHistoryView(session.Locale, history), true
+		return topUpHistoryView(session.Locale, session.Zone, history), true
 	case "cart-save":
 		return app.saveCart(ctx, session), true
 	case "cart-auto":

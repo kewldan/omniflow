@@ -9,7 +9,7 @@ import (
 func TestTrafficResetIsOfferedAboveTheWayBack(t *testing.T) {
 	t.Parallel()
 	subscription, _ := addonFixture()
-	detail := subscriptionDetailView(LocaleEnglish, subscription, time.Now().UTC(), false)
+	detail := subscriptionDetailView(LocaleEnglish, time.UTC, subscription, time.Now().UTC(), false)
 	before := callbackData(detail)
 	view := withTrafficResetButton(LocaleEnglish, detail, subscription.Slot, 9900, "RUB")
 	after := callbackData(view)

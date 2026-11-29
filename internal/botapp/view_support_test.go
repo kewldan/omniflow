@@ -62,7 +62,7 @@ func TestEveryTicketStatusHasWords(t *testing.T) {
 			}
 		}
 	}
-	view := supportTicketView(LocaleEnglish, Ticket{ID: "0000", Subject: "Hi", Status: "pending", UpdatedAt: time.Now()}, nil)
+	view := supportTicketView(LocaleEnglish, time.UTC, Ticket{ID: "0000", Subject: "Hi", Status: "pending", UpdatedAt: time.Now()}, nil)
 	if strings.Contains(view.Text, "support.status.") {
 		t.Fatalf("the ticket screen still renders a raw status key: %s", view.Text)
 	}

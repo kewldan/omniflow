@@ -490,7 +490,7 @@ func (app *App) steamPayRemainder(
 		app.logError(ctx, "order lookup failed", "error", err)
 		return app.errorView(session.Locale, routeOrders)
 	}
-	return orderStatusView(session.Locale, refreshed, nil)
+	return orderStatusView(session.Locale, session.Zone, refreshed, nil)
 }
 
 // LastSteamLogin is the login of the customer's most recent Steam top-up, so

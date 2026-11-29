@@ -11,14 +11,14 @@ import (
 func TestChannelNoticeWarningNamesChannelsAndDeadline(t *testing.T) {
 	t.Parallel()
 	deadline := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
-	view := channelNoticeView(LocaleEnglish, channelworker.ChannelEvent{
+	view := channelNoticeView(LocaleEnglish, time.UTC, channelworker.ChannelEvent{
 		Kind: channelworker.EventWarned, GraceUntil: &deadline,
 		Missing: []channelworker.MissingChannel{
 			{Title: "News & <offers>", InviteURL: "https://t.me/omniflow_news"},
 			{Title: "Private", InviteURL: "tg://resolve?domain=private"},
 		},
 	})
-	if !strings.Contains(view.Text, formatDate(LocaleEnglish, deadline)) {
+	if !strings.Contains(view.Text, formatDate(LocaleEnglish, time.UTC, deadline)) {
 		t.Fatalf("warning does not name the deadline: %s", view.Text)
 	}
 	if !strings.Contains(view.Text, "News &amp; &lt;offers&gt;") {
@@ -42,7 +42,7 @@ func TestChannelNoticeWarningNamesChannelsAndDeadline(t *testing.T) {
 
 func TestChannelNoticeRestorationCarriesNoChannels(t *testing.T) {
 	t.Parallel()
-	view := channelNoticeView(LocaleRussian, channelworker.ChannelEvent{
+	view := channelNoticeView(LocaleRussian, time.UTC, channelworker.ChannelEvent{
 		Kind:    channelworker.EventRestored,
 		Missing: []channelworker.MissingChannel{{Title: "Stale", InviteURL: "https://t.me/stale"}},
 	})
@@ -56,7 +56,7 @@ func TestChannelNoticeRestorationCarriesNoChannels(t *testing.T) {
 
 func TestChannelNoticeSuspensionSaysHowToRecover(t *testing.T) {
 	t.Parallel()
-	view := channelNoticeView(LocaleEnglish, channelworker.ChannelEvent{
+	view := channelNoticeView(LocaleEnglish, time.UTC, channelworker.ChannelEvent{
 		Kind:    channelworker.EventSuspended,
 		Missing: []channelworker.MissingChannel{{Title: "Main", InviteURL: "https://t.me/main"}},
 	})
