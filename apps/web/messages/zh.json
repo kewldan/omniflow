@@ -7435,7 +7435,7 @@
         "recurring": "支持自动续费",
         "squads": "自选服务器",
         "current": "您的套餐",
-        "highlighted": "🔥 超值推荐"
+        "highlighted": "超值推荐"
       },
       "specs": {
         "period": "周期",
@@ -7553,10 +7553,12 @@
           "action": "继续"
         },
         "shop": {
-          "section": "其他在售商品",
           "title": "数字商品",
           "description": "Telegram Premium 和 Stars，发送到您指定的用户名。"
-        }
+        },
+        "discount": "您的等级享 {percent} 折扣",
+        "benefits": "您的折扣与余额",
+        "more": "更多"
       },
       "plan": {
         "gone": "此套餐已不再提供",
@@ -8069,7 +8071,8 @@
       "perDay": "每天 {price}",
       "apply": "应用",
       "best": "最优价格",
-      "perMonth": "≈ 每月 {price}"
+      "perMonth": "≈ 每月 {price}",
+      "perMonthShort": "{price}/月"
     },
     "terms": {
       "title": "服务条款",

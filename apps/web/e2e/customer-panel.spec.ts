@@ -164,7 +164,8 @@ test.describe("customer panel", () => {
   test("starting a purchase opens it at checkout", async ({ browser }) => {
     const { context, page } = await signedIn(browser);
     await page.goto("/account/store");
-    const buy = page.getByRole("link", { name: /^Buy$/ }).first();
+    // The button names its price after the action: "Buy · 229 ₽".
+    const buy = page.getByRole("link", { name: /^Buy\b/ }).first();
     // An installation with nothing on sale has no purchase to start.
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
     test.skip((await buy.count()) === 0, "the catalogue has no visible plan to buy");
@@ -187,7 +188,7 @@ test.describe("customer panel", () => {
     // Back in the store, with no "purchase in progress" banner about the one
     // just discarded — it used to linger from the cached checkout.
     await expect(page).toHaveURL(/\/account\/store$/);
-    await expect(page.getByRole("link", { name: /^Buy$/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Buy\b/ }).first()).toBeVisible();
     await expect(page.getByText("You have a purchase in progress")).toHaveCount(0);
     await context.close();
   });

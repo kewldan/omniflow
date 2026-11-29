@@ -775,16 +775,27 @@ A plan with no price in the settlement currency is omitted from the catalogue
 entirely, because it cannot be bought here at all and an entry nobody can act on
 is only a question the customer cannot answer.
 
-When a plan sells further periods, its card in the store carries a period
-switcher under the plan's points: the plan's own period first, then each further
-one the card's first operation may buy — purchase periods on a purchase,
-renewal periods on an extension — with what it saves per day against the plan's
-own period ("−50%", shown from 5%). The headline price follows the choice, and
-the card's main button opens the plan page and then the checkout already at that
-period (`periodDays` on `POST /checkout`, refused with `period_unavailable` like
-the checkout's own picker refuses it). The periods arrive priced in `periods`
-on `GET /plans`; the card works nothing out but the saving, and the checkout's
-picker uses the same rule.
+The store opens with what the customer brings to a purchase, a row each and only
+for the ones they have: a personal offer and the day it ends, the discount their
+loyalty tier gives, and the balance in their wallet. Each changes what a plan
+costs them, and a customer used to meet their discount for the first time as a
+line at the checkout. The plans follow, then the digital goods where the
+installation sells any, and the customer's orders.
+
+When a plan sells further periods, its card in the store carries them as a
+price list under the plan's points, in order of length with the plan's own
+period among them: each further one the card's first operation may buy —
+purchase periods on a purchase, renewal periods on an extension — as a tile with
+its price, what that comes to a month for anything longer than one, and what it
+saves per day against the plan's own period ("−50%", shown from 5%). Every price
+is on the card at once; the choice is which tile is lit, and the card's main
+button says the price it will charge. Twelve thirty-day months read as "a
+year": 360 to 366 days is a year, 28 to 31 a month. The button opens the plan
+page and then the checkout already at that period (`periodDays` on
+`POST /checkout`, refused with `period_unavailable` like the checkout's own
+picker refuses it). The periods arrive priced in `periods` on `GET /plans`; the
+card works nothing out but the saving and the monthly figure, and the checkout's
+picker uses the same rules.
 
 The checkout shows its periods as cards rather than a list to open: every one on
 screen with its price, the same saving, and — for three, six, and twelve months —
@@ -797,7 +808,9 @@ discount, an add-on, a wallet share, or a credit.
 A renewal does not pass through the plan page, which has nothing to decide for a
 plan the customer already holds. **Renew** on the dashboard leads to
 `/account/checkout?renew={planVersionId}` (with `&subscription={id}` where the
-customer holds several), and the screen opens the extension checkout itself. It
+customer holds several, and `&period={days}` when a period was already chosen —
+the store's **Renew** uses the same address for a customer with one
+subscription), and the screen opens the extension checkout itself. It
 never replaces a checkout for something else: with one open for another plan, or
 when the server refuses the extension, the customer lands on the plan page, which
 says what would be discarded or why the plan is not available.

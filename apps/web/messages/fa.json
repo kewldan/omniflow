@@ -7435,7 +7435,7 @@
         "recurring": "قابل تمدید خودکار",
         "squads": "انتخاب سرورها",
         "current": "طرح شما",
-        "highlighted": "🔥 بهترین پیشنهاد"
+        "highlighted": "بهترین پیشنهاد"
       },
       "specs": {
         "period": "مدت",
@@ -7553,10 +7553,12 @@
           "action": "ادامه"
         },
         "shop": {
-          "section": "سایر محصولات",
           "title": "کالاهای دیجیتال",
           "description": "Telegram Premium و Stars، تحویل به نام کاربری دلخواه شما."
-        }
+        },
+        "discount": "{percent} تخفیف برای سطح شما",
+        "benefits": "تخفیف‌ها و موجودی شما",
+        "more": "بیشتر"
       },
       "plan": {
         "gone": "این طرح دیگر در دسترس نیست",
@@ -8069,7 +8071,8 @@
       "perDay": "روزی {price}",
       "apply": "اعمال",
       "best": "بهترین قیمت",
-      "perMonth": "≈ {price} در ماه"
+      "perMonth": "≈ {price} در ماه",
+      "perMonthShort": "{price}/ماه"
     },
     "terms": {
       "title": "شرایط استفاده از خدمات",

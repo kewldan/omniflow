@@ -7508,7 +7508,7 @@
         "recurring": "Can renew itself",
         "squads": "Choose your servers",
         "current": "Your plan",
-        "highlighted": "🔥 Best deal"
+        "highlighted": "Best deal"
       },
       "specs": {
         "period": "Period",
@@ -7637,10 +7637,12 @@
           "action": "Continue"
         },
         "shop": {
-          "section": "Also on sale",
           "title": "Digital goods",
           "description": "Telegram Premium and Stars, delivered to a username you choose."
-        }
+        },
+        "discount": "{percent} off for your tier",
+        "benefits": "Your discounts and balance",
+        "more": "Also here"
       },
       "plan": {
         "gone": "This plan is no longer available",
@@ -8154,7 +8156,8 @@
       "perDay": "{price} a day",
       "apply": "Apply",
       "best": "best price",
-      "perMonth": "≈ {price} a month"
+      "perMonth": "≈ {price} a month",
+      "perMonthShort": "{price}/mo"
     },
     "terms": {
       "title": "Terms of service",
