@@ -34,6 +34,8 @@ export type ReferralReward = {
   role: string;
   state: RewardState;
   amountMinor: number;
+  /** The reward in subscription days when it was granted that way; the amount is zero then. */
+  days?: number;
   currency: string;
   grantedAt: string;
   reversedAt?: string;
@@ -68,6 +70,9 @@ export type ReferralSummary = {
   rewardedMinor: number;
   /** What was granted and later taken back, carried separately so a drop is explainable. */
   reversedMinor: number;
+  /** Subscription days kept and taken back, for a programme that pays in days. */
+  rewardedDays?: number;
+  reversedDays?: number;
   rewardCount: number;
   currency: string;
   /** Null when there is no cap to count down from. */

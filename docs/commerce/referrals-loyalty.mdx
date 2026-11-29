@@ -86,6 +86,12 @@ days, thirty days, and all time, and the friends invited — when each joined, w
 what they earned the customer — from `GET /v1/account/referrals/insights`, which carries nothing
 that identifies a friend.
 
+Every earned figure exists twice: as money (`rewardedMinor`, `earnings.last7Minor`, `earnedMinor`,
+a reward's `amountMinor`) and as subscription days (`rewardedDays`, `earnings.last7Days`,
+`earnedDays`, a reward's `days`). A reward granted as days carries no amount, so a programme that
+pays in days has zero in every money figure; the screen prints whichever was earned, both when both
+were, and a zero in the unit the programme pays in — "0 days", not "0.00 ₽".
+
 In the bot, **🎁 Invite a friend** has a **📷 QR code** button that sends the same link as a QR code photo, with the link in the caption. The code is drawn by the bot itself (`rsc.io/qr`), so the link, which identifies the customer sharing it, is never sent to an outside QR service.
 
 ### Commission on every payment

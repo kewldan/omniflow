@@ -16529,6 +16529,13 @@ export const GetAccountReferralsResponse = zod.object({
   rejected: zod.int(),
   rewardedMinor: zod.int().describe("Excludes reversed rewards."),
   reversedMinor: zod.int(),
+  rewardedDays: zod
+    .int()
+    .optional()
+    .describe(
+      "Subscription days earned, for a programme that pays in days; such a reward has no amount, so it is not in `rewardedMinor`. Excludes reversed rewards.",
+    ),
+  reversedDays: zod.int().optional().describe("Subscription days granted and later taken back."),
   rewardCount: zod.int(),
   currency: zod.string(),
   remainingSlots: zod.int().nullish(),
@@ -16539,6 +16546,12 @@ export const GetAccountReferralsResponse = zod.object({
         role: zod.enum(["inviter", "invitee"]),
         state: zod.enum(["pending", "qualified", "rejected"]),
         amountMinor: zod.int(),
+        days: zod
+          .int()
+          .optional()
+          .describe(
+            "The reward in subscription days when it was granted that way; `amountMinor` is zero then.",
+          ),
         currency: zod.string(),
         grantedAt: zod.iso.datetime({ offset: true }),
         reversedAt: zod.iso.datetime({ offset: true }).optional(),
@@ -16560,12 +16573,22 @@ export const GetAccountReferralInsightsResponse = zod.object({
     last7Minor: zod.int(),
     last30Minor: zod.int(),
     allMinor: zod.int(),
+    last7Days: zod
+      .int()
+      .optional()
+      .describe("The same period in subscription days, for rewards granted as days."),
+    last30Days: zod.int().optional(),
+    allDays: zod.int().optional(),
   }),
   invitees: zod.array(
     zod.object({
       joinedAt: zod.iso.datetime({ offset: true }),
       paid: zod.boolean(),
       earnedMinor: zod.int(),
+      earnedDays: zod
+        .int()
+        .optional()
+        .describe("What the friend earned the inviter in subscription days."),
     }),
   ),
 });

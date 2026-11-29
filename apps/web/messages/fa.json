@@ -6554,7 +6554,8 @@
           "expires": "پاداش استفاده‌نشده منقضی می‌شود",
           "afterDays": "{count, plural, other {پس از # روز}}"
         },
-        "newTab": "(در زبانهٔ جدید باز می‌شود)"
+        "newTab": "(در زبانهٔ جدید باز می‌شود)",
+        "daysEarned": "{count, plural, one {# روز} other {# روز}}"
       },
       "loyalty": {
         "title": "وفاداری",
@@ -6796,8 +6797,8 @@
       },
       "referralInsights": {
         "periods": {
-          "last7": "۷ روز",
-          "last30": "۳۰ روز"
+          "last7": "در ۷ روز اخیر",
+          "last30": "در ۳۰ روز اخیر"
         },
         "invitees": "دوستانی که دعوت کرده‌اید",
         "noInvitees": "هنوز کسی با دعوت شما نپیوسته است.",

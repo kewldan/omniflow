@@ -3,14 +3,21 @@
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 
+import { useEarned } from "@/components/account/account/earned";
 import { SectionLabel } from "@/components/account/state";
 import { type ApiError, fetcher } from "@/lib/api";
-import { useMoney } from "@/lib/format";
 
 export type ReferralInsightsData = {
   rewardChoice: { allowed: boolean; kind: "" | "wallet" | "days" };
-  earnings: { last7Minor: number; last30Minor: number; allMinor: number };
-  invitees: { joinedAt: string; paid: boolean; earnedMinor: number }[];
+  earnings: {
+    last7Minor: number;
+    last30Minor: number;
+    allMinor: number;
+    last7Days?: number;
+    last30Days?: number;
+    allDays?: number;
+  };
+  invitees: { joinedAt: string; paid: boolean; earnedMinor: number; earnedDays?: number }[];
 };
 
 /**
@@ -28,9 +35,16 @@ export function useReferralInsights() {
  * The friends invited: when each joined, whether they paid, and what they
  * earned the customer. Nothing on it identifies a friend.
  */
-export function ReferralInvitees({ currency }: { currency: string }) {
+export function ReferralInvitees({
+  currency,
+  paysDays,
+}: {
+  currency: string;
+  /** The programme pays in subscription days; a friend who earned nothing reads "0 days". */
+  paysDays: boolean;
+}) {
   const translate = useTranslations("account.account.referralInsights");
-  const money = useMoney();
+  const earned = useEarned(currency, paysDays);
   const format = useFormatter();
   const { data } = useReferralInsights();
 
@@ -60,7 +74,7 @@ export function ReferralInvitees({ currency }: { currency: string }) {
               <span className="text-muted-foreground">
                 {invitee.paid ? translate("paid") : translate("notPaid")}
               </span>
-              <span data-numeric>{money(invitee.earnedMinor, currency)}</span>
+              <span data-numeric>{earned(invitee.earnedMinor, invitee.earnedDays)}</span>
             </li>
           ))}
         </ul>

@@ -108,6 +108,8 @@ func (handlers *AccountHandlers) referrals(writer http.ResponseWriter, request *
 		"rejected":       summary.Rejected,
 		"rewardedMinor":  summary.RewardedMinor,
 		"reversedMinor":  summary.ReversedMinor,
+		"rewardedDays":   summary.RewardedDays,
+		"reversedDays":   summary.ReversedDays,
 		"rewardCount":    summary.RewardCount,
 		"currency":       summary.Currency,
 		"remainingSlots": summary.RemainingSlots,
@@ -124,7 +126,7 @@ func referralRewardPagePayload(page accountreferral.RewardPage) map[string]any {
 	for _, reward := range page.Items {
 		item := map[string]any{
 			"id": reward.ID, "role": reward.Role, "state": reward.State,
-			"amountMinor": reward.AmountMinor, "currency": reward.Currency,
+			"amountMinor": reward.AmountMinor, "days": reward.Days, "currency": reward.Currency,
 			"grantedAt": reward.GrantedAt.Format(time.RFC3339),
 		}
 		if reward.ReversedAt != nil {
@@ -503,7 +505,7 @@ func privacyExportPayload(document accountreferral.ExportDocument) map[string]an
 	for _, reward := range document.Referral.Rewards {
 		rewards = append(rewards, map[string]any{
 			"role": reward.Role, "state": reward.State,
-			"amountMinor": reward.AmountMinor, "currency": reward.Currency,
+			"amountMinor": reward.AmountMinor, "days": reward.Days, "currency": reward.Currency,
 			"grantedAt":  reward.GrantedAt.Format(time.RFC3339),
 			"reversedAt": referralOptionalTime(reward.ReversedAt),
 		})
@@ -686,13 +688,14 @@ func (handlers *AccountHandlers) referralInsights(writer http.ResponseWriter, re
 	for _, invitee := range insights.Invitees {
 		invitees = append(invitees, map[string]any{
 			"joinedAt": invitee.JoinedAt.UTC().Format(time.RFC3339), "paid": invitee.Paid,
-			"earnedMinor": invitee.EarnedMinor,
+			"earnedMinor": invitee.EarnedMinor, "earnedDays": invitee.EarnedDays,
 		})
 	}
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"rewardChoice": map[string]any{"allowed": insights.ChoiceAllowed, "kind": insights.Kind},
 		"earnings": map[string]any{
 			"last7Minor": insights.Last7Minor, "last30Minor": insights.Last30Minor, "allMinor": insights.AllMinor,
+			"last7Days": insights.Last7Days, "last30Days": insights.Last30Days, "allDays": insights.AllDays,
 		},
 		"invitees": invitees,
 	})

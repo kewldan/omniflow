@@ -231,9 +231,11 @@ type ExportReward struct {
 	Role        string
 	State       string
 	AmountMinor int64
-	Currency    string
-	GrantedAt   time.Time
-	ReversedAt  *time.Time
+	// Days is the reward when it was granted as subscription days.
+	Days       int
+	Currency   string
+	GrantedAt  time.Time
+	ReversedAt *time.Time
 }
 
 // ExportInvitedBy is the attribution seen from the invitee's side.
@@ -710,7 +712,7 @@ func (service *Service) exportReferral(
 	for _, row := range rows {
 		document.Referral.Rewards = append(document.Referral.Rewards, ExportReward{
 			Role: row.Role, State: RewardState(row.ReversedAt.Valid, row.ReviewState),
-			AmountMinor: row.AmountMinor, Currency: row.Currency,
+			AmountMinor: row.AmountMinor, Days: int(row.Days), Currency: row.Currency,
 			GrantedAt: row.GrantedAt.Time.UTC(), ReversedAt: timePointer(row.ReversedAt),
 		})
 	}

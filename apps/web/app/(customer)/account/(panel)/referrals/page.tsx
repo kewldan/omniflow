@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import useSWR from "swr";
+import { useEarned } from "@/components/account/account/earned";
 import {
   inviteeReward,
   inviterReward,
@@ -23,7 +24,6 @@ import { Withdrawals } from "@/components/account/account/withdrawals";
 import { AccountNotice, ListSkeleton, SectionLabel } from "@/components/account/state";
 import type { ApiError } from "@/lib/api";
 import { fetcher } from "@/lib/api";
-import { useMoney } from "@/lib/format";
 
 /**
  * Inviting a friend. The partner programme is its own place at
@@ -39,13 +39,16 @@ import { useMoney } from "@/lib/format";
  */
 export default function ReferralsPage() {
   const translate = useTranslations("account.account");
-  const money = useMoney();
   const { data, error, isLoading } = useSWR<ReferralSummary, ApiError>(
     "/v1/account/referrals",
     fetcher,
   );
   const { data: insights } = useReferralInsights();
   const label = useRewardLabel(data?.program.currency ?? "");
+  // What the customer is paid in decides how a zero is written: "0 days" for a
+  // programme that pays in days, not "0,00 ₽".
+  const paysDays = data ? inviterReward(data.program, insights?.rewardChoice).days > 0 : false;
+  const earned = useEarned(data?.currency ?? "", paysDays);
 
   let offer = "";
   if (data?.program.enabled) {
@@ -104,17 +107,17 @@ export default function ReferralsPage() {
                 {translate("referrals.earned")}
               </span>
               <span className="font-bold text-[26px] leading-none tracking-[-0.04em]" data-numeric>
-                {money(data.rewardedMinor, data.currency)}
+                {earned(data.rewardedMinor, data.rewardedDays)}
               </span>
             </div>
             <dl className="space-y-1.5 border-border border-t pt-3">
               {insights && (
                 <>
                   <Figure label={translate("referralInsights.periods.last7")}>
-                    {money(insights.earnings.last7Minor, data.currency)}
+                    {earned(insights.earnings.last7Minor, insights.earnings.last7Days)}
                   </Figure>
                   <Figure label={translate("referralInsights.periods.last30")}>
-                    {money(insights.earnings.last30Minor, data.currency)}
+                    {earned(insights.earnings.last30Minor, insights.earnings.last30Days)}
                   </Figure>
                 </>
               )}
@@ -129,10 +132,10 @@ export default function ReferralsPage() {
             </dl>
             {/* A total that went down needs the reason beside it, or the
                 customer is left comparing it against a number they remember. */}
-            {data.reversedMinor > 0 && (
+            {(data.reversedMinor > 0 || (data.reversedDays ?? 0) > 0) && (
               <p className="text-[12px] text-muted-foreground leading-relaxed">
                 {translate("referrals.reversedTotal", {
-                  amount: money(data.reversedMinor, data.currency),
+                  amount: earned(data.reversedMinor, data.reversedDays),
                 })}
               </p>
             )}
@@ -154,7 +157,7 @@ export default function ReferralsPage() {
 
           <Withdrawals />
 
-          <ReferralInvitees currency={data.currency} />
+          <ReferralInvitees currency={data.currency} paysDays={paysDays} />
 
           <SectionLabel>{translate("referrals.history")}</SectionLabel>
           <RewardHistory firstPage={data.rewards} />

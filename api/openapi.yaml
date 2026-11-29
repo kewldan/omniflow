@@ -5716,6 +5716,9 @@ paths:
                       last7Minor: {type: integer, format: int64}
                       last30Minor: {type: integer, format: int64}
                       allMinor: {type: integer, format: int64}
+                      last7Days: {type: integer, format: int64, description: "The same period in subscription days, for rewards granted as days."}
+                      last30Days: {type: integer, format: int64}
+                      allDays: {type: integer, format: int64}
                   invitees:
                     type: array
                     items:
@@ -5725,6 +5728,7 @@ paths:
                         joinedAt: {type: string, format: date-time}
                         paid: {type: boolean}
                         earnedMinor: {type: integer, format: int64}
+                        earnedDays: {type: integer, format: int64, description: "What the friend earned the inviter in subscription days."}
   /v1/account/referrals/reward-kind:
     put:
       operationId: chooseAccountReferralRewardKind
@@ -11576,6 +11580,8 @@ components:
         rejected: {type: integer, format: int64}
         rewardedMinor: {type: integer, format: int64, description: "Excludes reversed rewards."}
         reversedMinor: {type: integer, format: int64}
+        rewardedDays: {type: integer, format: int64, description: "Subscription days earned, for a programme that pays in days; such a reward has no amount, so it is not in `rewardedMinor`. Excludes reversed rewards."}
+        reversedDays: {type: integer, format: int64, description: "Subscription days granted and later taken back."}
         rewardCount: {type: integer}
         currency: {type: string}
         remainingSlots: {type: integer, nullable: true}
@@ -11593,6 +11599,7 @@ components:
                   role: {type: string, enum: [inviter, invitee]}
                   state: {type: string, enum: [pending, qualified, rejected]}
                   amountMinor: {type: integer, format: int64}
+                  days: {type: integer, description: "The reward in subscription days when it was granted that way; `amountMinor` is zero then."}
                   currency: {type: string}
                   grantedAt: {type: string, format: date-time}
                   reversedAt: {type: string, format: date-time}
