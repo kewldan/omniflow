@@ -8297,8 +8297,8 @@
       "saved": "Saved. Refresh the subscription in your app",
       "reset": "Reset",
       "resetDone": "Back to the default settings",
-      "appliesOnRefresh": "Changes apply when your app refreshes the subscription. You can refresh it by hand in the app.",
-      "pingHint": "Ping is measured on its own. With the VPN on, the timing runs through it — turn the VPN off and press Refresh.",
+      "appliesOnRefresh": "Changes show up when your app refreshes the subscription.",
+      "pingHint": "Ping is measured on its own. Turn the VPN off for an exact reading.",
       "measure": "Refresh",
       "autoTitle": "Fastest",
       "autoCountries": "{count, plural, =0 {no countries} one {# country} other {# countries}}",
@@ -8315,7 +8315,7 @@
       "noAnswer": "none",
       "ms": "{value} ms",
       "reserveTitle": "Whitelist bypass",
-      "reserveDescription": "{count, plural, one {A backup server} other {Backup servers}} for mobile networks that only let through approved sites. They take over on their own in any group whose servers stop answering.",
+      "reserveDescription": "{count, plural, one {A backup server} other {Backup servers}} for mobile networks with whitelists. They take over on their own when the ordinary ones stop answering.",
       "rulesTitle": "Your rules",
       "rulesCount": "{count} of {max}",
       "domainLabel": "Domain",
@@ -8330,10 +8330,10 @@
       "domainInvalid": "Enter a domain such as example.com",
       "domainDuplicate": "That domain is already there",
       "rulesFull": "At most {max} rules",
-      "rulesEmpty": "No rules yet. Add a domain that should go direct, through the VPN, or be blocked.",
-      "rulesHint": "A rule covers the domain and all its subdomains. You can paste a link; only the domain is kept.",
+      "rulesEmpty": "No rules yet.",
+      "rulesHint": "Covers the domain and its subdomains. Paste a link and only the domain is kept.",
       "serverCount": "{count, plural, one {# server} other {# servers}}",
-      "servicesHint": "Badges show what opens through each country, from Remnawave's check on the servers, refreshed every few hours: green works, amber works with limits or on only some servers, struck out doesn't.",
+      "servicesHint": "Badges show what opens through a country: green works, amber works with limits or not everywhere, struck out doesn't.",
       "serviceRedditNo": "Reddit asks you to sign in",
       "serviceState": {
         "yes": "{service} works",
@@ -8349,13 +8349,13 @@
       "msEstimated": "≈ {value} ms",
       "pingEstimateTitle": "Estimated round trip through the VPN to common sites: your timing to the server, plus the route past it measured on the servers",
       "pinnedTitle": "My server",
-      "pinnedHowTo": "Open a country below and tap the pin next to a server: it becomes the first one in the app.",
+      "pinnedHowTo": "Open a country below and tap the pin next to a server.",
       "pinnedWhy": "With one server your IP address stays the same. Sites show fewer captchas, keep you signed in and ask you to confirm a sign-in less often, and banks and shops don't flag you as suspicious. If the server stops answering, the app moves to another one in the same country by itself.",
       "unpin": "Unpin",
       "pinServer": "Make it my server: {server}",
       "unpinServer": "Unpin {server}",
       "whitelistModeTitle": "Whitelist mode",
-      "whitelistModeDescription": "Turn it on when your mobile network lets only approved sites through: “Fastest” starts on the bypass servers and keeps the ordinary ones as a fallback. Turn it off once the restrictions are lifted.",
+      "whitelistModeDescription": "Turn it on when your mobile network lets only approved sites through: “Fastest” starts on the bypass servers. Turn it off once the restrictions are lifted.",
       "groups": {
         "direct": {
           "title": "Works without VPN",
@@ -8373,15 +8373,15 @@
       "builtin": {
         "russia": {
           "name": "Russian sites",
-          "caption": "Russian sites and services open directly: faster, and sites don't ask you to turn the VPN off."
+          "caption": "They open directly: faster, and sites don't ask you to turn the VPN off."
         },
         "ai": {
           "name": "AI assistants",
-          "caption": "ChatGPT, Gemini and Claude go through servers where they are known to open, whichever server you chose."
+          "caption": "ChatGPT, Gemini and Claude go through servers where they are known to open."
         },
         "torrents_direct": {
           "name": "Torrents",
-          "caption": "Torrents never go through the VPN. On, they download directly at full speed. Rather not show your IP to the swarm? Turn it off and torrents are blocked."
+          "caption": "Torrents skip the VPN and download directly. Rather not show your IP? Turn it off and they are blocked."
         },
         "torrents_block": {
           "name": "Torrents",
@@ -8404,24 +8404,24 @@
       "introOpen": "How it works",
       "unsaved": "You have unsaved changes",
       "discard": "Discard",
-      "columnsHint": "Shown — the country is in the app's server list. Auto — Fastest may pick it by itself.",
+      "columnsHint": "Shown — the country is in the app. Auto — Fastest may pick it.",
       "intro": {
         "title": "Your subscription, your rules",
-        "lead": "Here you decide which servers the app shows and which sites open without the VPN.",
+        "lead": "Which servers the app shows and which sites open without the VPN.",
         "close": "Close the tip",
         "servers": {
           "title": "Servers",
-          "text": "Keep the countries you need, and pick My server if you want an address that stays the same."
+          "text": "Keep the countries you need. Want a steady IP? Pick My server."
         },
         "routes": {
           "title": "Routing",
-          "text": "Gosuslugi, banks and Russian sites open without the VPN, AI assistants through servers where they work. Turn on and off what you need."
+          "text": "What opens without the VPN, what goes through it, and what is blocked."
         },
         "refresh": {
           "title": "Save and refresh",
-          "text": "Press Save, then refresh the subscription in your app — that is when the change shows up."
+          "text": "Changes show up in the app after a refresh."
         },
-        "defaults": "Don't want to change anything? It already works: the defaults suit most people.",
+        "defaults": "Changing nothing is fine: it all works already.",
         "gotIt": "Got it"
       },
       "savedCard": {
@@ -8445,7 +8445,9 @@
         "direct": "Without VPN",
         "proxy": "Through VPN",
         "block": "Blocked"
-      }
+      },
+      "pinnedShort": "One steady IP address: fewer captchas and repeated sign-ins.",
+      "pinnedMore": "More"
     },
     "bonuses": {
       "discount": {

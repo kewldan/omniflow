@@ -611,20 +611,26 @@ function ServersTab({
         </Button>
       </div>
 
-      <div className="rounded-lg bg-secondary p-4">
-        <div className="flex items-center gap-2">
-          <Zap aria-hidden className="size-4" />
-          <span className="flex-1 font-medium text-[14px]">{translate("autoTitle")}</span>
-          <Badge>{translate("autoCountries", { count: inAuto })}</Badge>
+      {/* The two ways the app settles on a server are one card: they answer
+          one question, and as two cards the second read as a separate
+          feature with an essay under it. */}
+      <section className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        <div className="space-y-1 p-4">
+          <div className="flex items-center gap-2">
+            <Zap aria-hidden className="size-4" />
+            <span className="flex-1 font-medium text-[14px]">{translate("autoTitle")}</span>
+            <Badge>{translate("autoCountries", { count: inAuto })}</Badge>
+          </div>
+          <p className="text-[12.5px] text-muted-foreground leading-relaxed">
+            {translate("autoDescription")}
+          </p>
         </div>
-        <p className="mt-1 text-[12.5px] text-muted-foreground">{translate("autoDescription")}</p>
-      </div>
-
-      <PinnedCard
-        countryName={countryName}
-        onUnpin={() => onChange({ ...draft, pinned: "" })}
-        pinned={pinned}
-      />
+        <PinnedCard
+          countryName={countryName}
+          onUnpin={() => onChange({ ...draft, pinned: "" })}
+          pinned={pinned}
+        />
+      </section>
 
       {checked && (
         <p className="px-1 text-[12.5px] text-muted-foreground">{translate("servicesHint")}</p>
@@ -807,9 +813,10 @@ function findPinned(view: SmartView, draft: Preferences): { code: string; server
 }
 
 /**
- * «My server»: one exit address the app opens first. It says why someone
- * would want that — sites see the same IP and ask for captchas and new
- * sign-ins less often — and how to choose one.
+ * «My server»: one exit address the app opens first. It says in a sentence
+ * why someone would want that — sites see the same IP and ask for captchas
+ * and new sign-ins less often — and how to choose one; the longer account of
+ * it is there for whoever asks.
  */
 function PinnedCard({
   countryName,
@@ -822,7 +829,7 @@ function PinnedCard({
 }) {
   const translate = useTranslations("account.smart");
   return (
-    <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+    <div className="space-y-1 p-4">
       <div className="flex items-center gap-2">
         <Pin aria-hidden className="size-4" />
         <span className="flex-1 font-medium text-[14px]">{translate("pinnedTitle")}</span>
@@ -832,7 +839,7 @@ function PinnedCard({
           </Button>
         )}
       </div>
-      {pinned ? (
+      {pinned && (
         <p className="flex items-center gap-2 text-[13.5px]">
           <span aria-hidden className="text-[17px]">
             {flag(pinned.code)}
@@ -841,11 +848,18 @@ function PinnedCard({
             {countryName(pinned.code)} · {pinned.server.name}
           </span>
         </p>
-      ) : (
-        <p className="text-[12.5px] text-muted-foreground">{translate("pinnedHowTo")}</p>
       )}
-      <p className="text-[12.5px] text-muted-foreground">{translate("pinnedWhy")}</p>
-    </section>
+      <p className="text-[12.5px] text-muted-foreground leading-relaxed">
+        {translate("pinnedShort")}
+        {pinned ? "" : ` ${translate("pinnedHowTo")}`}
+      </p>
+      <details className="text-[12.5px] text-muted-foreground leading-relaxed">
+        <summary className="cursor-pointer text-subtle-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+          {translate("pinnedMore")}
+        </summary>
+        <p className="pt-1.5">{translate("pinnedWhy")}</p>
+      </details>
+    </div>
   );
 }
 

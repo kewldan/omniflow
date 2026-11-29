@@ -8161,12 +8161,12 @@
       "saved": "已保存。请在应用中刷新订阅",
       "reset": "重置",
       "resetDone": "已恢复默认设置",
-      "appliesOnRefresh": "应用刷新订阅后更改生效，也可以在应用中手动刷新。",
-      "pingHint": "延迟会自动测量。VPN 开着时测量会经过它——关闭 VPN 后点“刷新”。",
+      "appliesOnRefresh": "应用刷新订阅后更改生效。",
+      "pingHint": "延迟会自动测量。如需准确结果，请先关闭 VPN。",
       "measure": "刷新",
       "autoTitle": "最快",
       "autoCountries": "{count, plural, =0 {没有国家} other {# 个国家}}",
-      "autoDescription": "应用会在开启“自动”的国家中自动选择最佳服务器。",
+      "autoDescription": "应用会在开启“自动”的国家中选择最佳服务器。",
       "countries": "国家",
       "visible": "显示",
       "auto": "自动",
@@ -8179,7 +8179,7 @@
       "noAnswer": "无",
       "ms": "{value} 毫秒",
       "reserveTitle": "白名单绕行",
-      "reserveDescription": "{count, plural, other {# 台备用服务器}}，用于只允许访问白名单网站的移动网络。任何组的服务器无响应时自动启用。",
+      "reserveDescription": "{count, plural, other {# 台备用服务器}}，用于有白名单的移动网络。普通服务器无响应时自动启用。",
       "rulesTitle": "自定义规则",
       "rulesCount": "{count} / {max}",
       "domainLabel": "域名",
@@ -8194,10 +8194,10 @@
       "domainInvalid": "请输入域名，例如 example.com",
       "domainDuplicate": "该域名已存在",
       "rulesFull": "最多 {max} 条规则",
-      "rulesEmpty": "还没有规则。添加应直连、通过 VPN 或屏蔽的域名。",
-      "rulesHint": "规则适用于该域名及其所有子域名。可以粘贴链接，只保留域名。",
+      "rulesEmpty": "还没有规则。",
+      "rulesHint": "适用于该域名及其子域名。可以粘贴链接，只保留域名。",
       "serverCount": "{count, plural, other {# 台服务器}}",
-      "servicesHint": "徽章表示根据 Remnawave 在服务器上的检查（每隔几小时更新）可通过该国家访问的服务：绿色可用，黄色有限制或仅部分服务器可用，划线不可用。",
+      "servicesHint": "徽章表示可通过该国家访问的服务：绿色可用，黄色有限制或并非全部可用，划线不可用。",
       "serviceRedditNo": "Reddit 要求登录",
       "serviceState": {
         "yes": "{service} 可用",
@@ -8213,13 +8213,13 @@
       "msEstimated": "≈ {value} 毫秒",
       "pingEstimateTitle": "通过 VPN 访问常见网站的估计延迟：您到服务器的测量值，加上在服务器上测得的其余路线",
       "pinnedTitle": "我的服务器",
-      "pinnedHowTo": "在下方展开一个国家，点服务器旁的图钉：它会成为应用里的第一个。",
+      "pinnedHowTo": "展开下方的国家，点击服务器旁的图钉。",
       "pinnedWhy": "固定一台服务器，您的 IP 地址就不会变。网站更少弹出验证码，不会把您踢出账号，也更少要求重新确认登录；银行和商店也不会把您当成可疑用户。如果这台服务器没有响应，应用会自动切换到同一国家的另一台。",
       "unpin": "取消固定",
       "pinServer": "设为我的服务器：{server}",
       "unpinServer": "取消固定 {server}",
       "whitelistModeTitle": "白名单模式",
-      "whitelistModeDescription": "当移动网络只放行白名单网站时打开：“最快”会先使用绕过服务器，普通服务器作为备用。限制解除后请关闭。",
+      "whitelistModeDescription": "当移动网络只放行白名单网站时打开：“最快”会先使用绕过服务器。限制解除后请关闭。",
       "groups": {
         "direct": {
           "title": "无需 VPN",
@@ -8237,15 +8237,15 @@
       "builtin": {
         "russia": {
           "name": "俄罗斯网站",
-          "caption": "俄罗斯网站和服务直接打开：更快，网站也不会要求关闭 VPN。"
+          "caption": "直接打开：更快，网站也不会要求关闭 VPN。"
         },
         "ai": {
           "name": "AI 助手",
-          "caption": "无论您选了哪台服务器，ChatGPT、Gemini 和 Claude 都经由确认能打开它们的服务器。"
+          "caption": "ChatGPT、Gemini 和 Claude 经由确认能打开它们的服务器。"
         },
         "torrents_direct": {
           "name": "种子下载",
-          "caption": "种子永远不会经过 VPN。开启时直接下载，速度最快。不想在下载中暴露自己的 IP？关闭后种子会被屏蔽。"
+          "caption": "种子不经过 VPN，直接下载。不想暴露自己的 IP？关闭后种子会被屏蔽。"
         },
         "torrents_block": {
           "name": "种子下载",
@@ -8268,24 +8268,24 @@
       "introOpen": "使用说明",
       "unsaved": "有未保存的更改",
       "discard": "放弃",
-      "columnsHint": "“显示”——该国家出现在应用的服务器列表中。“自动”——“最快”可以自动选择它。",
+      "columnsHint": "“显示”——该国家出现在应用中。“自动”——“最快”可以选择它。",
       "intro": {
         "title": "你的订阅，你做主",
-        "lead": "在这里决定应用里显示哪些服务器，以及哪些网站不经过 VPN 打开。",
+        "lead": "应用里显示哪些服务器，哪些网站不经过 VPN 打开。",
         "close": "关闭提示",
         "servers": {
           "title": "服务器",
-          "text": "保留需要的国家；想要固定 IP 就选择“我的服务器”。"
+          "text": "保留需要的国家。想要固定 IP，就选“我的服务器”。"
         },
         "routes": {
           "title": "路由",
-          "text": "政务、银行和俄罗斯网站不走 VPN，AI 助手经由可用的服务器。按需开关。"
+          "text": "哪些不走 VPN，哪些走 VPN，哪些被屏蔽。"
         },
         "refresh": {
           "title": "保存并刷新订阅",
-          "text": "点“保存”，然后在应用中刷新订阅——更改会在那里生效。"
+          "text": "刷新后更改会出现在应用中。"
         },
-        "defaults": "不想改动？已经可以正常使用：默认设置适合大多数人。",
+        "defaults": "不改也可以：一切已经可用。",
         "gotIt": "知道了"
       },
       "savedCard": {
@@ -8309,7 +8309,9 @@
         "direct": "不走 VPN",
         "proxy": "通过 VPN",
         "block": "已拦截"
-      }
+      },
+      "pinnedShort": "固定一个 IP：验证码和重复登录更少。",
+      "pinnedMore": "详情"
     },
     "bonuses": {
       "discount": {
