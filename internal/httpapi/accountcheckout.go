@@ -659,6 +659,15 @@ func orderPayloadWith(
 	if !order.ExpiresAt.IsZero() {
 		payload["expiresAt"] = order.ExpiresAt.Format(time.RFC3339)
 	}
+	if order.PeriodDays > 0 {
+		payload["periodDays"] = order.PeriodDays
+	}
+	if order.PlanKind != "" {
+		payload["planKind"] = order.PlanKind
+	}
+	if order.Imported {
+		payload["imported"] = true
+	}
 	if order.PaymentIntentID != "" {
 		payment := map[string]any{
 			"id": order.PaymentIntentID, "provider": order.Provider, "method": order.PaymentMethod, "status": order.PaymentStatus,

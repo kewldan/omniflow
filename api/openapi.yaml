@@ -11421,6 +11421,9 @@ components:
         paidMinor: {type: integer, format: int64}
         refundedMinor: {type: integer, format: int64}
         plan: {type: string}
+        periodDays: {type: integer, description: "How long the order's plan line runs: the period bought."}
+        planKind: {type: string, description: "The kind of plan the line was sold as, such as trial."}
+        imported: {type: boolean, description: "The order records a subscription brought in from another system; nothing was bought or paid here."}
         subscriptionId: {type: string}
         createdAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}

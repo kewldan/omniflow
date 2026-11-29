@@ -917,6 +917,17 @@ is the case that makes that worth insisting on. A three-stage progress bar (paid
 provisioning, ready) is drawn from the phase alone, and the page polls every six
 seconds while the phase can still change and not at all once it cannot.
 
+What the screen shows follows the phase. The stages are drawn only for an order on
+its way, or one that failed part-way; one that arrived says so in a sentence and
+leads to its subscription, and one that lapsed leads back to the store. Where to
+finish paying is shown only while there is paying to finish: a payment intent
+keeps its checkout address after it settles, and the handoff card used to stay on
+a completed order with "Open the payment page" as its main button. The amounts
+list "To pay" only while something is owed, and name the method once it is paid.
+Asking the provider again is offered while the order moves and after one that
+ended unpaid with a payment started — the case where money left a card and the
+order never heard — and not on an order that is complete.
+
 The payment handoff is one of four kinds, each with its own wording, because
 collapsing them into one "complete your payment" message would leave three of the
 four customers waiting for something that is never going to appear:
@@ -964,8 +975,15 @@ at something cancelled.
 
 `/account/orders` lists plan purchases newest first, cursor-paginated on the pair
 the list is ordered by, so a payment that settles between two pages cannot make a
-row appear twice or drop one out of sight. **Wallet top-ups are not in this
-list** — a top-up moves money into the wallet rather than buying anything, and it
+row appear twice or drop one out of sight. A row is named by what the order was —
+"Renewal · 3 months" — from the operation and `periodDays`, the length the
+order's plan line recorded; the plan's name and the date are the second line. Two
+kinds of order are not purchases and say so: a trial (`planKind`), and a
+subscription brought in from another system (`imported`), which carries no figure
+because nothing was priced or paid here. The figure is the price after the
+discount; a finished order has a tick and no label, and the label is kept for the
+rows that differ — one still to be paid, one that lapsed, one refunded. **Wallet
+top-ups are not in this list** — a top-up moves money into the wallet rather than buying anything, and it
 is accounted for in the wallet's own ledger. A customer looking for a top-up in
 their order history will find it on `/account/wallet` instead.
 

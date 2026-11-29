@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import { useChoiceCopy } from "@/components/account/commerce/payment-choice";
 import type {
   OrderFulfillment,
   OrderPayment,
@@ -261,10 +262,17 @@ export function PaymentHandoff({ owes, payment }: { owes: boolean; payment: Orde
   );
 }
 
-/** The order's money, line by line, as the order itself records it. */
-export function OrderAmounts({ order }: { order: OrderSummary }) {
+/**
+ * The order's money, line by line, as the order itself records it.
+ *
+ * "To pay" is a line only while there is something to pay. On a settled order
+ * it repeated "Paid" one row above it, and on one that lapsed it named a sum
+ * nobody owes any more.
+ */
+export function OrderAmounts({ order, payable }: { order: OrderSummary; payable: boolean }) {
   const translate = useTranslations("account.commerce");
   const money = useMoney();
+  const copy = useChoiceCopy();
   const amount = (minor: number) => money(minor, order.currency);
 
   const rows: { label: string; value: string }[] = [
@@ -276,9 +284,22 @@ export function OrderAmounts({ order }: { order: OrderSummary }) {
   if (order.walletMinor !== 0) {
     rows.push({ label: translate("breakdown.wallet"), value: `−${amount(order.walletMinor)}` });
   }
-  rows.push({ label: translate("breakdown.external"), value: amount(order.externalMinor) });
+  if (payable) {
+    rows.push({ label: translate("breakdown.external"), value: amount(order.externalMinor) });
+  }
   if (order.paidMinor !== 0) {
     rows.push({ label: translate("order.amounts.paid"), value: amount(order.paidMinor) });
+    if (order.payment) {
+      rows.push({
+        label: translate("order.amounts.method"),
+        value: copy({
+          currency: order.currency,
+          method: order.payment.method,
+          provider: order.payment.provider,
+          recurring: false,
+        }).label,
+      });
+    }
   }
   if (order.refundedMinor !== 0) {
     rows.push({ label: translate("order.amounts.refunded"), value: amount(order.refundedMinor) });

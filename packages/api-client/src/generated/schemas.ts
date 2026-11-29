@@ -11741,6 +11741,20 @@ export const BuyAccountTrafficResetResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -11933,6 +11947,20 @@ export const ChangeAccountTrafficPackageResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -12131,6 +12159,20 @@ export const ReduceAccountDeviceLimitResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -12313,6 +12355,20 @@ export const RemoveAccountSquadAddonResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -12532,6 +12588,20 @@ export const BuyAccountSubscriptionAddonResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -15179,6 +15249,20 @@ export const ConfirmAccountCheckoutResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -15312,6 +15396,20 @@ export const ListAccountOrdersResponse = zod.object({
       paidMinor: zod.int(),
       refundedMinor: zod.int(),
       plan: zod.string(),
+      periodDays: zod
+        .int()
+        .optional()
+        .describe("How long the order's plan line runs: the period bought."),
+      planKind: zod
+        .string()
+        .optional()
+        .describe("The kind of plan the line was sold as, such as trial."),
+      imported: zod
+        .boolean()
+        .optional()
+        .describe(
+          "The order records a subscription brought in from another system; nothing was bought or paid here.",
+        ),
       subscriptionId: zod.string().optional(),
       createdAt: zod.iso.datetime({ offset: true }),
       expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -15449,6 +15547,20 @@ export const GetAccountOrderResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -15634,6 +15746,20 @@ export const RefreshAccountOrderResponse = zod.object({
   paidMinor: zod.int(),
   refundedMinor: zod.int(),
   plan: zod.string(),
+  periodDays: zod
+    .int()
+    .optional()
+    .describe("How long the order's plan line runs: the period bought."),
+  planKind: zod
+    .string()
+    .optional()
+    .describe("The kind of plan the line was sold as, such as trial."),
+  imported: zod
+    .boolean()
+    .optional()
+    .describe(
+      "The order records a subscription brought in from another system; nothing was bought or paid here.",
+    ),
   subscriptionId: zod.string().optional(),
   createdAt: zod.iso.datetime({ offset: true }),
   expiresAt: zod.iso.datetime({ offset: true }).optional(),
@@ -15875,6 +16001,20 @@ export const GetAccountWalletResponse = zod.object({
         paidMinor: zod.int(),
         refundedMinor: zod.int(),
         plan: zod.string(),
+        periodDays: zod
+          .int()
+          .optional()
+          .describe("How long the order's plan line runs: the period bought."),
+        planKind: zod
+          .string()
+          .optional()
+          .describe("The kind of plan the line was sold as, such as trial."),
+        imported: zod
+          .boolean()
+          .optional()
+          .describe(
+            "The order records a subscription brought in from another system; nothing was bought or paid here.",
+          ),
         subscriptionId: zod.string().optional(),
         createdAt: zod.iso.datetime({ offset: true }),
         expiresAt: zod.iso.datetime({ offset: true }).optional(),

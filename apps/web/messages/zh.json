@@ -7687,12 +7687,9 @@
         "pay": "支付 {amount}"
       },
       "orders": {
-        "title": "订单",
         "empty": "暂无订单",
         "emptyDescription": "您购买的所有商品都会连同收据和状态显示在这里。",
-        "paid": "已支付 {amount}",
-        "refunded": "已退款 {amount}",
-        "hasReceipt": "收据"
+        "refunded": "已退款 {amount}"
       },
       "order": {
         "notFound": "未找到此订单",
@@ -7815,7 +7812,8 @@
         "amounts": {
           "title": "金额",
           "paid": "已支付",
-          "refunded": "已退款"
+          "refunded": "已退款",
+          "method": "支付方式"
         },
         "refundStatus": {
           "pending": "已申请退款",
@@ -7826,7 +7824,9 @@
           "unknown": "退款"
         },
         "taxReceipt": "查看收据",
-        "free": "免费"
+        "free": "免费",
+        "importedDescription": "此订阅从之前的服务迁移而来，费用已在那里支付，因此这里没有金额。",
+        "again": "重新下单"
       },
       "wallet": {
         "available": "可用",
@@ -7911,7 +7911,10 @@
         "extension": "续费",
         "upgrade": "升级",
         "downgrade": "降级",
-        "unknown": "套餐变更"
+        "unknown": "套餐变更",
+        "renewal": "自动续订",
+        "trial": "试用期",
+        "imported": "迁移的订阅"
       },
       "renewal": {
         "description": "在订阅到期前，使用钱包余额或已保存的卡自动续费。开启即表示您同意扣款；您可以随时关闭。",

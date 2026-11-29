@@ -6455,6 +6455,12 @@ export interface AccountOrder {
   paidMinor: number;
   refundedMinor: number;
   plan: string;
+  /** How long the order's plan line runs: the period bought. */
+  periodDays?: number;
+  /** The kind of plan the line was sold as, such as trial. */
+  planKind?: string;
+  /** The order records a subscription brought in from another system; nothing was bought or paid here. */
+  imported?: boolean;
   subscriptionId?: string;
   createdAt: string;
   expiresAt?: string;

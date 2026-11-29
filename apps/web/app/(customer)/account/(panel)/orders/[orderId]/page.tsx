@@ -19,13 +19,13 @@ import {
   PaymentHandoff,
   RefundList,
 } from "@/components/account/commerce/order-status";
+import { useOrderTitle } from "@/components/account/commerce/order-title";
 import {
   choiceKey,
   splitChoiceKey,
   useChoiceCopy,
 } from "@/components/account/commerce/payment-choice";
 import { PaymentMethodOption } from "@/components/account/commerce/payment-method-option";
-import { OPERATIONS } from "@/components/account/commerce/plan-card";
 import { useProblemMessage } from "@/components/account/commerce/reasons";
 import { TaxReceiptLink } from "@/components/account/commerce/tax-receipt-link";
 import type {
@@ -50,6 +50,12 @@ const LIVE_PHASES = ["pending", "awaiting_action", "succeeded", "provisioning"];
 
 /** Order states the API will still cancel; anything later has money against it. */
 const CANCELLABLE = ["draft", "pending"];
+
+/** Phases in which a payment is still to be finished somewhere. */
+const PAYING = ["awaiting_action", "pending"];
+
+/** Phases that ended without a purchase, where a payment may still be in flight. */
+const UNSETTLED = ["failed", "cancelled", "expired"];
 
 /**
  * Starts the payment once, on arrival from the checkout.
@@ -93,6 +99,7 @@ export default function OrderPage() {
   const search = useSearchParams();
   const describeProblem = useProblemMessage();
   const payment = useSubmission();
+  const title = useOrderTitle();
 
   const key = `/v1/account/orders/${params.orderId}`;
   const revalidateCommerce = useRevalidateCommerce();
@@ -168,6 +175,11 @@ export default function OrderPage() {
   // Nothing was charged at all: a trial, or a code that took the whole price.
   const free = data.subtotalMinor - data.discountMinor === 0;
   const payable = owes && CANCELLABLE.includes(data.state);
+  const moving = LIVE_PHASES.includes(data.phase);
+  const done = phase === "completed";
+  // The provider is worth asking while the order moves, and after one that
+  // ended unpaid — the case where money left a card and the order never heard.
+  const checkable = !free && (moving || (UNSETTLED.includes(phase) && Boolean(data.payment)));
 
   async function startPayment() {
     setBusy(true);
@@ -241,26 +253,40 @@ export default function OrderPage() {
 
   return (
     <div aria-busy={isValidating || busy} className="animate-step-in space-y-5">
-      <header className="space-y-3 rounded-lg border border-border bg-card p-4">
+      <header className="space-y-3 rounded-xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="truncate font-semibold text-[19px] tracking-[-0.02em]">{data.plan}</h1>
+            <h1 className="font-semibold text-[19px] leading-snug tracking-[-0.02em]">
+              {title(data)}
+            </h1>
             <p className="mt-1 text-[12.5px] text-subtle-foreground">
-              {free
-                ? translate("order.free")
-                : translate(
-                    `operationKinds.${OPERATIONS.includes(data.operation) ? data.operation : "unknown"}`,
-                  )}
+              {data.plan}
               {" · "}
-              <Timestamp value={data.createdAt} />
+              <Timestamp mode="datetime" value={data.createdAt} />
             </p>
           </div>
           <OrderPhaseBadge phase={data.phase} />
         </div>
-        <p className="text-[12.5px] leading-relaxed">
-          {translate(`order.phase.${phase}.description`)}
+        <p className="text-[13px] text-muted-foreground leading-relaxed">
+          {data.imported
+            ? translate("order.importedDescription")
+            : translate(`order.phase.${phase}.description`)}
         </p>
-        <OrderProgress order={data} />
+        {/* The stages are for an order on its way. One that arrived, or never
+            set out, has the sentence above and nothing left to count. */}
+        {(moving || phase === "failed") && <OrderProgress order={data} />}
+        {done && data.subscriptionId && (
+          <Button asChild className="w-full" size="lg">
+            <Link href={`/account/subscriptions/${data.subscriptionId}`}>
+              {translate("order.viewSubscription")}
+            </Link>
+          </Button>
+        )}
+        {(phase === "cancelled" || phase === "expired") && (
+          <Button asChild className="w-full" size="lg">
+            <Link href="/account/store">{translate("order.again")}</Link>
+          </Button>
+        )}
       </header>
 
       {polling.slow && (
@@ -275,70 +301,76 @@ export default function OrderPage() {
           </p>
         </section>
       )}
-      {data.payment ? (
-        <PaymentHandoff owes={owes} payment={data.payment} />
-      ) : (
-        payable && (
-          <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-            <div>
-              <p className="font-semibold text-[13.5px]">{translate("order.payment.title")}</p>
-              <p className="mt-1 text-[12.5px] text-muted-foreground leading-relaxed">
-                {choices.length > 0
-                  ? translate("order.payment.description")
-                  : translate("order.payment.noMethod")}
-              </p>
-            </div>
-            {/* The methods come from the server, priced in this order's
+      {/* Where to finish paying is shown while there is paying to finish. An
+          intent keeps its page's address after it settles, and the card used
+          to stay on a completed order with "Open the payment page" as the
+          screen's main button. */}
+      {data.payment
+        ? PAYING.includes(phase) && <PaymentHandoff owes={owes} payment={data.payment} />
+        : payable && (
+            <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+              <div>
+                <p className="font-semibold text-[13.5px]">{translate("order.payment.title")}</p>
+                <p className="mt-1 text-[12.5px] text-muted-foreground leading-relaxed">
+                  {choices.length > 0
+                    ? translate("order.payment.description")
+                    : translate("order.payment.noMethod")}
+                </p>
+              </div>
+              {/* The methods come from the server, priced in this order's
                 currency, so an arrival from the order list, a reload without the
                 checkout's query string, or a second tab can all still pay. */}
-            {choices.length > 0 && (
-              <OrderMethodPicker
-                choices={choices}
-                chosen={provider}
-                disabled={busy}
-                onChange={setChosenProvider}
-              />
-            )}
-            {saveable && (
-              <label
-                className="flex cursor-pointer items-start gap-3 text-[13px]"
-                htmlFor="order-save-method"
-              >
-                <Checkbox
-                  checked={saveMethod}
-                  id="order-save-method"
-                  className="mt-0.5"
+              {choices.length > 0 && (
+                <OrderMethodPicker
+                  choices={choices}
+                  chosen={provider}
                   disabled={busy}
-                  onCheckedChange={(checked) => setSaveMethod(checked === true)}
+                  onChange={setChosenProvider}
                 />
-                <span className="space-y-0.5">
-                  <span className="block font-medium">{translate("order.payment.saveMethod")}</span>
-                  <span className="block text-muted-foreground text-[12.5px]">
-                    {translate("order.payment.saveMethodHint")}
+              )}
+              {saveable && (
+                <label
+                  className="flex cursor-pointer items-start gap-3 text-[13px]"
+                  htmlFor="order-save-method"
+                >
+                  <Checkbox
+                    checked={saveMethod}
+                    id="order-save-method"
+                    className="mt-0.5"
+                    disabled={busy}
+                    onCheckedChange={(checked) => setSaveMethod(checked === true)}
+                  />
+                  <span className="space-y-0.5">
+                    <span className="block font-medium">
+                      {translate("order.payment.saveMethod")}
+                    </span>
+                    <span className="block text-muted-foreground text-[12.5px]">
+                      {translate("order.payment.saveMethodHint")}
+                    </span>
                   </span>
-                </span>
-              </label>
-            )}
-            {choices.length > 0 && (
-              <Button
-                className="w-full"
-                disabled={busy || !provider}
-                onClick={startPayment}
-                size="lg"
-              >
-                {busy && autoPay
-                  ? translate("order.payment.autoStarting")
-                  : translate("order.payment.start")}
-              </Button>
-            )}
-            {/* Straight from the checkout, whose button already said "Pay": the
+                </label>
+              )}
+              {choices.length > 0 && (
+                <Button
+                  className="w-full"
+                  disabled={busy || !provider}
+                  onClick={startPayment}
+                  size="lg"
+                >
+                  {busy && autoPay
+                    ? translate("order.payment.autoStarting")
+                    : translate("order.payment.start")}
+                </Button>
+              )}
+              {/* Straight from the checkout, whose button already said "Pay": the
                 method is the one chosen there, so the payment starts without a
                 second tap. A card that could be saved is left to the customer,
                 because keeping it is a decision this page still has to ask. */}
-            {autoPay && Boolean(chosenChoice) && !saveable && <AutoStart onStart={startPayment} />}
-          </section>
-        )
-      )}
+              {autoPay && Boolean(chosenChoice) && !saveable && (
+                <AutoStart onStart={startPayment} />
+              )}
+            </section>
+          )}
 
       {/* A payment left half-finished can be started again for as long as the
           order is one the API would still cancel — which is exactly the window in
@@ -352,14 +384,17 @@ export default function OrderPage() {
         </Button>
       )}
 
-      {data.fulfillment && <FulfillmentNote fulfillment={data.fulfillment} />}
+      {/* Provisioning that finished is what "ready" above already says. */}
+      {data.fulfillment && data.fulfillment.status !== "succeeded" && (
+        <FulfillmentNote fulfillment={data.fulfillment} />
+      )}
 
       {/* A free order — a trial — has no sums to show but zeros. */}
       {!free && (
         <section className="space-y-2">
           <SectionLabel>{translate("order.amounts.title")}</SectionLabel>
-          <div className="rounded-lg border border-border bg-card p-4">
-            <OrderAmounts order={data} />
+          <div className="rounded-xl border border-border bg-card p-4">
+            <OrderAmounts order={data} payable={payable} />
           </div>
         </section>
       )}
@@ -376,8 +411,15 @@ export default function OrderPage() {
       )}
 
       <div className="space-y-2">
-        {/* Checking the status asks the payment provider; a free order has none. */}
-        {!free && (
+        {!PAYING.includes(phase) && data.payment?.receiptUrl && (
+          <Button asChild className="w-full" size="lg" variant="outline">
+            <a href={data.payment.receiptUrl} rel="noopener noreferrer" target="_blank">
+              {translate("order.receipt")}
+            </a>
+          </Button>
+        )}
+
+        {checkable && (
           <>
             <Button
               className="w-full"
@@ -395,7 +437,7 @@ export default function OrderPage() {
           </>
         )}
 
-        {data.subscriptionId && (
+        {!done && data.subscriptionId && (
           <Button asChild className="w-full" size="lg" variant="outline">
             <Link href={`/account/subscriptions/${data.subscriptionId}`}>
               {translate("order.viewSubscription")}

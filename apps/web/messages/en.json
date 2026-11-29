@@ -7771,12 +7771,9 @@
         "pay": "Pay {amount}"
       },
       "orders": {
-        "title": "Orders",
         "empty": "No orders yet",
         "emptyDescription": "Everything you buy appears here with its receipt and its state.",
-        "paid": "paid {amount}",
-        "refunded": "refunded {amount}",
-        "hasReceipt": "receipt"
+        "refunded": "refunded {amount}"
       },
       "order": {
         "notFound": "This order was not found",
@@ -7899,7 +7896,8 @@
         "amounts": {
           "title": "Amounts",
           "paid": "Paid",
-          "refunded": "Refunded"
+          "refunded": "Refunded",
+          "method": "Paid with"
         },
         "refundStatus": {
           "pending": "Refund requested",
@@ -7910,7 +7908,9 @@
           "unknown": "Refund"
         },
         "taxReceipt": "Open the receipt",
-        "free": "Free"
+        "free": "Free",
+        "importedDescription": "This subscription was brought over from the previous service. It was paid for there, so there are no amounts here.",
+        "again": "Order again"
       },
       "wallet": {
         "available": "Available",
@@ -7996,7 +7996,10 @@
         "extension": "Renewal",
         "upgrade": "Upgrade",
         "downgrade": "Downgrade",
-        "unknown": "Plan change"
+        "unknown": "Plan change",
+        "renewal": "Automatic renewal",
+        "trial": "Trial",
+        "imported": "Carried-over subscription"
       },
       "renewal": {
         "description": "Renew a subscription automatically before it ends, from your wallet or a saved card. Turning it on is your consent to be charged; you can turn it off at any time.",

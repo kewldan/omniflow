@@ -51,6 +51,16 @@ type OrderSummary struct {
 	FulfillmentAttempts  int
 	FulfillmentErrorCode string
 	FulfillmentUpdatedAt time.Time
+	// PeriodDays is how long the order's plan line runs — the period bought —
+	// as the line recorded it; zero when the order has no plan line.
+	PeriodDays int
+	// PlanKind is the kind of plan the line was sold as: a trial reads as a
+	// trial, not as a purchase that cost nothing.
+	PlanKind string
+	// Imported marks an order that records a subscription brought in from
+	// another system. Nothing was bought or paid here, and a row that said
+	// "purchase, 0.00" about it would be describing a sale that never happened.
+	Imported bool
 }
 
 const orderColumns = `o.id::text, o.state, o.operation, o.currency, o.subtotal_minor, o.discount_minor,
@@ -60,7 +70,9 @@ const orderColumns = `o.id::text, o.state, o.operation, o.currency, o.subtotal_m
 	COALESCE(pi.receipt_metadata ->> 'receiptUrl', ''),
 	COALESCE(fo.status, ''), COALESCE(e.id::text, ''), COALESCE(o.subscription_id::text, ''),
 	COALESCE(fo.attempt_count, 0), COALESCE(fo.last_error_code, ''), fo.updated_at,
-	COALESCE(pi.method, '')`
+	COALESCE(pi.method, ''),
+	COALESCE((ol.snapshot ->> 'durationSeconds')::bigint, 0) / 86400,
+	COALESCE(ol.snapshot ->> 'planKind', ''), COALESCE(ol.snapshot ? 'source', false)`
 
 // orderJoins reaches an order's plan, payment, entitlement, and provisioning.
 //
@@ -153,7 +165,8 @@ func scanOrder(row pgx.Row) (OrderSummary, error) {
 		&summary.RefundedMinor, &summary.CreatedAt, &expiresAt, &summary.PlanName,
 		&summary.PaymentIntentID, &summary.Provider, &summary.PaymentStatus, &summary.CheckoutURL,
 		&summary.ReceiptURL, &summary.FulfillmentStatus, &summary.EntitlementID, &summary.SubscriptionID,
-		&attempts, &summary.FulfillmentErrorCode, &fulfilledAt, &summary.PaymentMethod)
+		&attempts, &summary.FulfillmentErrorCode, &fulfilledAt, &summary.PaymentMethod,
+		&summary.PeriodDays, &summary.PlanKind, &summary.Imported)
 	if err != nil {
 		return OrderSummary{}, err
 	}
