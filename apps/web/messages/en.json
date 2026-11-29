@@ -6357,7 +6357,6 @@
       "manage": "Manage this subscription",
       "name": "Name",
       "renamed": "Name saved",
-      "security": "Access link",
       "rotate": "Issue a new link",
       "rotatePhrase": "NEW LINK",
       "rotateUnconfirmed": "The answer did not arrive. The link may already have been replaced — open the connect screen to fetch the current one before trying again.",
@@ -6397,7 +6396,12 @@
         "card": "from card"
       },
       "tabPending": "Awaiting payment",
-      "tabInactive": "Not active"
+      "tabInactive": "Not active",
+      "changePlan": "Change plan",
+      "planSection": "Plan and devices",
+      "access": "Access",
+      "rename": "Rename",
+      "rotateHint": "If the link got to somebody else. The old one stops working on every device."
     },
     "devices": {
       "title": "Connected devices",
@@ -8125,12 +8129,12 @@
       "discard": "Discard"
     },
     "closeSubscription": {
-      "title": "Close this subscription",
       "warning": "The time this subscription has left is given up and nothing is refunded. Its connection stops working and the slot frees up for another subscription.",
       "action": "Close subscription",
       "phrase": "CLOSE",
       "prompt": "Type CLOSE to confirm",
-      "closed": "The subscription is closed."
+      "closed": "The subscription is closed.",
+      "hint": "The time left is given up and nothing is refunded."
     },
     "trafficReset": {
       "title": "Reset traffic",

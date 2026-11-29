@@ -612,9 +612,24 @@ though it were live. A maintenance notice, when the operator has set one, render
 above everything in the customer's language, with an expected return time when
 one is configured; the operator-facing reason for the maintenance is not shown.
 
-On `/account/subscriptions/{id}` a customer renames the subscription — up to 40
-characters, no control characters, refused rather than silently truncated because
-the label is shown back to them verbatim — and finds the link-rotation control.
+`/account/subscriptions/{id}` is one subscription and everything that can be
+done to it, in this order: its state; what to do about that now; what it
+consists of and where each part is changed; what can be added to it; and the two
+things that take something away.
+
+| Block | What it holds |
+| --- | --- |
+| Summary | The name, with a pencil that renames it in place; the plan; the phase and its date; devices, last connection and traffic |
+| Actions | The dashboard's own order by phase: renewing leads when the end is near or past, connecting when it is not, the order when one is waiting to be paid |
+| Plan and devices | **Change plan** with the current plan beside it, **Devices** with the places taken, the smart subscription, and automatic renewal where the installation offers it |
+| Add-ons | Extra traffic, device slots and servers, a paid traffic reset, the daily plan's pause, giving capacity back — each only where the plan sells it. Out of traffic, this block moves above the menu, because more traffic is the remedy |
+| Access | **Issue a new link**, and **Close subscription** for an additional one |
+
+A rename takes up to 40 characters, no control characters, and is refused
+rather than silently truncated because the label is shown back verbatim. The
+two actions under Access are quiet rows that look like the menu above them; the
+warning is said in full in the confirmation each one opens, which is when it is
+needed, and both still ask for a typed phrase and a recent sign-in.
 
 ### Bringing back an ended subscription
 
