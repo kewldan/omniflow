@@ -898,6 +898,60 @@ func TestCrossSurfaceReferralCountsAgreeAfterAReversal(t *testing.T) {
 	assertAgreement("after one reward is reversed", 3, 2, 20000, 2)
 }
 
+// TestBotReadsAProgrammeThatPaysInDays covers the bot's own reading of the
+// referral programme and of what it earned. Both were written for money: the
+// loader left the day rewards out, so a programme that pays in days read as one
+// that pays nothing, and the summary summed amounts, which are zero on a day
+// reward. The invited friend's welcome and the invitation screen are worded
+// from these two reads.
+func TestBotReadsAProgrammeThatPaysInDays(t *testing.T) {
+	ctx := context.Background()
+	harness := newHarness(t)
+	botStore, _ := crossSurfaceBot(ctx, t, harness, harness.commerceStore(t, crossSurfaceOptions()))
+
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO referral_programs
+		(singleton, enabled, currency, inviter_reward_days, invitee_reward_days)
+		VALUES (true, true, 'RUB', 14, 7)`); err != nil {
+		t.Fatalf("configure the referral programme: %v", err)
+	}
+	program, _, err := botStore.ReferralProgram(ctx)
+	if err != nil {
+		t.Fatalf("read the programme: %v", err)
+	}
+	if program.InviterRewardDays != 14 || program.InviteeRewardDays != 7 {
+		t.Fatalf("the bot reads %d and %d reward days, want 14 and 7",
+			program.InviterRewardDays, program.InviteeRewardDays)
+	}
+
+	inviter := harness.seedReferralAccount(ctx, t, "days")
+	invitee := harness.customer(ctx, t)
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO referral_attributions
+		(referred_user_id, referrer_user_id, code, qualified_at)
+		VALUES ($1::uuid, $2::uuid, $3, now())`,
+		invitee, inviter.customerID, referralCodeFor("days")); err != nil {
+		t.Fatalf("seed attribution: %v", err)
+	}
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO referral_rewards
+		(referred_user_id, beneficiary_user_id, role, order_id, amount_minor, currency, days)
+		VALUES ($1::uuid, $2::uuid, 'inviter', $3::uuid, 0, 'RUB', 14)`,
+		invitee, inviter.customerID, inviter.orderID); err != nil {
+		t.Fatalf("seed a day reward: %v", err)
+	}
+
+	summary, err := botStore.ReferralSummary(ctx, inviter.customerID)
+	if err != nil {
+		t.Fatalf("read the bot summary: %v", err)
+	}
+	if summary.RewardedDays != 14 || summary.RewardedMinor != 0 {
+		t.Fatalf("the bot counts %d days and %d minor earned, want 14 days and no money",
+			summary.RewardedDays, summary.RewardedMinor)
+	}
+	if summary.InviterRewardDays != 14 || summary.InviteeRewardDays != 7 {
+		t.Fatalf("the summary promises %d and %d days, want 14 and 7",
+			summary.InviterRewardDays, summary.InviteeRewardDays)
+	}
+}
+
 // TestCrossSurfaceWithdrawnNewsDisappearsFromBoth is the visibility pair.
 //
 // Taking a post down does not clear `published_at` — deliberately, so

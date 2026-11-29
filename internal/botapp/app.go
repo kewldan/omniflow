@@ -1354,7 +1354,7 @@ func (app *App) referralScreen(ctx context.Context, session commerceContext) Vie
 		app.logError(ctx, "referral lookup failed", "error", err)
 		return app.errorView(session.Locale, routeReferral)
 	}
-	return app.withReferralExtras(referralView(session.Locale, app.identity.get(ctx), summary.Code, summary.Invited),
+	return app.withReferralExtras(referralSummaryView(session.Locale, app.identity.get(ctx), summary),
 		session.Locale, app.gamesEnabled(ctx))
 }
 

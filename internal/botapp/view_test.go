@@ -87,6 +87,74 @@ func TestReferralViewBuildsDeepLink(t *testing.T) {
 	}
 }
 
+// A programme that pays in subscription days has no money to report: the
+// screen words the offer and the earnings in days.
+func TestReferralSummaryViewCountsInDays(t *testing.T) {
+	t.Parallel()
+	view := referralSummaryView(LocaleRussian, "omniflow_bot", ReferralSummary{
+		Code: "ABCDEFGHIJ", Invited: 3, Qualified: 2, RewardedDays: 28, Currency: "RUB", Enabled: true,
+		InviterRewardDays: 14, InviteeRewardDays: 7,
+	})
+	for _, want := range []string{
+		"ABCDEFGHIJ",
+		"Награда пригласившему: <b>14 дней</b>",
+		"Награда приглашённому: <b>7 дней</b>",
+		"Приглашено: <b>3</b>",
+		"Начислено: <b>28 дней</b>",
+	} {
+		if !strings.Contains(view.Text, want) {
+			t.Errorf("the screen is missing %q:\n%s", want, view.Text)
+		}
+	}
+	if strings.Contains(view.Text, "₽") {
+		t.Errorf("a programme that pays in days printed money:\n%s", view.Text)
+	}
+	if got := view.Keyboard.InlineKeyboard[1][0].CopyText.Text; got != "https://t.me/omniflow_bot?start=ref_ABCDEFGHIJ" {
+		t.Fatalf("unexpected referral link: %s", got)
+	}
+}
+
+func TestReferralSummaryViewWordsTheStates(t *testing.T) {
+	t.Parallel()
+	slots := 1
+	paid := referralSummaryView(LocaleEnglish, "omniflow_bot", ReferralSummary{
+		Code: "ABCDEFGHIJ", Invited: 2, Qualified: 2, RewardedMinor: 40000, RewardedDays: 14, Currency: "RUB",
+		Enabled: true, InviterRewardMinor: 20000, RemainingSlots: &slots, TermsURL: "https://example.test/terms",
+	})
+	// Both kinds of reward on one history are both named; a side that is
+	// promised nothing is a dash, not "0".
+	for _, want := range []string{"Inviter reward: <b>200", "Invitee reward: <b>—</b>", " + 14 days", "remaining: <b>1</b>"} {
+		if !strings.Contains(paid.Text, want) {
+			t.Errorf("the screen is missing %q:\n%s", want, paid.Text)
+		}
+	}
+	terms := false
+	for _, buttons := range paid.Keyboard.InlineKeyboard {
+		if buttons[0].URL == "https://example.test/terms" {
+			terms = true
+		}
+	}
+	if !terms {
+		t.Errorf("the published terms are not linked: %#v", paid.Keyboard.InlineKeyboard)
+	}
+
+	// Earned nothing yet: a zero in the unit the programme pays in.
+	fresh := referralSummaryView(LocaleEnglish, "omniflow_bot", ReferralSummary{
+		Code: "ABCDEFGHIJ", Currency: "RUB", Enabled: true, InviterRewardDays: 14, InviteeRewardDays: 7,
+	})
+	if !strings.Contains(fresh.Text, "Earned: <b>0 days</b>") {
+		t.Errorf("a programme in days reports nothing earned as money:\n%s", fresh.Text)
+	}
+
+	// Switched off: the code still works for whoever has it, the promise is gone.
+	off := referralSummaryView(LocaleEnglish, "omniflow_bot", ReferralSummary{
+		Code: "ABCDEFGHIJ", Currency: "RUB", InviterRewardDays: 14,
+	})
+	if strings.Contains(off.Text, "Inviter reward") || !strings.Contains(off.Text, "disabled") {
+		t.Errorf("a disabled programme still promises a reward:\n%s", off.Text)
+	}
+}
+
 func TestLoadViewAutoLinksExactTelegramMatch(t *testing.T) {
 	t.Parallel()
 	store := &fakeIdentityStore{lookupErr: ErrNotLinked}
