@@ -380,7 +380,11 @@ export type WalletEntry = {
   amountMinor: number;
   currency: string;
   occurredAt: string;
-  /** The operator's note on a correction, when they wrote one. */
+  /** What moved the balance: `wallet_topup`, `order`, `promotion`, `gift`, … */
+  source?: string;
+  /** The order behind a movement an order made. */
+  orderId?: string;
+  /** The operator's note on an adjustment made by hand, when they wrote one. */
   reason?: string;
 };
 

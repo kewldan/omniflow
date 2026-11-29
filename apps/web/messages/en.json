@@ -7918,9 +7918,7 @@
         "reserved": "Held for unpaid orders",
         "reservedHint": "An order you have not paid for yet has claimed part of your balance. Paying or cancelling it releases the amount.",
         "ledger": {
-          "title": "History",
-          "empty": "Nothing here yet",
-          "emptyDescription": "Top-ups, purchases, and refunds all appear here as they happen."
+          "title": "History"
         },
         "entryType": {
           "credit": "Added",
@@ -7945,7 +7943,9 @@
           "viaSupport": "Top up through support instead",
           "quickRenewal": "Renewal {amount}",
           "quickShortfall": "Missing {amount}",
-          "window": "You can add up to {amount} more right now."
+          "window": "You can add up to {amount} more right now.",
+          "open": "Top up",
+          "submitAmount": "Add to wallet · {amount}"
         },
         "pending": {
           "title": "Waiting to be paid",
@@ -7967,6 +7967,28 @@
           "tier": "A new loyalty tier is yours — its discounts already apply.",
           "extendedAndCredited": "Your subscription was extended and {amount} was added to your wallet.",
           "squad": "An extra server is open on your subscription until {until}."
+        },
+        "use": {
+          "covers": "Enough to renew for {days, plural, one {# day} other {# days}}.",
+          "part": "It is spent on your next payment — you will pay {amount} less.",
+          "spend": "It is spent on your next payment.",
+          "empty": "The balance is spent when you pay for a subscription. Top-ups, refunds and gifts arrive here."
+        },
+        "renewFromBalance": "Renew from balance",
+        "codeHint": "Codes for days and for balance are entered under {section}",
+        "source": {
+          "wallet_topup": "Top-up",
+          "order": "Order payment",
+          "order_credit": "Unused time credited",
+          "promotion": "Promo code",
+          "gift": "Gift",
+          "referral": "Invited friend",
+          "referral_reward": "Invitation reward withdrawn",
+          "refund": "Top-up refunded",
+          "goods_order": "Order refunded",
+          "operator_credit": "Credited by the service",
+          "operator_debit": "Charged by the service",
+          "customer_merge": "Accounts merged"
         }
       },
       "operationKinds": {
