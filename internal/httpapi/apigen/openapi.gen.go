@@ -7114,6 +7114,9 @@ type AccountOrder struct {
 	} `json:"fulfillment,omitempty"`
 	Id openapi_types.UUID `json:"id"`
 
+	// Imported The order records a subscription brought in from another system; nothing was bought or paid here.
+	Imported *bool `json:"imported,omitempty"`
+
 	// ManualInstructions The operator's transfer instructions, in the customer's language, when the order is paid or payable by manual transfer.
 	ManualInstructions *string `json:"manualInstructions,omitempty"`
 	Operation          string  `json:"operation"`
@@ -7130,9 +7133,15 @@ type AccountOrder struct {
 	// PaymentChoices The methods that can settle this order in its currency, each priced at what the order still owes. Present on the detail response while the order is pending and owes something, so the page can offer a method without depending on the URL the checkout redirected to. Telegram Stars appears only for a customer with a Telegram identity.
 	PaymentChoices *[]AccountPaymentChoice `json:"paymentChoices,omitempty"`
 
+	// PeriodDays How long the order's plan line runs: the period bought.
+	PeriodDays *int `json:"periodDays,omitempty"`
+
 	// Phase The combined payment and provisioning state the panel renders: what the customer is waiting for, rather than which table changed.
 	Phase string `json:"phase"`
 	Plan  string `json:"plan"`
+
+	// PlanKind The kind of plan the line was sold as, such as trial.
+	PlanKind *string `json:"planKind,omitempty"`
 
 	// PreferredProvider The method the checkout recorded, while that checkout is still attached to the order.
 	PreferredProvider *string `json:"preferredProvider,omitempty"`

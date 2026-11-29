@@ -319,6 +319,12 @@ export type OrderSummary = {
   paidMinor: number;
   refundedMinor: number;
   plan: string;
+  /** How long the order's plan line runs: the period bought. */
+  periodDays?: number;
+  /** The kind of plan the line was sold as, such as `trial`. */
+  planKind?: string;
+  /** A subscription brought in from another system; nothing was bought here. */
+  imported?: boolean;
   createdAt: string;
   subscriptionId: string;
   expiresAt?: string;
