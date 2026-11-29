@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/omniflow/omniflow/internal/commerce"
@@ -128,6 +129,34 @@ func (service *Service) RotateSubscriptionLink(
 		return "", nil
 	}
 	return rotated.SubscriptionURL, nil
+}
+
+// UpdateTimezone stores the customer's timezone and nothing else. The panel
+// calls it to adopt the browser's zone for an account still on the UTC every
+// account starts with; going through UpdateProfile would also pin the bot's
+// language, which for a customer on "auto" follows Telegram's.
+func (service *Service) UpdateTimezone(ctx context.Context, customerID, timezone string) (Customer, error) {
+	// LoadLocation reads "" as UTC and "Local" as the server's own zone;
+	// neither is something a customer chose.
+	if timezone == "" || timezone == "Local" {
+		return Customer{}, fmt.Errorf("%w: invalid timezone", ErrInvalidInput)
+	}
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return Customer{}, fmt.Errorf("%w: invalid timezone: %s", ErrInvalidInput, err.Error())
+	}
+	userID, err := parseUUID(customerID)
+	if err != nil {
+		return Customer{}, err
+	}
+	updated, err := dbgen.New(service.pool).UpdateAccountTimezone(ctx, dbgen.UpdateAccountTimezoneParams{
+		UserID: userID, Timezone: timezone,
+	})
+	if err != nil {
+		return Customer{}, ErrNotFound
+	}
+	return Customer{
+		ID: customerID, Locale: updated.Locale, Timezone: updated.Timezone, Status: updated.Status,
+	}, nil
 }
 
 // UpdateProfile stores the customer's locale and timezone.

@@ -97,6 +97,14 @@ SET locale = sqlc.arg(locale), timezone = sqlc.arg(timezone), updated_at = now()
 WHERE id = sqlc.arg(user_id) AND status = 'active'
 RETURNING *;
 
+-- name: UpdateAccountTimezone :one
+-- The customer's timezone alone, leaving the locale and the bot's language
+-- preference as they are. The zone is validated in Go before it reaches here.
+UPDATE users
+SET timezone = sqlc.arg(timezone), updated_at = now()
+WHERE id = sqlc.arg(user_id) AND status = 'active'
+RETURNING *;
+
 -- name: SetBotPreferenceLocale :exec
 -- The bot reads bot_preferences.locale before it reads users.locale, so a
 -- language chosen on the profile screen is written here too; otherwise the

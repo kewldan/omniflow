@@ -64,3 +64,46 @@ func TestProfileLanguageIsWrittenWhereBothSurfacesReadIt(t *testing.T) {
 		t.Fatalf("a refused update changed bot_preferences.locale to %q", botLocale)
 	}
 }
+
+// The panel adopts the browser's zone for an account still on UTC. It must
+// change the zone and nothing else: a customer whose bot follows Telegram's
+// language ("auto") keeps doing so.
+func TestAdoptingATimezoneLeavesTheLanguageAlone(t *testing.T) {
+	ctx := context.Background()
+	harness := newHarness(t)
+	account, err := accountpg.New(harness.pool, accountpg.UnavailablePanel{}, accountpg.Options{Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatalf("build account service: %v", err)
+	}
+	customerID := harness.customer(ctx, t)
+	if _, err = harness.pool.Exec(ctx,
+		`INSERT INTO bot_preferences (user_id, locale) VALUES ($1::uuid, 'auto')`, customerID); err != nil {
+		t.Fatalf("seed preferences: %v", err)
+	}
+	var localeBefore string
+	if err = harness.pool.QueryRow(ctx, `SELECT locale FROM users WHERE id = $1::uuid`, customerID).Scan(&localeBefore); err != nil {
+		t.Fatalf("read locale: %v", err)
+	}
+
+	updated, err := account.UpdateTimezone(ctx, customerID, "Asia/Tashkent")
+	if err != nil {
+		t.Fatalf("update timezone: %v", err)
+	}
+	if updated.Timezone != "Asia/Tashkent" || updated.Locale != localeBefore {
+		t.Fatalf("profile = %+v, want Asia/Tashkent with locale %q", updated, localeBefore)
+	}
+	var botLocale string
+	if err = harness.pool.QueryRow(ctx,
+		`SELECT locale FROM bot_preferences WHERE user_id = $1::uuid`, customerID).Scan(&botLocale); err != nil {
+		t.Fatalf("read preferences: %v", err)
+	}
+	if botLocale != "auto" {
+		t.Fatalf("bot_preferences.locale = %q, want auto", botLocale)
+	}
+
+	for _, zone := range []string{"", "Local", "Not/AZone"} {
+		if _, err = account.UpdateTimezone(ctx, customerID, zone); err == nil {
+			t.Fatalf("timezone %q was accepted", zone)
+		}
+	}
+}

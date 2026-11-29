@@ -5633,8 +5633,11 @@ export const AccountProfileInputLocale = {
   en: "en",
 } as const;
 
+/**
+ * Without a locale only the timezone changes; the language and the bot's language preference stay as they are.
+ */
 export interface AccountProfileInput {
-  locale: AccountProfileInputLocale;
+  locale?: AccountProfileInputLocale;
   timezone: string;
 }
 

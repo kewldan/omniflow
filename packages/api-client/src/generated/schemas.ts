@@ -11358,10 +11358,14 @@ export const UpdateAccountProfileHeader = zod.object({
     .describe("Echoes the token from the current session. Required on every unsafe method."),
 });
 
-export const UpdateAccountProfileBody = zod.object({
-  locale: zod.enum(["ru", "en"]),
-  timezone: zod.string(),
-});
+export const UpdateAccountProfileBody = zod
+  .object({
+    locale: zod.enum(["ru", "en"]).optional(),
+    timezone: zod.string(),
+  })
+  .describe(
+    "Without a locale only the timezone changes; the language and the bot's language preference stay as they are.",
+  );
 
 export const UpdateAccountProfileResponse = zod.object({
   id: zod.uuid(),

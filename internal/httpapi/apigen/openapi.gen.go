@@ -7480,10 +7480,10 @@ type AccountPrivacyConsentsHistoryPurpose string
 // AccountPrivacyRetentionStatus defines model for AccountPrivacy.Retention.Status.
 type AccountPrivacyRetentionStatus string
 
-// AccountProfileInput defines model for AccountProfileInput.
+// AccountProfileInput Without a locale only the timezone changes; the language and the bot's language preference stay as they are.
 type AccountProfileInput struct {
-	Locale   AccountProfileInputLocale `json:"locale"`
-	Timezone string                    `json:"timezone"`
+	Locale   *AccountProfileInputLocale `json:"locale,omitempty"`
+	Timezone string                     `json:"timezone"`
 }
 
 // AccountProfileInputLocale defines model for AccountProfileInput.Locale.

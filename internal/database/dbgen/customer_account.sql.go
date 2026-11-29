@@ -300,3 +300,40 @@ func (q *Queries) UpdateAccountProfile(ctx context.Context, arg UpdateAccountPro
 	)
 	return i, err
 }
+
+const updateAccountTimezone = `-- name: UpdateAccountTimezone :one
+UPDATE users
+SET timezone = $1, updated_at = now()
+WHERE id = $2 AND status = 'active'
+RETURNING id, status, locale, created_at, updated_at, timezone, suspended_at, deleted_at, anonymized_at, retention_until, merged_into, merged_at, last_activity_at, dormant_at, suspension_ends_at
+`
+
+type UpdateAccountTimezoneParams struct {
+	Timezone string      `json:"timezone"`
+	UserID   pgtype.UUID `json:"user_id"`
+}
+
+// The customer's timezone alone, leaving the locale and the bot's language
+// preference as they are. The zone is validated in Go before it reaches here.
+func (q *Queries) UpdateAccountTimezone(ctx context.Context, arg UpdateAccountTimezoneParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateAccountTimezone, arg.Timezone, arg.UserID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.Locale,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Timezone,
+		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.AnonymizedAt,
+		&i.RetentionUntil,
+		&i.MergedInto,
+		&i.MergedAt,
+		&i.LastActivityAt,
+		&i.DormantAt,
+		&i.SuspensionEndsAt,
+	)
+	return i, err
+}
