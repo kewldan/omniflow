@@ -18,7 +18,7 @@ func TestChannelNoticeWarningNamesChannelsAndDeadline(t *testing.T) {
 			{Title: "Private", InviteURL: "tg://resolve?domain=private"},
 		},
 	})
-	if !strings.Contains(view.Text, formatDate(deadline)) {
+	if !strings.Contains(view.Text, formatDate(LocaleEnglish, deadline)) {
 		t.Fatalf("warning does not name the deadline: %s", view.Text)
 	}
 	if !strings.Contains(view.Text, "News &amp; &lt;offers&gt;") {

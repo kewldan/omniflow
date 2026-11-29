@@ -60,7 +60,7 @@ func renewalReminderView(set notices, locale Locale, entitlement Entitlement, da
 			set.text(locale, notice.CodeRenewal, map[string]string{
 				"plan":  html.EscapeString(entitlement.PlanName),
 				"days":  strconv.Itoa(days),
-				"until": formatDate(entitlement.EndsAt),
+				"until": formatDate(locale, entitlement.EndsAt),
 			}),
 		Keyboard: keyboard(rows...),
 	}
@@ -81,8 +81,8 @@ func gracePeriodView(set notices, locale Locale, entitlement Entitlement) View {
 	return View{
 		Text: subscriptionPrefix(locale, entitlement.SubscriptionLabel) +
 			set.text(locale, notice.CodeGrace, map[string]string{
-				"until":      formatDate(entitlement.EndsAt),
-				"graceUntil": formatDate(entitlement.EndsAt.Add(entitlement.GracePeriod)),
+				"until":      formatDate(locale, entitlement.EndsAt),
+				"graceUntil": formatDate(locale, entitlement.EndsAt.Add(entitlement.GracePeriod)),
 			}),
 		Keyboard: keyboard(
 			row(actionButton(text(locale, "menu.renew"), renewAction(entitlement))),

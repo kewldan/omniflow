@@ -76,7 +76,7 @@ func shopItemView(locale Locale, product ShopProduct, quote ShopQuote, quoteFail
 	}
 	body += "\n" + text(locale, "shop.price", formatMoney(quote.PriceMinor, quote.Currency))
 	if !quote.ExpiresAt.IsZero() {
-		body += "\n" + text(locale, "shop.quoteExpiry", formatDate(quote.ExpiresAt))
+		body += "\n" + text(locale, "shop.quoteExpiry", formatDate(locale, quote.ExpiresAt))
 	}
 	return View{Text: body, Keyboard: keyboard(
 		row(actionButton(text(locale, "shop.buyForMe"), "shop-self:"+product.ID)),

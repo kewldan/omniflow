@@ -114,7 +114,7 @@ func giftCodeView(locale Locale, purchase GiftPurchase, order OrderSummary) View
 	body := text(locale, "gift.created") +
 		"\n\n<code>" + html.EscapeString(purchase.Code) + "</code>\n\n" +
 		text(locale, "gift.codeNotice") +
-		"\n" + text(locale, "gift.expires", formatDate(purchase.ExpiresAt))
+		"\n" + text(locale, "gift.expires", formatDate(locale, purchase.ExpiresAt))
 	rows := make([][]models.InlineKeyboardButton, 0, 4)
 	if order.ExternalMinor > 0 {
 		// Unpaid: the code exists but the gift is not deliverable, and saying so
@@ -158,7 +158,7 @@ func giftClaimedView(locale Locale, claimed ClaimedGift) View {
 			row(callbackButton(text(locale, "action.menu"), routeHome)),
 		)}
 	case commercepg.RewardSquadAccess:
-		body += "\n\n" + text(locale, "gift.claimedSquad", formatDate(claimed.EndsAt))
+		body += "\n\n" + text(locale, "gift.claimedSquad", formatDate(locale, claimed.EndsAt))
 		return View{Text: body, Keyboard: keyboard(
 			row(callbackButton(text(locale, "menu.subs"), routeSubscriptions)),
 			row(callbackButton(text(locale, "action.menu"), routeHome)),

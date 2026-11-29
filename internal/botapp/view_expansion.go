@@ -87,7 +87,7 @@ func topUpHistoryView(locale Locale, rows []dbgen.ListWalletTopupsRow) View {
 			amount, state = entry.CreditedMinor, "credited"
 		}
 		fmt.Fprintf(body, "\n• %s · %s · %s", formatMoney(amount, entry.Currency),
-			html.EscapeString(text(locale, "topup.state."+state)), formatDate(entry.CreatedAt.Time))
+			html.EscapeString(text(locale, "topup.state."+state)), formatDate(locale, entry.CreatedAt.Time))
 		if !entry.CreditedAt.Valid && entry.State == "pending" {
 			buttons = append(buttons, row(actionButton(text(locale, "topup.openPending"), "order:"+uuidText(entry.OrderID))))
 		}
@@ -131,7 +131,7 @@ func cartView(locale Locale, cart commercepg.Cart, quote commerce.CartQuote, pla
 	}
 	if remaining := cartExpiry(cart, now); remaining > 0 {
 		body.WriteString("\n")
-		body.WriteString(text(locale, "cart.expires", formatDate(cart.ExpiresAt.Time)))
+		body.WriteString(text(locale, "cart.expires", formatDate(locale, cart.ExpiresAt.Time)))
 	}
 	buttons := make([][]models.InlineKeyboardButton, 0, 5)
 	if quote.Covered() {
@@ -170,7 +170,7 @@ func subscriptionsView(locale Locale, subscriptions []SubscriptionSummary, canAd
 		phase := subscription.Phase(now, 0, 0)
 		fmt.Fprintf(body, "\n\n<b>%s</b>\n%s", html.EscapeString(subscription.Label), phaseLabel(locale, phase))
 		if subscription.Found && !subscription.EndsAt.IsZero() {
-			fmt.Fprintf(body, "\n%s", text(locale, "subs.until", formatDate(subscription.EndsAt)))
+			fmt.Fprintf(body, "\n%s", text(locale, "subs.until", formatDate(locale, subscription.EndsAt)))
 		}
 		buttons = append(buttons, row(actionButton(subscription.Label, "sub:"+subscription.ID)))
 	}
@@ -196,7 +196,7 @@ func subscriptionDetailView(locale Locale, subscription SubscriptionSummary, now
 		body.WriteString(phaseLabel(locale, subscription.Phase(now, 0, 0)))
 		if !subscription.EndsAt.IsZero() {
 			body.WriteString("\n")
-			body.WriteString(text(locale, "subs.until", formatDate(subscription.EndsAt)))
+			body.WriteString(text(locale, "subs.until", formatDate(locale, subscription.EndsAt)))
 		}
 	} else {
 		body.WriteString(text(locale, "life.none"))
@@ -371,7 +371,7 @@ func maintenanceView(locale Locale, state commerce.Maintenance) View {
 	}
 	if !state.ExpectedReturnAt.IsZero() {
 		body.WriteString("\n\n")
-		body.WriteString(text(locale, "maintenance.until", formatDate(state.ExpectedReturnAt)))
+		body.WriteString(text(locale, "maintenance.until", formatDate(locale, state.ExpectedReturnAt)))
 	}
 	return View{
 		Text:     body.String(),

@@ -219,7 +219,7 @@ func (app *App) buyGift(
 	switch {
 	case recipient.Username != "" && recipientWaiting:
 		view.Text += "\n\n" + text(session.Locale, "gift.recipientDeliveryPhantom",
-			html.EscapeString("@"+recipient.Username), formatDate(purchase.ExpiresAt))
+			html.EscapeString("@"+recipient.Username), formatDate(session.Locale, purchase.ExpiresAt))
 	case recipient.Username != "":
 		view.Text += "\n\n" + text(session.Locale, "gift.recipientDelivery", html.EscapeString("@"+recipient.Username))
 	case len(recipient.EmailCiphertext) > 0:

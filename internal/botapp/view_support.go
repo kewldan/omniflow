@@ -69,7 +69,7 @@ func supportListView(locale Locale, tickets []Ticket, supportURL string) View {
 		}
 		lines = append(lines, fmt.Sprintf("• <b>%s</b> · %s · %s%s",
 			html.EscapeString(truncateRunes(subject, 40)), text(locale, "support.status."+ticket.Status),
-			formatDate(ticket.LastMessageAt), unread))
+			formatDate(locale, ticket.LastMessageAt), unread))
 		rows = append(rows, row(actionButton(text(locale, "support.row", truncateRunes(subject, 24), text(locale, "support.status."+ticket.Status), unread), "ticket:"+ticket.ID)))
 	}
 	if safeURL(supportURL) {
@@ -86,7 +86,7 @@ func supportTicketView(locale Locale, ticket Ticket, messages []TicketMessage) V
 	if strings.TrimSpace(subject) == "" {
 		subject = shortID(ticket.ID)
 	}
-	lines := []string{text(locale, "support.ticket", html.EscapeString(truncateRunes(subject, 60)), text(locale, "support.status."+ticket.Status), formatDate(ticket.UpdatedAt)), ""}
+	lines := []string{text(locale, "support.ticket", html.EscapeString(truncateRunes(subject, 60)), text(locale, "support.status."+ticket.Status), formatDate(locale, ticket.UpdatedAt)), ""}
 	blocks := make([]string, len(messages))
 	for index, message := range messages {
 		blocks[index] = ticketMessageBlock(locale, message)
@@ -130,7 +130,7 @@ func ticketMessageBlock(locale Locale, message TicketMessage) string {
 	case "operator":
 		sender = text(locale, "support.messageOperator")
 	}
-	lines := []string{fmt.Sprintf("<b>%s</b> · %s\n%s", sender, formatDate(message.CreatedAt), html.EscapeString(truncateRunes(message.Body, 600)))}
+	lines := []string{fmt.Sprintf("<b>%s</b> · %s\n%s", sender, formatDate(locale, message.CreatedAt), html.EscapeString(truncateRunes(message.Body, 600)))}
 	for _, attachment := range message.Attachments {
 		name := attachment.FileName
 		switch {
