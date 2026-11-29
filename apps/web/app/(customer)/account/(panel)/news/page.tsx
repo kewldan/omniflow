@@ -1,8 +1,9 @@
 "use client";
 
-import { Badge } from "@omniflow/ui/badge";
 import { Button } from "@omniflow/ui/button";
+import { cn } from "@omniflow/ui/lib/utils";
 import { toast } from "@omniflow/ui/toast";
+import { Check, Pin } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import useSWRInfinite from "swr/infinite";
@@ -55,13 +56,16 @@ export default function NewsInboxPage() {
     <div className="animate-step-in space-y-4">
       <SupportAlerts />
 
-      <header className="space-y-1">
+      <header className="flex items-baseline justify-between gap-3">
         <h1 className="font-semibold text-[19px] tracking-[-0.02em]">{translate("news.title")}</h1>
-        <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-          {translate("news.subtitle")}
-        </p>
         {first && (
-          <p className="text-[12.5px] text-subtle-foreground" role="status">
+          <p
+            className={cn(
+              "text-[12.5px]",
+              first.unreadCount > 0 ? "font-medium text-foreground" : "text-subtle-foreground",
+            )}
+            role="status"
+          >
             {translate("news.unread", { count: first.unreadCount })}
           </p>
         )}
@@ -116,13 +120,21 @@ export default function NewsInboxPage() {
   );
 }
 
+/** A read post longer than this is folded to its opening lines. */
+const FOLD_AT = 280;
+
 /**
  * One announcement.
+ *
+ * A post nobody has read yet is shown whole: it is why the customer is here.
+ * One already read folds to its opening lines, so a long update from last
+ * month does not stand between the reader and whatever came before it.
  *
  * Reading is an explicit act here rather than something the page infers from a
  * scroll position. The same `news_reads` row backs the Telegram inbox, so a post
  * marked read here stops being unread there — which is a claim worth only making
- * when the customer actually said so.
+ * when the customer actually said so. Marking it does not fold it: the reader
+ * may still be in the middle of it.
  *
  * A promotional post is labelled as one. The customer consented to receive it and
  * is entitled to see which of these is a service notice and which is an offer,
@@ -132,13 +144,14 @@ function NewsCard({ item, onRead }: { item: NewsItem; onRead: () => Promise<unkn
   const translate = useTranslations("account.support");
   const describeProblem = useSupportProblem();
   const [busy, setBusy] = useState(false);
+  const long = item.body.length > FOLD_AT;
+  const [open, setOpen] = useState(!item.read || !long);
 
   async function markRead() {
     setBusy(true);
     try {
       await apiFetch(`/v1/account/news/${item.id}/read`, { method: "POST" });
       await onRead();
-      toast.success(translate("news.marked"));
     } catch (readError) {
       toast.error(describeProblem(readError));
     } finally {
@@ -147,50 +160,66 @@ function NewsCard({ item, onRead }: { item: NewsItem; onRead: () => Promise<unkn
   }
 
   return (
-    <article className="space-y-2.5 rounded-lg border border-border bg-card p-4">
+    <article
+      className={cn(
+        "space-y-3 rounded-xl border bg-card p-4",
+        item.read ? "border-border" : "border-primary/40",
+      )}
+    >
       {item.coverUrl && (
         // An operator's https image of unknown size: a plain img with a fixed
         // aspect box, lazily loaded and sent without a referrer.
         // biome-ignore lint/performance/noImgElement: operator-hosted image on an unknown host
         <img
           alt=""
-          className="aspect-[2/1] w-full rounded-md object-cover"
+          className="aspect-[2/1] w-full rounded-lg object-cover"
           loading="lazy"
           referrerPolicy="no-referrer"
           src={item.coverUrl}
         />
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {item.featured && <Badge variant="solid">{translate("news.featured")}</Badge>}
-        <Badge variant="outline">
-          <span
-            aria-hidden
-            className="size-2 rounded-full"
-            style={{ backgroundColor: item.categoryColor }}
-          />
-          {item.categoryName}
-        </Badge>
-        {item.class === "marketing" && (
-          <Badge variant="outline">{translate("news.class.marketing")}</Badge>
-        )}
-        {!item.read && (
-          <span className="font-semibold text-[13px] text-accent-foreground">
-            {translate("news.new")}
+      <div className="space-y-1.5">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-subtle-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className="size-2 rounded-full"
+              style={{ backgroundColor: item.categoryColor }}
+            />
+            {item.categoryName}
           </span>
-        )}
-        <time
-          className="ml-auto shrink-0 text-[12px] text-subtle-foreground"
-          dateTime={item.publishedAt}
-        >
-          <Timestamp value={item.publishedAt} />
-        </time>
+          {item.class === "marketing" && <span>· {translate("news.class.marketing")}</span>}
+          <span aria-hidden>·</span>
+          <time dateTime={item.publishedAt}>
+            <Timestamp value={item.publishedAt} />
+          </time>
+          {item.featured && (
+            <span className="ml-auto inline-flex items-center gap-1">
+              <Pin aria-hidden className="size-3.5" />
+              {translate("news.featured")}
+            </span>
+          )}
+        </p>
+        <h2 className="font-semibold text-[17px] leading-snug tracking-[-0.01em]">
+          {!item.read && (
+            <span className="mr-2 inline-block size-2 rounded-full bg-primary align-middle">
+              <span className="sr-only">{translate("news.new")}</span>
+            </span>
+          )}
+          {item.title}
+        </h2>
       </div>
-
-      <h2 className="font-semibold text-[15.5px] leading-snug tracking-[-0.01em]">{item.title}</h2>
       {/* The body is operator-authored plain text. Their paragraph breaks are
           preserved and nothing in it is interpreted as markup. */}
-      <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">{item.body}</p>
-      {item.tags.length > 0 && (
+      <p
+        className={cn(
+          "whitespace-pre-wrap text-[14px] leading-relaxed",
+          !open && "line-clamp-3 text-muted-foreground",
+        )}
+      >
+        {item.body}
+      </p>
+      {open && item.tags.length > 0 && (
         <ul aria-label={translate("news.tags")} className="flex flex-wrap gap-1.5">
           {item.tags.map((tag) => (
             <li className="text-[12.5px] text-muted-foreground" key={tag}>
@@ -200,12 +229,20 @@ function NewsCard({ item, onRead }: { item: NewsItem; onRead: () => Promise<unkn
         </ul>
       )}
 
-      {item.read ? (
-        <p className="text-[12px] text-subtle-foreground">{translate("news.read")}</p>
-      ) : (
-        <Button disabled={busy} onClick={markRead} size="sm" variant="outline">
-          {busy ? translate("news.marking") : translate("news.markRead")}
-        </Button>
+      {(long || !item.read) && (
+        <div className="flex flex-wrap gap-2">
+          {!item.read && (
+            <Button disabled={busy} onClick={markRead} size="sm">
+              <Check aria-hidden />
+              {busy ? translate("news.marking") : translate("news.markRead")}
+            </Button>
+          )}
+          {long && item.read && (
+            <Button aria-expanded={open} onClick={() => setOpen(!open)} size="sm" variant="outline">
+              {translate(open ? "news.less" : "news.more")}
+            </Button>
+          )}
+        </div>
       )}
     </article>
   );

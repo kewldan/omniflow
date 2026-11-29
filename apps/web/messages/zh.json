@@ -7190,14 +7190,11 @@
       },
       "news": {
         "title": "公告",
-        "subtitle": "服务动态、故障通报和计划维护。",
         "empty": "暂无公告",
         "emptyDescription": "服务动态和维护通知将显示在这里。",
         "unread": "{count, plural, =0 {全部已读} =1 {1 条未读} other {# 条未读}}",
         "markRead": "标为已读",
         "marking": "正在标记",
-        "marked": "已标为已读",
-        "read": "已读",
         "new": "新",
         "loadMore": "显示更早的公告",
         "localeNotice": "公告以{language}显示，因为这是面向您发布时所用的语言。",
@@ -7217,7 +7214,9 @@
           "marketing": "促销"
         },
         "featured": "置顶",
-        "tags": "标签"
+        "tags": "标签",
+        "more": "阅读全文",
+        "less": "收起"
       },
       "preferences": {
         "title": "通知",
