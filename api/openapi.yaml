@@ -11018,7 +11018,8 @@ components:
             required: [handle, lastSeen]
             properties:
               handle: {type: string, description: "Opaque reference. Never the hardware identifier."}
-              name: {type: string}
+              name: {type: string, description: "The model as the client reported it — a retail name from an iPhone, a build code such as `SM-S938B` from most Android clients — or the platform when it reported none."}
+              modelName: {type: string, description: "The retail name behind a reported model code, e.g. `Galaxy S25 Ultra`; absent when the report is already a name or the code is not a known one."}
               platform: {type: string}
               osVersion: {type: string, description: "The system version as the client reported it; empty when it did not."}
               app: {type: string, description: "The VPN client and its version, read from its user agent, e.g. `Happ 4.12.0`; empty when the client did not name itself."}

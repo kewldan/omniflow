@@ -24,7 +24,7 @@ omniflow/
 ├── docs/                 Mintlify docs, English at the root, Russian mirror in docs/ru/
 ├── deploy/               migration scripts from Bedolaga, Prometheus/Grafana, proxy configs
 ├── build/                Dockerfiles for the Go image and the web image
-├── tools/                generate.go, schema snapshot, restore and volume drills
+├── tools/                generate.go, schema snapshot, restore and volume drills, device-name table
 ├── compose.yaml          reference deployment: postgres, valkey, api, bot, worker, web
 └── Makefile              dev, generate, atlas-*, schema-snapshot, docs-check, security
 ```

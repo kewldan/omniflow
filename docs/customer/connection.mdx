@@ -240,6 +240,27 @@ subscription's places are lined up: the devices in them, then the free ones as
 dashed outlines that lead to connecting another. Below it: "One link works on
 every device. Disconnecting frees the slot immediately."
 
+The model is shown under the name the device is sold by. An iPhone reports
+"iPhone 15 Pro"; most Android clients report the build's own code — `SM-S938B`,
+`23122PCD1G`, `samsung SM-A546E` — which its owner has never seen. The API
+translates a code it knows into the retail name ("Galaxy S25 Ultra", "POCO X6
+5G") and returns it as `modelName`; the bot's device lists use the same name.
+The names come from the list Google publishes for the Play Store, reduced to a
+table the API embeds, plus a short hand-checked list for Huawei, which that
+list does not carry. Nothing is guessed: a code that is not listed, or that
+several makers use for different devices, is shown as the code. On the
+production list at the time of writing this named 86% of Android devices, and
+90% counting the ones that already reported a name; television boxes with a
+generic model ("Smart TV Pro") are most of the rest. A computer reports no
+model at all, only its system or its own network name.
+
+Refresh the table when new phones stop being recognised:
+
+```bash
+curl -o supported_devices.csv https://storage.googleapis.com/play_public/supported_devices.csv
+python3 tools/device-names.py supported_devices.csv internal/devicenames/play.tsv.gz
+```
+
 ### What is deliberately not shown
 
 There is no hardware identifier and no IP address anywhere on this screen or in

@@ -1,0 +1,12 @@
+# Models the Play Store list does not carry, checked by hand against the
+# maker's own support pages or a certification listing before being added.
+# model<TAB>brand<TAB>name, the same shape as play.tsv.gz.
+ady-lx9	Huawei	HUAWEI Pura 70
+hbn-lx9	Huawei	HUAWEI Pura 70 Pro
+foa-lx9	Huawei	HUAWEI nova 11
+tlr-lx9	Huawei	HUAWEI nova 14
+mga-lx3	Huawei	HUAWEI nova Y70
+mna-lx9	Huawei	HUAWEI P60 Pro
+aqm-lx1	Huawei	HUAWEI Y8p
+dnn-lx9	Honor	HONOR 10X Lite
+bmh-an10	Honor	HONOR 30

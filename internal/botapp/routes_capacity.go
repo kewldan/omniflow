@@ -13,6 +13,7 @@ import (
 	"github.com/omniflow/omniflow/internal/accountcheckout"
 	"github.com/omniflow/omniflow/internal/commerce"
 	"github.com/omniflow/omniflow/internal/commercepg"
+	"github.com/omniflow/omniflow/internal/devicenames"
 	"github.com/omniflow/omniflow/internal/remnawave"
 )
 
@@ -396,10 +397,16 @@ func devicesOverLimitView(locale Locale, subscription SubscriptionSummary, limit
 
 func remoteDeviceLabel(device remnawave.Device) string {
 	parts := make([]string, 0, 2)
-	for _, value := range []*string{device.DeviceModel, device.Platform} {
-		if value != nil && strings.TrimSpace(*value) != "" {
-			parts = append(parts, strings.TrimSpace(*value))
+	if device.DeviceModel != nil && strings.TrimSpace(*device.DeviceModel) != "" {
+		model := strings.TrimSpace(*device.DeviceModel)
+		// The retail name where the client reported a build code.
+		if name := devicenames.Name(model); name != "" {
+			model = name
 		}
+		parts = append(parts, model)
+	}
+	if device.Platform != nil && strings.TrimSpace(*device.Platform) != "" {
+		parts = append(parts, strings.TrimSpace(*device.Platform))
 	}
 	if len(parts) == 0 {
 		return "—"

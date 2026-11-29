@@ -63,7 +63,13 @@ type Connection = {
   clients: Client[];
 };
 
-type Device = { handle: string; name?: string; platform?: string; alias?: string };
+type Device = {
+  handle: string;
+  name?: string;
+  modelName?: string;
+  platform?: string;
+  alias?: string;
+};
 
 /**
  * How long the screen watches for the new device. Shorter than an order's
@@ -310,7 +316,7 @@ export default function ConnectPage() {
           <div className="space-y-1 text-center">
             <p className="font-semibold text-[17px]">{translate("connect.connected")}</p>
             <p className="text-[13px] text-muted-foreground">
-              {arrived.alias || arrived.name || translate("devices.unknown")}
+              {arrived.alias || arrived.modelName || arrived.name || translate("devices.unknown")}
             </p>
           </div>
         ) : (

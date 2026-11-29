@@ -21,7 +21,10 @@ import { deviceFrame } from "@/lib/device-frame";
 
 type Device = {
   handle: string;
+  /** The model as the client reported it; often a build code, "SM-S938B". */
   name?: string;
+  /** The retail name behind that code, "Galaxy S25 Ultra", when it is known. */
+  modelName?: string;
   platform?: string;
   /** The system version as the client reported it. */
   osVersion?: string;
@@ -245,7 +248,10 @@ export function DeviceList({ subscription }: { subscription: AccountSubscription
                       title={translate("devices.rename")}
                       type="button"
                     >
-                      {device.alias || device.name || translate("devices.unknown")}
+                      {device.alias ||
+                        device.modelName ||
+                        device.name ||
+                        translate("devices.unknown")}
                     </button>
                   )}
                   {/* What tells two devices apart: the model, when a name of
@@ -253,7 +259,7 @@ export function DeviceList({ subscription }: { subscription: AccountSubscription
                       client that runs on it. */}
                   <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
                     {[
-                      device.alias && device.name ? device.name : null,
+                      device.alias ? device.modelName || device.name : null,
                       systemLabel(device.platform, device.osVersion),
                       device.app,
                     ]

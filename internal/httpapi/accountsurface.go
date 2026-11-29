@@ -526,6 +526,9 @@ func (handlers *AccountHandlers) listDevices(writer http.ResponseWriter, request
 			"osVersion": device.OSVersion, "app": device.App,
 			"lastSeen": device.LastSeen.Format(time.RFC3339),
 		}
+		if device.ModelName != "" {
+			item["modelName"] = device.ModelName
+		}
 		// A panel that reports no registration time sends the zero instant,
 		// which would read as a device added in the year one.
 		if !device.FirstSeen.IsZero() && device.FirstSeen.Year() > 2000 {

@@ -14,7 +14,14 @@ import { useSubmission } from "@/lib/idempotency";
 import { useProblemMessage } from "./reasons";
 import { type CapacityQuote, ChangePreview } from "./traffic-package";
 
-type Device = { handle: string; name: string; platform: string; alias?: string; lastSeen: string };
+type Device = {
+  handle: string;
+  name: string;
+  modelName?: string;
+  platform: string;
+  alias?: string;
+  lastSeen: string;
+};
 type Option = { deviceLimit: number; excessDevices: number; quote: CapacityQuote };
 type Reduction = {
   available: boolean;
@@ -107,7 +114,9 @@ export function DeviceLimit({
           </p>
           <ul className="list-disc space-y-0.5 pl-5 text-[12.5px] text-muted-foreground">
             {leftOver.map((device) => (
-              <li key={device.handle}>{device.alias || device.name || device.platform}</li>
+              <li key={device.handle}>
+                {device.alias || device.modelName || device.name || device.platform}
+              </li>
             ))}
           </ul>
           <Button asChild size="sm" variant="outline">

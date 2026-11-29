@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-telegram/bot/models"
+	"github.com/omniflow/omniflow/internal/devicenames"
 	"github.com/omniflow/omniflow/internal/remnawave"
 )
 
@@ -133,7 +134,7 @@ func devicesView(locale Locale, devices remnawave.Devices, limit *int) View {
 		if index == 5 {
 			break
 		}
-		name := firstNonEmpty(device.DeviceModel, device.Platform)
+		name := deviceName(device)
 		if name == "" {
 			if locale == LocaleRussian {
 				name = "Неизвестное устройство"
@@ -396,8 +397,20 @@ func listedDevices(devices remnawave.Devices) []remnawave.Device {
 	return devices.Devices
 }
 
+// deviceName is what a device is called in a list: the retail name behind the
+// model code its client reported when that is known ("Galaxy S25 Ultra" for
+// "SM-S938B"), the report itself otherwise, the platform when there is none.
+func deviceName(device remnawave.Device) string {
+	if device.DeviceModel != nil {
+		if name := devicenames.Name(*device.DeviceModel); name != "" {
+			return name
+		}
+	}
+	return firstNonEmpty(device.DeviceModel, device.Platform)
+}
+
 func deviceButtonLabel(index int, device remnawave.Device) string {
-	name := firstNonEmpty(device.DeviceModel, device.Platform)
+	name := deviceName(device)
 	if name == "" {
 		name = fmt.Sprintf("Device %d", index+1)
 	}
