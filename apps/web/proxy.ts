@@ -187,7 +187,7 @@ export function legacyRedirect(
   const segments = pathname.split("/");
   const first = segments[1] ?? "";
   // The previous cabinet's gift links carried the code in the path; the
-  // wallet's redeem form reads it from the query.
+  // redeem form on the rewards screen reads it from the query.
   if (
     (first === "buy" && segments[2] === "gift" && segments[3]) ||
     (first === "gift" && segments[2])
@@ -195,7 +195,7 @@ export function legacyRedirect(
     const code = first === "gift" ? segments[2] : segments[3];
     const query = new URLSearchParams(search);
     query.set("code", decodeURIComponent(code ?? ""));
-    return `/account/wallet?${query}`;
+    return `/account/bonuses?${query}`;
   }
   const keys = Object.keys(table).sort((left, right) => right.length - left.length);
   for (const key of keys) {

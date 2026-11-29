@@ -83,7 +83,7 @@ func (service *Service) mailGift(ctx context.Context, tx pgx.Tx, giftID, locale,
 	if kind != gifts.KindSubscription || what == "" {
 		what = formatAmount(credit, currency)
 	}
-	activate := service.options.PublicURL + "/account/wallet?code=" + url.QueryEscape(code)
+	activate := service.options.PublicURL + "/account/bonuses?code=" + url.QueryEscape(code)
 	if _, err = service.QueueToAddress(ctx, tx, KindGuestGift, "gift-recipient:"+giftID,
 		mailer.GuestGift(string(address), locale, what, message, activate)); err != nil {
 		return err
