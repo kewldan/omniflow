@@ -3797,7 +3797,7 @@ CREATE TABLE public.notification_deliveries (
     subscription_id uuid,
     CONSTRAINT notification_deliveries_class_check CHECK ((class = ANY (ARRAY['transactional'::text, 'marketing'::text]))),
     CONSTRAINT notification_deliveries_failure_count_check CHECK ((failure_count >= 0)),
-    CONSTRAINT notification_deliveries_kind_known CHECK ((kind = ANY (ARRAY['expiry'::text, 'traffic'::text, 'renewal'::text, 'grace'::text, 'recovery'::text, 'payment'::text, 'fulfillment'::text, 'support'::text, 'news'::text, 'announcement'::text, 'incident'::text, 'maintenance'::text, 'marketing'::text, 'referral'::text, 'trial'::text, 'test'::text, 'connection'::text, 'device'::text, 'access'::text, 'reminder'::text, 'loyalty'::text]))),
+    CONSTRAINT notification_deliveries_kind_known CHECK ((kind = ANY (ARRAY['expiry'::text, 'traffic'::text, 'renewal'::text, 'grace'::text, 'recovery'::text, 'payment'::text, 'fulfillment'::text, 'support'::text, 'news'::text, 'announcement'::text, 'incident'::text, 'maintenance'::text, 'marketing'::text, 'referral'::text, 'trial'::text, 'test'::text, 'connection'::text, 'device'::text, 'access'::text, 'reminder'::text, 'loyalty'::text, 'server'::text]))),
     CONSTRAINT notification_deliveries_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'deferred'::text, 'sent'::text, 'failed'::text, 'suppressed'::text])))
 );
 

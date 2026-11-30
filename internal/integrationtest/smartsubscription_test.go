@@ -328,6 +328,12 @@ func TestSmartSubscriptionChoicesAndOutages(t *testing.T) {
 		pending[0].Country != "FI" || !pending[0].Open {
 		t.Fatalf("down notices = %+v, %v", pending, err)
 	}
+	// The bot claims the message under the `server` kind; the schema once
+	// refused it, and every outage notice was dropped.
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO notification_deliveries (user_id, kind, dedupe_key)
+		VALUES ($1::uuid, 'server', $2)`, customerID, pending[0].OutageID+":down"); err != nil {
+		t.Fatalf("claim the outage notice: %v", err)
+	}
 	if err := service.MarkOutageNotice(ctx, pending[0]); err != nil {
 		t.Fatal(err)
 	}
