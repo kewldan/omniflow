@@ -124,7 +124,7 @@ func TestThePreviewAndTheTestSendRenderTheSameThing(t *testing.T) {
 	service := newOperations(t, harness)
 	actor := harness.operator(ctx, t, "preview@example.test")
 
-	body := "Renewing <b>{plan}</b> — {days} days left, valid to {until}."
+	body := "Renewing <b>{plan}</b> {when} — {days} days left, valid to {until}."
 	preview, err := service.PreviewNotice(ctx, "renewal", "en", body)
 	if err != nil {
 		t.Fatalf("preview: %v", err)

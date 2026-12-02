@@ -21,3 +21,7 @@ e069e0b2825918ad6382ac8a2fd17f3e417f5c8b:internal/integrationtest/planoptions_te
 # Synthetic PayHot credentials in a unit test ("*_synthetic").
 a3abcff8efe9e73b38ce6d513b31a846b50274a5:internal/payments/payhot_test.go:generic-api-key:27
 a3abcff8efe9e73b38ce6d513b31a846b50274a5:internal/payments/payhot_test.go:generic-api-key:41
+
+# Smart subscription sticky key in a unit test: the short subscription id the
+# server choice is hashed from, a made-up value that authenticates nothing.
+ab44af5ed655ecbbefdedf914b8ea438d8d880b2:internal/smartsub/smartsub_test.go:generic-api-key:432
