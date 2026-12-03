@@ -180,8 +180,11 @@ func (service *Service) resolveTarget(
 	if len(targets) == 0 {
 		return "", nil
 	}
+	// "A new subscription" is honoured only where nothing could be filled
+	// instead: with a lapsed or empty slot the purchase goes there and keeps
+	// the link the customer's apps already use.
 	if purchase && multi && request.NewSubscription {
-		return "", nil
+		return EmptySlot(targets, service.clock()), nil
 	}
 	if multi && len(targets) > 1 {
 		return "", ErrSubscriptionTargetRequired
@@ -243,6 +246,13 @@ func (service *Service) Update(
 		}
 		if request.NewSubscription != nil && *request.NewSubscription {
 			target = ""
+			if commerce.TargetsNewSubscription(session.Operation) {
+				targets, targetErr := service.store.SubscriptionTargets(ctx, customerID, locale)
+				if targetErr != nil {
+					return CheckoutView{}, targetErr
+				}
+				target = EmptySlot(targets, service.clock())
+			}
 		}
 		if target != "" {
 			if err = service.assertOwnsSubscription(ctx, customerID, locale, target); err != nil {

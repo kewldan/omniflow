@@ -97,7 +97,11 @@ func ClassifyChange(plan PlanPricing, held HeldPlan) string {
 //     plan dearer than one and cheaper than another is honestly both, and the
 //     target picker resolves which one it applies to.
 //   - `purchase` is additionally offered when the policy allows one more
-//     subscription, so a multi-subscription customer can open another.
+//     subscription, so a multi-subscription customer can open another. It
+//     comes last: a surface makes the first operation its main button and the
+//     plan page's default, and a customer who holds the plan and taps the main
+//     button means to keep it, not to be sold a second subscription with a new
+//     link beside the one their apps already use.
 //
 // The answer is advisory: ValidateOperation, the concurrency cap, and the
 // subscription count are re-checked inside order creation under a lock this
@@ -106,9 +110,6 @@ func OfferedOperations(plan PlanPricing, state OperationContext) []string {
 	operations := make([]string, 0, 4)
 	if len(state.Held) == 0 {
 		return append(operations, "purchase")
-	}
-	if state.AdditionalAllowed {
-		operations = append(operations, "purchase")
 	}
 	offered := map[string]bool{}
 	for _, held := range state.Held {
@@ -121,6 +122,9 @@ func OfferedOperations(plan PlanPricing, state OperationContext) []string {
 		if offered[change] {
 			operations = append(operations, change)
 		}
+	}
+	if state.AdditionalAllowed {
+		operations = append(operations, "purchase")
 	}
 	return operations
 }

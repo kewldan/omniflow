@@ -7511,6 +7511,7 @@
       },
       "operations": {
         "purchase": "Buy",
+        "additional": "Another subscription",
         "extension": "Extend",
         "upgrade": "Upgrade",
         "downgrade": "Move down",
@@ -7677,7 +7678,6 @@
         "operation": "What this does",
         "target": "Which subscription",
         "targetHint": "You hold more than one subscription, so say which this applies to. Nothing is changed until you confirm.",
-        "targetNew": "Open a new subscription",
         "replaces": "Starting this will discard the purchase of {plan} you left unfinished.",
         "start": "Continue",
         "terms": "Terms of service",

@@ -7438,6 +7438,7 @@
       },
       "operations": {
         "purchase": "购买",
+        "additional": "再开一个订阅",
         "extension": "延长",
         "upgrade": "升级",
         "downgrade": "降级",
@@ -7593,7 +7594,6 @@
         "operation": "操作内容",
         "target": "选择订阅",
         "targetHint": "您有多个订阅，请选择此操作适用的订阅。确认之前不会有任何更改。",
-        "targetNew": "开通新订阅",
         "replaces": "开始此操作将放弃您未完成的 {plan} 购买。",
         "start": "继续",
         "terms": "服务条款",

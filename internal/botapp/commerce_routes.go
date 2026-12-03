@@ -306,7 +306,10 @@ func (app *App) paymentMethodScreen(ctx context.Context, session commerceContext
 // an expired subscription revives that subscription with an extension instead
 // of opening a slot beside it: every expiry would otherwise mint a new
 // subscription, a new Remnawave user, and a new link, until the account hit its
-// concurrency limit and could buy nothing at all. `forceNew` is the "Add a
+// concurrency limit and could buy nothing at all. A purchase of another plan,
+// or by a customer whose subscription was carried over with no entitlement,
+// fills the lowest lapsed or empty slot for the same reason: the customer's
+// apps keep refreshing that slot's link. `forceNew` is the "Add a
 // subscription" path, the one place a new slot is what was asked for.
 func (app *App) checkoutTarget(ctx context.Context, session commerceContext, plan Plan, operation, subscriptionID string, forceNew bool) (string, string, error) {
 	if subscriptionID != "" {
@@ -323,10 +326,11 @@ func (app *App) checkoutTarget(ctx context.Context, session commerceContext, pla
 		if err != nil {
 			return "", operation, err
 		}
-		if revive := expiredSubscriptionOfPlan(subscriptions, plan.PlanID, time.Now().UTC()); revive != "" {
+		now := time.Now().UTC()
+		if revive := expiredSubscriptionOfPlan(subscriptions, plan.PlanID, now); revive != "" {
 			return revive, "extension", nil
 		}
-		return "", operation, nil
+		return lapsedSubscription(subscriptions, now), operation, nil
 	}
 	primary, err := app.customers.PrimarySubscription(ctx, session.Customer.ID, session.Locale)
 	if errors.Is(err, ErrSubscriptionNotFound) {
@@ -350,6 +354,19 @@ func expiredSubscriptionOfPlan(subscriptions []SubscriptionSummary, planID strin
 			continue
 		}
 		if subscription.Phase(now, 0, 0) == commerce.PhaseExpired {
+			return subscription.ID
+		}
+	}
+	return ""
+}
+
+// lapsedSubscription is the slot a purchase fills instead of opening a new
+// one, or "" when every subscription still has time left: the lowest one with
+// nothing in force on it — no entitlement at all, or one that has run out. It
+// is the bot's side of accountcheckout.EmptySlot.
+func lapsedSubscription(subscriptions []SubscriptionSummary, now time.Time) string {
+	for _, subscription := range subscriptions {
+		if !subscription.Found || !commerce.EntitlementLive(subscription.Status, subscription.EndsAt, now) {
 			return subscription.ID
 		}
 	}

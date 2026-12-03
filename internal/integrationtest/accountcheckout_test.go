@@ -407,3 +407,79 @@ func TestOrderHistoryIsScopedToItsOwner(t *testing.T) {
 		t.Fatalf("the owner lost access to their own order: %v", err)
 	}
 }
+
+// TestAPurchaseFillsALapsedSubscriptionInsteadOfOpeningAnother is the
+// production incident of 3 December 2026. A customer carried over from
+// Bedolaga with a lapsed subscription bought three months on the web, picked
+// "a new subscription", and got a second Remnawave user with a new link while
+// every device kept refreshing the old one and reporting it expired.
+//
+// With a lapsed or empty slot a purchase goes there, whether the customer
+// asked for "a new subscription" when opening the checkout or switched to it
+// afterwards; a new slot is opened only beside subscriptions that are all
+// still running.
+func TestAPurchaseFillsALapsedSubscriptionInsteadOfOpeningAnother(t *testing.T) {
+	harness := newHarness(t)
+	ctx := context.Background()
+	store := harness.commerceStore(t, testOptions())
+	service := newAccountCheckout(t, harness, store)
+	planVersionID := harness.catalog(ctx, t, "refill-plan", 49900)
+
+	// Carried over: a subscription row with no entitlement at all.
+	carriedCustomer := harness.customer(ctx, t)
+	carried := harness.seedSubscription(ctx, t, carriedCustomer, 1)
+	view, err := service.Open(ctx, carriedCustomer, "ru", accountcheckout.OpenRequest{
+		PlanVersionID: planVersionID, Operation: "purchase", NewSubscription: true,
+	})
+	if err != nil {
+		t.Fatalf("open purchase: %v", err)
+	}
+	if view.SubscriptionID != carried || view.NewSubscription {
+		t.Fatalf("the purchase targeted %q (new=%v), want the carried subscription %q", view.SubscriptionID, view.NewSubscription, carried)
+	}
+
+	// Lapsed: a subscription whose entitlement ran out. Switching an open
+	// checkout to "a new subscription" lands on it as well.
+	lapsedCustomer := harness.customer(ctx, t)
+	running := harness.seedSubscription(ctx, t, lapsedCustomer, 1)
+	harness.seedSubscriptionEntitlement(ctx, t, lapsedCustomer, running, planVersionID, "active", "30 days")
+	lapsed := harness.seedSubscription(ctx, t, lapsedCustomer, 2)
+	harness.seedSubscriptionEntitlement(ctx, t, lapsedCustomer, lapsed, planVersionID, "expired", "-2 days")
+	if _, err = service.Open(ctx, lapsedCustomer, "ru", accountcheckout.OpenRequest{
+		PlanVersionID: planVersionID, Operation: "purchase", SubscriptionID: lapsed,
+	}); err != nil {
+		t.Fatalf("open purchase on the lapsed slot: %v", err)
+	}
+	yes := true
+	view, err = service.Update(ctx, lapsedCustomer, "ru", accountcheckout.UpdateRequest{NewSubscription: &yes})
+	if err != nil {
+		t.Fatalf("switch to a new subscription: %v", err)
+	}
+	if view.SubscriptionID != lapsed {
+		t.Fatalf("switching to a new subscription targeted %q, want the lapsed one %q", view.SubscriptionID, lapsed)
+	}
+	order, err := service.ConfirmCheckout(ctx, lapsedCustomer, "ru")
+	if err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if got := harness.text(ctx, t, `SELECT subscription_id::text FROM orders WHERE id = $1::uuid`, order.ID); got != lapsed {
+		t.Fatalf("the order was placed on %q, want the lapsed subscription %q", got, lapsed)
+	}
+	if got := harness.count(ctx, t, `SELECT count(*) FROM subscriptions WHERE user_id = $1::uuid`, lapsedCustomer); got != 2 {
+		t.Fatalf("the customer has %d subscriptions, want the two they had", got)
+	}
+
+	// Everything running: "a new subscription" is what it says.
+	busyCustomer := harness.customer(ctx, t)
+	busy := harness.seedSubscription(ctx, t, busyCustomer, 1)
+	harness.seedSubscriptionEntitlement(ctx, t, busyCustomer, busy, planVersionID, "active", "30 days")
+	view, err = service.Open(ctx, busyCustomer, "ru", accountcheckout.OpenRequest{
+		PlanVersionID: planVersionID, Operation: "purchase", NewSubscription: true,
+	})
+	if err != nil {
+		t.Fatalf("open additional purchase: %v", err)
+	}
+	if view.SubscriptionID != "" || !view.NewSubscription {
+		t.Fatalf("an additional subscription beside a running one targeted %q (new=%v)", view.SubscriptionID, view.NewSubscription)
+	}
+}

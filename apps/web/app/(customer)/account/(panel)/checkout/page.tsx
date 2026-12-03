@@ -649,7 +649,10 @@ function TargetPicker({
         {translate("checkout.target.title")}
       </legend>
       <div className="space-y-2">
-        {checkout.operation === "purchase" && (
+        {/* A lapsed or empty slot is where a purchase goes, so "a new
+            subscription" is offered only when there is none: the server puts
+            the purchase in that slot either way. */}
+        {checkout.operation === "purchase" && targets.length === 0 && (
           <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card p-3 has-[:checked]:border-primary">
             <Radio
               checked={checkout.newSubscription}
