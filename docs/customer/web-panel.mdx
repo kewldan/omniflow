@@ -759,15 +759,20 @@ no longer pay for. An equal price is an upgrade, not a refusal. `upgrade` and
 `downgrade` appear only when the plan version's policy is not `forbid`; with
 several live subscriptions a plan is judged against each and may be both, and
 the target picker resolves which one it applies to. `purchase` is offered
-alongside when the policy allows one more subscription. A plan that offers
+after them when the policy allows one more subscription, labelled **Another
+subscription**, so the main button of a plan the customer holds renews it. A plan that offers
 nothing — the customer holds something and this plan forbids being moved to —
 carries `subscription_limit_reached`.
 
 A `purchase` never targets a subscription that still has time left. It schedules
 from now and supersedes what is there, so aimed at a live subscription it would
-throw the remaining time away; the plan page and the checkout list only empty
-slots — an unpaid or lapsed subscription — beside "a new subscription", and
-`POST /checkout` refuses the rest with `422 operation_forbidden`. Under a
+throw the remaining time away, and `POST /checkout` refuses it with
+`422 operation_forbidden`. With an empty slot — an unpaid or lapsed
+subscription, or one carried over with no entitlement — the plan page and the
+checkout list only those slots, the first one chosen, and offer "a new
+subscription" only when there is none; the server puts the purchase in the slot
+even when a new subscription is asked for, so the customer keeps the link their
+apps already use. Under a
 single-subscription setting a purchase against a live subscription is refused
 the same way; the catalogue offers `extension` there instead.
 

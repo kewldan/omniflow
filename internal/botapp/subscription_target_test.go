@@ -30,6 +30,24 @@ func TestExpiredSubscriptionOfPlanRevivesOnlyAMatchingLapsedOne(t *testing.T) {
 	}
 }
 
+func TestLapsedSubscriptionIsTheLowestSlotWithNothingInForce(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	running := SubscriptionSummary{ID: "running", Found: true, PlanID: "pro", Status: "active", EndsAt: now.Add(48 * time.Hour)}
+	paused := SubscriptionSummary{ID: "paused", Found: true, PlanID: "pro", Status: "paused", EndsAt: now.Add(-time.Hour)}
+	expired := SubscriptionSummary{ID: "expired", Found: true, PlanID: "basic", Status: "expired", EndsAt: now.Add(-72 * time.Hour)}
+	carried := SubscriptionSummary{ID: "carried", Found: false}
+	if got := lapsedSubscription([]SubscriptionSummary{running, paused}, now); got != "" {
+		t.Fatalf("with every subscription running a purchase opens a new one, got %q", got)
+	}
+	if got := lapsedSubscription([]SubscriptionSummary{running, expired}, now); got != "expired" {
+		t.Fatalf("an expired subscription of another plan must be filled, got %q", got)
+	}
+	if got := lapsedSubscription([]SubscriptionSummary{carried, expired}, now); got != "carried" {
+		t.Fatalf("a subscription carried over with no entitlement must be filled first, got %q", got)
+	}
+}
+
 func TestHomeKeyboardOffersToRestoreALapsedSubscription(t *testing.T) {
 	t.Parallel()
 	menu := MenuState{CommerceEnabled: true, RecoverSubscriptionID: "sub-1"}

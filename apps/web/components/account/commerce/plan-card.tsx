@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useId, useState } from "react";
 
+import { OPERATIONS, operationLabel } from "@/components/account/commerce/operation-label";
 import { ownPeriodDays, periodSaving, SAVING_SHOWN } from "@/components/account/commerce/periods";
 import { useIneligibility } from "@/components/account/commerce/reasons";
 import type { PlanOffer } from "@/components/account/commerce/types";
@@ -29,8 +30,8 @@ import { currencyExponent, formatMoney } from "@/lib/money";
 /** The billing periods the catalogue can carry, from `plan_versions`. */
 const PERIODS = ["none", "day", "week", "month", "quarter", "half_year", "year", "custom"];
 
-/** The lifecycle operations `applyEligibility` can offer. */
-export const OPERATIONS = ["purchase", "extension", "upgrade", "downgrade"];
+// Re-exported for the screens that already import them from here.
+export { OPERATIONS, operationLabel };
 
 /**
  * Names the period a plan covers.
@@ -283,9 +284,7 @@ export function PlanCard({
               >
                 {plan.kind === "trial" && operation === "purchase"
                   ? translate("operations.activate")
-                  : translate(
-                      `operations.${OPERATIONS.includes(operation) ? operation : "unknown"}`,
-                    )}
+                  : translate(`operations.${operationLabel(operation, plan.operations)}`)}
                 {/* The button says what it costs: the figure the customer just
                     chose a tile for, on the control that spends it. */}
                 {index === 0 && price.amountMinor > 0 && (

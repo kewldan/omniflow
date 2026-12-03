@@ -225,7 +225,8 @@ APP_MAX_SUBSCRIPTIONS_PER_CUSTOMER=3
 </Warning>
 
 A plan can narrow the limit further with its own per-customer cap, set through the API. With several
-subscriptions the customer gets a switcher, every purchase and add-on names its target, each
+subscriptions the customer gets a switcher, every purchase and add-on names its target, a purchase
+reuses a lapsed subscription (and its link) before it opens another, each
 subscription can be renamed, and reminders name the subscription they are about. Wallet, trial,
 promotions, and referrals stay per customer. A customer can close any subscription except the first
 from its web page; the time left is given up and nothing is refunded. Turning the switch off later

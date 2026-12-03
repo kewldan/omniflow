@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import useSWR from "swr";
 
-import { OPERATIONS, PlanSpecs, usePeriodLabel } from "@/components/account/commerce/plan-card";
+import { operationLabel, PlanSpecs, usePeriodLabel } from "@/components/account/commerce/plan-card";
 import { useIneligibility, useProblemMessage } from "@/components/account/commerce/reasons";
 import {
   type CheckoutView,
@@ -102,11 +102,15 @@ export default function PlanPage() {
   const canOpenNew = selected === "purchase";
   // A purchase never targets a subscription that still has time left: those
   // are what extension, upgrade, and downgrade are for, and the server refuses
-  // a purchase aimed at one. Only an empty slot — an unpaid or lapsed
-  // subscription — is offered alongside "a new subscription".
+  // a purchase aimed at one. An empty slot — an unpaid or lapsed subscription —
+  // is where a purchase goes, and "a new subscription" is not offered beside
+  // it: the lapsed one keeps the link the customer's apps already refresh,
+  // and a second one would leave every device reporting an expired
+  // subscription. The server applies the same rule.
   const subscriptions = (overview?.subscriptions ?? []).filter(
     (subscription) => !canOpenNew || UNHELD_PHASES.includes(subscription.phase),
   );
+  const chosenTarget = target || (canOpenNew ? (subscriptions[0]?.id ?? "") : "");
   // The picker exists only where there is genuinely a choice. An installation
   // running one subscription per customer has nothing to ask, and asking anyway
   // would add a step whose only possible answer is the one already on screen.
@@ -121,11 +125,11 @@ export default function PlanPage() {
     try {
       const opened = await apiFetch<CheckoutView>("/v1/account/checkout", {
         body: JSON.stringify({
-          newSubscription: asksForTarget ? onlyNew || target === "new" : false,
+          newSubscription: asksForTarget ? onlyNew : false,
           operation: selected,
           periodDays: chosenPeriod?.days ?? 0,
           planVersionId: params.planVersionId,
-          subscriptionId: asksForTarget && !onlyNew && target !== "new" ? target : "",
+          subscriptionId: asksForTarget && !onlyNew ? chosenTarget : "",
         }),
         method: "POST",
       });
@@ -299,9 +303,7 @@ export default function PlanPage() {
                       onChange={() => setOperation(candidate)}
                       value={candidate}
                     />
-                    {translate(
-                      `operations.${OPERATIONS.includes(candidate) ? candidate : "unknown"}`,
-                    )}
+                    {translate(`operations.${operationLabel(candidate, offered)}`)}
                   </label>
                 ))}
               </div>
@@ -317,17 +319,9 @@ export default function PlanPage() {
                 {translate("plan.targetHint")}
               </p>
               <div className="space-y-2">
-                {canOpenNew && (
-                  <TargetOption
-                    checked={target === "new"}
-                    label={translate("plan.targetNew")}
-                    onSelect={() => setTarget("new")}
-                    value="new"
-                  />
-                )}
                 {subscriptions.map((subscription) => (
                   <TargetOption
-                    checked={target === subscription.id}
+                    checked={chosenTarget === subscription.id}
                     description={subscription.plan}
                     key={subscription.id}
                     label={subscription.label}

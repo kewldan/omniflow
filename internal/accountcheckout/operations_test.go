@@ -38,8 +38,11 @@ func TestOfferedOperationsFollowsTheHeldPlanAndItsPrice(t *testing.T) {
 		{"a cheaper plan: downgrade", lite, holdsBasic, []string{"downgrade"}},
 		{"an equal price: upgrade, not a limit refusal", same, holdsBasic, []string{"upgrade"}},
 		{"a plan whose policy forbids both: nothing", locked, holdsBasic, []string{}},
-		{"multi: a plan between two held is both", mid, multi, []string{"purchase", "upgrade", "downgrade"}},
-		{"multi: the held plan is extension, and a downgrade from the other", basic, multi, []string{"purchase", "extension", "downgrade"}},
+		{"multi: a plan between two held is both, another subscription last", mid, multi, []string{"upgrade", "downgrade", "purchase"}},
+		{"multi: the held plan is extension first, another subscription last", basic, multi, []string{"extension", "downgrade", "purchase"}},
+		{"multi, one held: keeping it is the main action, another subscription last", basic, OperationContext{
+			Subscriptions: 1, AdditionalAllowed: true, Held: holdsBasic.Held,
+		}, []string{"extension", "purchase"}},
 		{"multi with no room: no purchase", pro, OperationContext{
 			Subscriptions: 2, Held: multi.Held,
 		}, []string{"extension", "upgrade"}},
@@ -75,6 +78,33 @@ func TestTargetLiveJudgesStatusAndEnd(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			if got := TargetLive(testCase.target, now); got != testCase.want {
 				t.Fatalf("TargetLive = %v, want %v", got, testCase.want)
+			}
+		})
+	}
+}
+
+func TestEmptySlotIsTheLowestSubscriptionWithNothingInForce(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	live := SubscriptionTarget{ID: "live", Status: "active", EndsAt: now.Add(48 * time.Hour)}
+	paused := SubscriptionTarget{ID: "paused", Status: "paused", EndsAt: now.Add(-time.Hour)}
+	lapsed := SubscriptionTarget{ID: "lapsed", Status: "active", EndsAt: now.Add(-time.Hour)}
+	carried := SubscriptionTarget{ID: "carried"}
+	cases := []struct {
+		name    string
+		targets []SubscriptionTarget
+		want    string
+	}{
+		{"nothing held: no slot to fill", nil, ""},
+		{"every subscription still running: a new slot", []SubscriptionTarget{live, paused}, ""},
+		{"a lapsed subscription is filled", []SubscriptionTarget{live, lapsed}, "lapsed"},
+		{"one carried over with no entitlement is filled", []SubscriptionTarget{carried}, "carried"},
+		{"the lowest slot wins", []SubscriptionTarget{live, carried, lapsed}, "carried"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := EmptySlot(testCase.targets, now); got != testCase.want {
+				t.Fatalf("EmptySlot = %q, want %q", got, testCase.want)
 			}
 		})
 	}
