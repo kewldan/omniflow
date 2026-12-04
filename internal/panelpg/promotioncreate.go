@@ -45,6 +45,9 @@ type NewPromotion struct {
 	// DiscountCooldownDays, when set, refuses a customer who had any discount
 	// in that many days: "a discount at most once in sixty days".
 	DiscountCooldownDays int32 `json:"discountCooldownDays,omitempty"`
+	// MinimumPeriodDays, when set, holds a discount to orders for at least that
+	// many days: "a year for less" without the same share off a month.
+	MinimumPeriodDays int32 `json:"minimumPeriodDays,omitempty"`
 }
 
 var promotionKinds = map[string]bool{
@@ -97,6 +100,9 @@ func (promotion NewPromotion) validate() error {
 	if promotion.DiscountCooldownDays < 0 || promotion.DiscountCooldownDays > commerce.MaxDiscountCooldownDays {
 		return ErrValidaton
 	}
+	if promotion.MinimumPeriodDays < 0 || promotion.MinimumPeriodDays > commerce.MaxMinimumPeriodDays {
+		return ErrValidaton
+	}
 	for _, code := range promotion.Codes {
 		if _, err := commerce.NormalizePromoCode(code); err != nil {
 			return ErrValidaton
@@ -114,10 +120,14 @@ func (service *Service) CreatePromotion(ctx context.Context, promotion NewPromot
 	if err := promotion.validate(); err != nil {
 		return Promotion{}, err
 	}
-	eligibility := json.RawMessage("{}")
+	rules := map[string]any{}
 	if promotion.DiscountCooldownDays > 0 {
-		eligibility, _ = json.Marshal(map[string]any{commerce.EligibilityDiscountCooldownDays: promotion.DiscountCooldownDays})
+		rules[commerce.EligibilityDiscountCooldownDays] = promotion.DiscountCooldownDays
 	}
+	if promotion.MinimumPeriodDays > 0 {
+		rules[commerce.EligibilityMinimumPeriodDays] = promotion.MinimumPeriodDays
+	}
+	eligibility, _ := json.Marshal(rules)
 	var created Promotion
 	err := service.inTx(ctx, func(queries *dbgen.Queries) error {
 		row, txErr := queries.CreatePromotion(ctx, dbgen.CreatePromotionParams{

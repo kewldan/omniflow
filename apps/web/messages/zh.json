@@ -2261,6 +2261,9 @@
         "cooldown": "折扣间隔（天）",
         "noCooldown": "不限制",
         "cooldownHint": "在这么多天内享受过任何折扣的客户（任何代码或优惠，或迁移前在旧机器人中）不能使用此折扣。",
+        "minimumPeriod": "仅限一次支付至少（天）",
+        "anyPeriod": "任意周期",
+        "minimumPeriodHint": "仅当客户一次性支付至少该天数时折扣才生效。例如填 360，则只有年付享受折扣，月付保持原价。",
         "unlimited": "不限",
         "startsAt": "开始",
         "endsAt": "结束",
@@ -2277,6 +2280,7 @@
         "created": "促销已创建"
       },
       "cooldown": "每 {days} 天 1 次",
+      "minimumPeriod": "{days} 天起",
       "servers": {
         "saveTitle": "将此服务器保存到目录？",
         "removeTitle": "从目录中移除此服务器？",
@@ -7590,6 +7594,7 @@
         "promotions": "优惠",
         "promotionPercent": "减 {value}%",
         "promotionFixed": "减 {amount}",
+        "promotionMinimumPeriod": "一次支付 {days} 天及以上时适用",
         "promotionOpen": "您可使用",
         "promotionClosed": "此账户不可用",
         "operation": "操作内容",

@@ -6074,6 +6074,11 @@ export type AccountPlanDetailPromotionsItem = {
   eligible: boolean;
   startsAt?: string;
   endsAt?: string;
+  /**
+   * Present when the discount applies only to orders for at least this many days.
+   * @minimum 1
+   */
+  minimumPeriodDays?: number;
 };
 
 export type AccountPlanDetail = AccountPlan & {

@@ -270,6 +270,13 @@ export default function PlanPage() {
                     : translate("plan.promotionFixed", {
                         amount: money(promotion.value, promotion.currency ?? data.price.currency),
                       })}
+                  {promotion.minimumPeriodDays ? (
+                    <span className="mt-0.5 block text-[12px] text-muted-foreground">
+                      {translate("plan.promotionMinimumPeriod", {
+                        days: promotion.minimumPeriodDays,
+                      })}
+                    </span>
+                  ) : null}
                 </span>
                 <Badge variant={promotion.eligible ? "success" : "neutral"}>
                   {translate(promotion.eligible ? "plan.promotionOpen" : "plan.promotionClosed")}

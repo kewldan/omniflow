@@ -988,10 +988,10 @@ WHERE p.kind = 'trial' AND p.archived_at IS NULL
 ORDER BY p.visible DESC, v.version DESC, pr.currency
 LIMIT 1;
 
--- name: GetBestPersonalOfferCode :one
--- The code of the customer's best live personal offer that discounts plans:
--- a percent before a fixed amount, then the larger value, then the one that
--- expires first.
+-- name: ListPersonalOfferCodes :many
+-- The codes of the customer's live personal offers that discount plans, best
+-- first: a percent before a fixed amount, then the larger value, then the one
+-- that expires first.
 SELECT c.normalized_code
 FROM personal_offers o
 JOIN promotions p ON p.id = o.promotion_id
@@ -1002,7 +1002,7 @@ WHERE o.user_id = sqlc.arg(user_id) AND o.status = 'active'
   AND (o.activation_hours IS NULL OR o.activated_at IS NOT NULL)
   AND p.active AND p.applies_to = 'plans' AND p.kind IN ('percent', 'fixed')
 ORDER BY (p.kind = 'percent') DESC, p.value DESC, o.expires_at
-LIMIT 1;
+LIMIT 20;
 
 -- name: PromoDailyUsage :one
 -- Bedolaga's limit of distinct promo codes a customer may use in a day: the

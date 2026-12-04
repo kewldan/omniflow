@@ -53,6 +53,7 @@ export function PromotionCreator({ onCreated }: { onCreated: () => void }) {
     perCustomer: useId(),
     limit: useId(),
     cooldown: useId(),
+    minimumPeriod: useId(),
     starts: useId(),
     ends: useId(),
     codes: useId(),
@@ -72,6 +73,7 @@ export function PromotionCreator({ onCreated }: { onCreated: () => void }) {
     perCustomer: "1",
     limit: "",
     cooldown: "",
+    minimumPeriod: "",
     starts: "",
     ends: "",
     codes: "",
@@ -109,6 +111,10 @@ export function PromotionCreator({ onCreated }: { onCreated: () => void }) {
         discountCooldownDays:
           (kind === "percent" || kind === "fixed") && form.cooldown
             ? Number(form.cooldown)
+            : undefined,
+        minimumPeriodDays:
+          (kind === "percent" || kind === "fixed") && form.minimumPeriod
+            ? Number(form.minimumPeriod)
             : undefined,
         startsAt: form.starts ? new Date(form.starts).toISOString() : undefined,
         endsAt: form.ends ? new Date(form.ends).toISOString() : undefined,
@@ -246,6 +252,22 @@ export function PromotionCreator({ onCreated }: { onCreated: () => void }) {
                 />
                 <p className="text-muted-foreground text-xs" id={`${ids.cooldown}-hint`}>
                   {translate("cooldownHint")}
+                </p>
+              </div>
+            )}
+            {(kind === "percent" || kind === "fixed") && (
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={ids.minimumPeriod}>{translate("minimumPeriod")}</Label>
+                <Input
+                  aria-describedby={`${ids.minimumPeriod}-hint`}
+                  id={ids.minimumPeriod}
+                  inputMode="numeric"
+                  onChange={(event) => set({ minimumPeriod: event.target.value })}
+                  placeholder={translate("anyPeriod")}
+                  value={form.minimumPeriod}
+                />
+                <p className="text-muted-foreground text-xs" id={`${ids.minimumPeriod}-hint`}>
+                  {translate("minimumPeriodHint")}
                 </p>
               </div>
             )}

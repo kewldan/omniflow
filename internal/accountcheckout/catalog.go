@@ -115,6 +115,9 @@ type PromotionOffer struct {
 	// rules, so a code that could never work for them is not advertised as if it
 	// would.
 	Eligible bool
+	// MinimumPeriodDays, when above zero, holds the discount to orders for at
+	// least that many days, so the plan page says which periods it lowers.
+	MinimumPeriodDays int
 }
 
 // PlanDetail is the plan page: the comparison row plus everything the checkout
@@ -645,6 +648,7 @@ func (store *Store) Promotions(ctx context.Context, customerID, planID string) (
 			return nil, checkErr
 		}
 		entry.offer.Eligible = eligible.Valid && eligible.Bool
+		entry.offer.MinimumPeriodDays = commerce.PromotionMinimumPeriodDays(entry.eligibility)
 		offers = append(offers, entry.offer)
 	}
 	return offers, nil
