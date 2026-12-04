@@ -149,6 +149,9 @@ func (handlers *AccountHandlers) planDetail(writer http.ResponseWriter, request 
 		if !promotion.EndsAt.IsZero() {
 			entry["endsAt"] = promotion.EndsAt.Format(time.RFC3339)
 		}
+		if promotion.MinimumPeriodDays > 0 {
+			entry["minimumPeriodDays"] = promotion.MinimumPeriodDays
+		}
 		promotions = append(promotions, entry)
 	}
 	payload["promotions"] = promotions

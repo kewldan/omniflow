@@ -367,15 +367,20 @@ func (store *Store) PreviewOrder(ctx context.Context, input CreateOrderInput) (O
 // does not fit this order falls back to the plain price instead of failing.
 func (store *Store) quote(ctx context.Context, queries *dbgen.Queries, userID, planVersionID pgtype.UUID, input CreateOrderInput) (OrderQuote, error) {
 	if input.PromoCode == "" && commerce.SubscriptionOperation(input.Operation) {
-		offerCode, err := queries.GetBestPersonalOfferCode(ctx, userID)
-		if err == nil && offerCode != "" {
-			withOffer := input
-			withOffer.PromoCode = offerCode
-			// An offer the operator issued is not a code the customer chose,
-			// so it does not count against the daily code limit.
-			withOffer.autoOffer = true
-			if quote, quoteErr := store.quoteWith(ctx, queries, userID, planVersionID, withOffer); quoteErr == nil {
-				return quote, nil
+		// Offers are tried best first, and one that does not fit this order —
+		// another plan, a period shorter than it asks for — gives way to the
+		// next rather than to the plain price.
+		offerCodes, err := queries.ListPersonalOfferCodes(ctx, userID)
+		if err == nil {
+			for _, offerCode := range offerCodes {
+				withOffer := input
+				withOffer.PromoCode = offerCode
+				// An offer the operator issued is not a code the customer chose,
+				// so it does not count against the daily code limit.
+				withOffer.autoOffer = true
+				if quote, quoteErr := store.quoteWith(ctx, queries, userID, planVersionID, withOffer); quoteErr == nil {
+					return quote, nil
+				}
 			}
 		}
 	}
@@ -466,6 +471,10 @@ func (store *Store) quoteWith(ctx context.Context, queries *dbgen.Queries, userI
 		}
 		customerEligible, eligibilityErr := queries.CheckPromotionCustomerEligibility(ctx, dbgen.CheckPromotionCustomerEligibilityParams{Eligibility: lockedPromo.Eligibility, UserID: userID})
 		if eligibilityErr != nil || !customerEligible.Valid || !customerEligible.Bool {
+			return OrderQuote{}, ErrPromoIneligible
+		}
+		// A discount held to long periods leaves a shorter one at its price.
+		if !commerce.PromotionCoversPeriod(lockedPromo.Eligibility, plan.DurationSeconds) {
 			return OrderQuote{}, ErrPromoIneligible
 		}
 		limit := lockedPromo.PromotionRedemptionLimit

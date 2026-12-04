@@ -259,6 +259,13 @@ function Promotions({ active }: { active: boolean }) {
                         })}
                       </Badge>
                     )}
+                    {typeof promotion.eligibility?.minimumPeriodDays === "number" && (
+                      <Badge variant="neutral">
+                        {translate("minimumPeriod", {
+                          days: promotion.eligibility.minimumPeriodDays,
+                        })}
+                      </Badge>
+                    )}
                   </span>
                 </TableCell>
                 <TableCell data-numeric>

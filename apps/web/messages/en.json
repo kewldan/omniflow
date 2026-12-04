@@ -2271,6 +2271,9 @@
         "cooldown": "A discount at most once in, days",
         "noCooldown": "Any discount counts",
         "cooldownHint": "A customer who had any discount in this many days — from any code or offer, or in the previous bot before a migration — cannot use this one.",
+        "minimumPeriod": "Only when paying for at least, days",
+        "anyPeriod": "Any period",
+        "minimumPeriodHint": "The discount applies only when the customer pays for this many days or more at once. For example, 360 discounts the year only; a month keeps its price.",
         "unlimited": "No limit",
         "startsAt": "Starts",
         "endsAt": "Ends",
@@ -2342,7 +2345,8 @@
         "removeTitle": "Remove this server from the catalogue?",
         "removeDescription": "Omniflow forgets the name, price, and limits it set for this squad. The squad itself stays in Remnawave as it is."
       },
-      "cooldown": "1 per {days} d"
+      "cooldown": "1 per {days} d",
+      "minimumPeriod": "{days}+ days"
     },
     "codes": {
       "title": "Wholesale code batches",
@@ -7674,6 +7678,7 @@
         "promotions": "Offers",
         "promotionPercent": "{value}% off",
         "promotionFixed": "{amount} off",
+        "promotionMinimumPeriod": "When paying for {days} days or more",
         "promotionOpen": "Available to you",
         "promotionClosed": "Not for this account",
         "operation": "What this does",

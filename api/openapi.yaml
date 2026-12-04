@@ -11152,6 +11152,10 @@ components:
                   eligible: {type: boolean}
                   startsAt: {type: string, format: date-time}
                   endsAt: {type: string, format: date-time}
+                  minimumPeriodDays:
+                    type: integer
+                    minimum: 1
+                    description: Present when the discount applies only to orders for at least this many days.
             termsUrl: {type: string}
     AccountCheckoutQuote:
       type: object

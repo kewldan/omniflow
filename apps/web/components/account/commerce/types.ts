@@ -112,6 +112,8 @@ export type PromotionOffer = {
   startsAt?: string;
   endsAt?: string;
   eligible: boolean;
+  /** Present when the discount lowers only orders for at least this many days. */
+  minimumPeriodDays?: number;
 };
 
 /** `GET /v1/account/plans` */

@@ -13776,6 +13776,13 @@ export const GetAccountPlanResponse = zod
           eligible: zod.boolean(),
           startsAt: zod.iso.datetime({ offset: true }).optional(),
           endsAt: zod.iso.datetime({ offset: true }).optional(),
+          minimumPeriodDays: zod
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+              "Present when the discount applies only to orders for at least this many days.",
+            ),
         }),
       ),
       termsUrl: zod.string().optional(),

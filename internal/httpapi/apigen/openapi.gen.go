@@ -7342,8 +7342,11 @@ type AccountPlanDetail struct {
 		Eligible bool       `json:"eligible"`
 		EndsAt   *time.Time `json:"endsAt,omitempty"`
 		Kind     string     `json:"kind"`
-		StartsAt *time.Time `json:"startsAt,omitempty"`
-		Value    int64      `json:"value"`
+
+		// MinimumPeriodDays Present when the discount applies only to orders for at least this many days.
+		MinimumPeriodDays *int       `json:"minimumPeriodDays,omitempty"`
+		StartsAt          *time.Time `json:"startsAt,omitempty"`
+		Value             int64      `json:"value"`
 	} `json:"promotions"`
 	RecurringCapable *bool             `json:"recurringCapable,omitempty"`
 	SortOrder        *int              `json:"sortOrder,omitempty"`
