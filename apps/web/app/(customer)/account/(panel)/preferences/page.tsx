@@ -462,6 +462,25 @@ function Marketing({
   const source = translate.has(`preferences.marketing.source.${sourceKey}`)
     ? translate(`preferences.marketing.source.${sourceKey}`)
     : sourceKey;
+  const decidedOn = marketing.decidedAt
+    ? format.dateTime(new Date(marketing.decidedAt), {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : null;
+  const policy = marketing.policyVersion
+    ? translate("preferences.marketing.policyVersion", { version: marketing.policyVersion })
+    : "";
+  // An operator's bulk switch is not the customer's choice: telling somebody
+  // "you chose this" when they never did would be untrue.
+  let decision = translate("preferences.marketing.undecided");
+  if (decidedOn && marketing.source === "operator_bulk") {
+    decision = translate("preferences.marketing.operatorDefault", { date: decidedOn });
+  } else if (decidedOn) {
+    decision =
+      `${translate("preferences.marketing.decided", { date: decidedOn, source })} ${policy}`.trim();
+  }
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4">
@@ -480,24 +499,7 @@ function Marketing({
         />
       </div>
 
-      <p className="text-[12.5px] text-subtle-foreground leading-relaxed">
-        {marketing.decidedAt
-          ? `${translate("preferences.marketing.decided", {
-              date: format.dateTime(new Date(marketing.decidedAt), {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              }),
-              source,
-            })} ${
-              marketing.policyVersion
-                ? translate("preferences.marketing.policyVersion", {
-                    version: marketing.policyVersion,
-                  })
-                : ""
-            }`.trim()
-          : translate("preferences.marketing.undecided")}
-      </p>
+      <p className="text-[12.5px] text-subtle-foreground leading-relaxed">{decision}</p>
 
       {/* Leaving everything at once is offered to somebody who is in
           something. With offers off and no contact taking them, the button
