@@ -7340,6 +7340,7 @@
           "enable": "Send me offers and promotions",
           "description": "Discounts, new plans, and referral campaigns. Turning this off never stops service messages about your subscription, payments, or an incident.",
           "decided": "You chose this on {date} from {source}.",
+          "operatorDefault": "We switched these messages on for you on {date}. You can turn them off here at any time.",
           "policyVersion": "Recorded under terms {version}.",
           "undecided": "You have not been asked yet, so nothing promotional is sent.",
           "source": {

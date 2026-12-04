@@ -7267,6 +7267,7 @@
           "enable": "向我发送优惠与促销信息",
           "description": "折扣、新套餐和邀请活动。关闭后，有关订阅、付款或故障的服务消息仍会照常发送。",
           "decided": "您于 {date} 通过{source}做出此选择。",
+          "operatorDefault": "我们于 {date} 开启了这些消息。您可以随时在此关闭。",
           "policyVersion": "依据条款 {version} 记录。",
           "undecided": "尚未征求您的意见，因此不会发送任何促销信息。",
           "source": {
