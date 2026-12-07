@@ -645,6 +645,7 @@ type Querier interface {
 	DeleteExpiredShopReviews(ctx context.Context) (int64, error)
 	DeleteExpiredSupportAttachments(ctx context.Context) (int64, error)
 	DeleteExpiredWebhookEvents(ctx context.Context) (int64, error)
+	DeleteFulfillmentHistoryForOperation(ctx context.Context, operationID pgtype.UUID) error
 	// Removes a customer's subscriptions that exist only because an order once
 	// opened them and that order then closed unpaid.
 	//
@@ -678,6 +679,10 @@ type Querier interface {
 	DeleteOperatingCost(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteProviderFee(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeletePublishedOutboxEvents(ctx context.Context, retentionSeconds float64) (int64, error)
+	// Drops a reconcile that found Remnawave already as desired: nothing was
+	// corrected, so the row would record only that a timer fired. Its history,
+	// which a first-attempt reconcile does not have, is deleted first.
+	DeleteQuietReconcile(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteReminder(ctx context.Context, id pgtype.UUID) (int64, error)
 	DeleteRequiredChannel(ctx context.Context, id pgtype.UUID) error
 	DeleteResolvedDrifts(ctx context.Context, retentionSeconds float64) (int64, error)

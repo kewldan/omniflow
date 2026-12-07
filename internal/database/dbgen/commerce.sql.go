@@ -1054,6 +1054,30 @@ func (q *Queries) CreateRefund(ctx context.Context, arg CreateRefundParams) (Ref
 	return i, err
 }
 
+const deleteFulfillmentHistoryForOperation = `-- name: DeleteFulfillmentHistoryForOperation :exec
+DELETE FROM fulfillment_history WHERE operation_id = $1
+`
+
+func (q *Queries) DeleteFulfillmentHistoryForOperation(ctx context.Context, operationID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteFulfillmentHistoryForOperation, operationID)
+	return err
+}
+
+const deleteQuietReconcile = `-- name: DeleteQuietReconcile :execrows
+DELETE FROM fulfillment_operations WHERE id = $1 AND operation = 'reconcile'
+`
+
+// Drops a reconcile that found Remnawave already as desired: nothing was
+// corrected, so the row would record only that a timer fired. Its history,
+// which a first-attempt reconcile does not have, is deleted first.
+func (q *Queries) DeleteQuietReconcile(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteQuietReconcile, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expirePendingOrders = `-- name: ExpirePendingOrders :many
 WITH expired AS (
   SELECT id FROM orders WHERE state IN ('draft','pending') AND expires_at <= now() FOR UPDATE SKIP LOCKED

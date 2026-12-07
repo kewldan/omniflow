@@ -131,7 +131,8 @@ Operators read it at **System → Drift** in `/admin` (`GET /v1/panel/system/dri
 </Note>
 
 Resolved drift rows are the only thing retention deletes here, after `APP_RETENTION_DRIFT_DAYS` (default
-90). Entitlements and fulfillment history are never deleted.
+90). Entitlements and fulfillment history are never deleted; a reconcile that found nothing to
+correct is simply not kept in the first place.
 
 ## Money and access fail independently
 

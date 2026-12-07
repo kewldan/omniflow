@@ -9514,6 +9514,13 @@ CREATE INDEX entitlements_subscription_idx ON public.entitlements USING btree (s
 
 
 --
+-- Name: fulfillment_history_operation_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX fulfillment_history_operation_id_idx ON public.fulfillment_history USING btree (operation_id);
+
+
+--
 -- Name: fulfillment_operations_pending_idx; Type: INDEX; Schema: public; Owner: -
 --
 
