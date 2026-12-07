@@ -464,6 +464,15 @@ func (worker *Worker) recordSuccess(ctx context.Context, claimed claim, result o
 			return err
 		}
 	}
+	if quietReconcile(operation, entitlement.Status, result) {
+		if err = queries.DeleteFulfillmentHistoryForOperation(ctx, operation.ID); err != nil {
+			return err
+		}
+		if _, err = queries.DeleteQuietReconcile(ctx, operation.ID); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
 	if _, err = queries.UpdateFulfillmentOperation(ctx, dbgen.UpdateFulfillmentOperationParams{OperationID: operation.ID, Status: "succeeded", AttemptCount: operation.AttemptCount, NextAttemptAt: pgtype.Timestamptz{Time: worker.clock(), Valid: true}}); err != nil {
 		return err
 	}
@@ -480,6 +489,21 @@ func (worker *Worker) recordSuccess(ctx context.Context, claimed claim, result o
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// quietReconcile reports whether a succeeded run is a reconcile that found
+// Remnawave exactly as desired on its first attempt, with nothing to record:
+// no drift, no status change, no limited access base. Such a run leaves no
+// operation or history row. The scheduler starts one per entitlement every
+// fifteen minutes, and keeping them all grew the database by about twenty
+// thousand rows a day of nothing; the observed state it wrote is kept.
+//
+// Everything else is kept: a reconcile that corrected drift, one that needed
+// a retry (its failed attempts are in its history), and every other operation.
+func quietReconcile(operation dbgen.FulfillmentOperation, entitlementStatus string, result outcome) bool {
+	return operation.Operation == "reconcile" && operation.AttemptCount == 1 &&
+		len(result.drifts) == 0 && result.limitedBase == nil &&
+		reconciledStatus(entitlementStatus, result.remote) == entitlementStatus
 }
 
 func insertDrifts(ctx context.Context, queries *dbgen.Queries, entitlementID pgtype.UUID, drifts []drift) error {

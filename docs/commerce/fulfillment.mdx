@@ -283,6 +283,11 @@ surfaces read.
 - `reconciled_at` is stamped only after a successful apply, so a permanently failing entitlement is
   re-queued in every bucket and produces one new operation row per fifteen minutes, until it falls
   past the horizon.
+- A reconcile that succeeds on its first attempt and finds nothing to correct — no drift, no status
+  change — leaves no operation and no history row: the record transaction deletes the operation it
+  was run for, keeping only the refreshed observed state. Kept, those passes were about twenty
+  thousand rows a day that said only that the timer fired. A reconcile that corrected something,
+  or needed a retry, is kept with its history like every other operation.
 
 The interval, the batch size, and the horizon are hard-coded. There is no environment variable for
 any of them.
@@ -517,7 +522,7 @@ inside the settlement transaction — has a table to write to. See
 
 ## What fulfillment records, and what it never records
 
-Every attempt writes a `fulfillment_history` row carrying a deliberately narrow summary: the end
+Every attempt writes a `fulfillment_history` row — except the quiet reconcile above, which leaves none — carrying a deliberately narrow summary: the end
 instant, whether a traffic limit was configured, whether a device limit was configured, and a squad
 *count*. Never squad identifiers, never an access link, never a provider body. There is a unit test
 asserting that the summary contains no squad identifiers, because the summary is the thing an

@@ -126,7 +126,9 @@ A change that breaks any of these should not ship:
    exact late payment can grant at most one.
 9. Payment success and durable fulfillment intent commit together.
 10. Ledger, payment-event, consent, audit and fulfillment history is append-only; webhook bodies are
-    retained for 30 days and then deleted.
+    retained for 30 days and then deleted. The one exception in fulfillment is a reconcile that
+    changed nothing: it leaves no row at all (see
+    [scheduled reconciliation](/commerce/fulfillment#scheduled-reconciliation)).
 11. Secrets, subscription links, contact plaintext, and raw authorization headers never enter logs or
     operational history.
 12. Refund mutations are serialized per payment intent, and pending plus successful refunds cannot

@@ -1,4 +1,4 @@
-h1:L7sE0/ETEcrQRu8M5JT40hUCe/5y4FaRn2oJwWTmMRU=
+h1:SGuue5Sxb+iriG4feDOdT76qYxl9j/gHz76nKVX4mn4=
 20261120000000_baseline.sql h1:xcYk9mdv44B3O0TRxq3RP+hXxJ2VeeOilGnwKO251mQ=
 20261120010000_river_schema_v8.sql h1:AfdQpxaviEf8asJ5gyLmMVZr+zMYaWEw+o/vE8CMj7A=
 20261120020000_customer_email_signin.sql h1:PrCKaTaDm5ggof8aqRooMbqOXEHML5fwq1TF877zQa8=
@@ -108,3 +108,4 @@ h1:L7sE0/ETEcrQRu8M5JT40hUCe/5y4FaRn2oJwWTmMRU=
 20261126150000_support_voice_attachments.sql h1:8Eh0FRp2vbtuopktm2QMMbYlRWC34hvVlQzFUeP128s=
 20261126170000_connect_downloads.sql h1:/KHN//o8J0quIgCvCixY0htvECe8G4ySCtLyNHa1gyY=
 20261130020000_server_notification_kind.sql h1:faDMWaRypstj7FkjZxrlCt3WZTccCyN5/zPR/SyQne0=
+20261207100000_drop_quiet_reconciles.sql h1:oUpy0eY6YtFl8Sc+oRU4shVIc/YO7UkUTC2YeZiee4g=

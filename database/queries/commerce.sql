@@ -861,6 +861,15 @@ SET status = sqlc.arg(status), attempt_count = sqlc.arg(attempt_count),
 WHERE id = sqlc.arg(operation_id)
 RETURNING *;
 
+-- name: DeleteFulfillmentHistoryForOperation :exec
+DELETE FROM fulfillment_history WHERE operation_id = $1;
+
+-- name: DeleteQuietReconcile :execrows
+-- Drops a reconcile that found Remnawave already as desired: nothing was
+-- corrected, so the row would record only that a timer fired. Its history,
+-- which a first-attempt reconcile does not have, is deleted first.
+DELETE FROM fulfillment_operations WHERE id = $1 AND operation = 'reconcile';
+
 -- name: InsertFulfillmentHistory :one
 INSERT INTO fulfillment_history (
   operation_id, status, correlation_id, request_summary, response_summary, error_code
