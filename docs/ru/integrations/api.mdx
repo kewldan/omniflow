@@ -132,6 +132,8 @@ API **требует** `APP_OPERATOR_TOKEN`, чтобы вообще собра�
 
 | Маршрут | Право |
 | --- | --- |
+| `GET /overview/dashboard` (`days`) — цифры обзора панели; балансы клиентов — только вместе с `finance.read` | `system.read` |
+| `GET /overview/health` — зависимости, платёжные провайдеры и провайдеры товаров | `system.read` |
 | `GET /support/tickets` (`status`, `queueId`, `customerId`, `tag`, `updatedSince`, `cursor`, `pageSize`) | `support.read` |
 | `GET /support/tickets/{ticketID}` — тикет с сообщениями и заметками | `support.read` |
 | `POST /support/tickets/{ticketID}/notes`, `POST /support/tickets/{ticketID}/status` | `support.write` |

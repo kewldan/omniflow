@@ -15,7 +15,8 @@ import (
 // MountMachine serves a set of the panel's own handlers under /v1/admin, to
 // named API tokens, so an automation can do what an operator does in the
 // panel without a browser session: read and annotate tickets, pull reports,
-// estimate an audience and draft a broadcast, run a bulk action.
+// estimate an audience and draft a broadcast, run a bulk action, watch the
+// overview and its dependencies from a dashboard of its own.
 //
 // The handler is the panel's, so the rules are the panel's: the request acts
 // as the operator who made the token, with that operator's roles narrowed to
@@ -28,6 +29,11 @@ func (handlers *AdminHandlers) MountMachine(admin chi.Router) {
 	}
 	admin.Group(func(machine chi.Router) {
 		machine.Use(handlers.tokenPrincipal)
+
+		machine.With(handlers.requirePermission(rbac.PermissionSystemRead)).Group(func(read chi.Router) {
+			read.Get("/overview/dashboard", handlers.dashboard)
+			read.Get("/overview/health", handlers.dependencyHealth)
+		})
 
 		machine.With(handlers.requirePermission(rbac.PermissionSupportRead)).Group(func(read chi.Router) {
 			read.Get("/support/tickets", handlers.searchTickets)

@@ -131,6 +131,8 @@ maker's name as well as in the token's log.
 
 | Route | Permission |
 | --- | --- |
+| `GET /overview/dashboard` (`days`) — the panel's overview numbers; customer balances only with `finance.read` too | `system.read` |
+| `GET /overview/health` — dependencies and payment and goods providers | `system.read` |
 | `GET /support/tickets` (`status`, `queueId`, `customerId`, `tag`, `updatedSince`, `cursor`, `pageSize`) | `support.read` |
 | `GET /support/tickets/{ticketID}` — the ticket with its messages and notes | `support.read` |
 | `POST /support/tickets/{ticketID}/notes`, `POST /support/tickets/{ticketID}/status` | `support.write` |
