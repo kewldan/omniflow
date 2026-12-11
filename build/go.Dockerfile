@@ -6,7 +6,7 @@
 #              to pg_dump and pg_restore (bot, worker).
 ARG RUNTIME=static
 
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 ARG TARGET
 # VERSION is stamped into main.version, which the bot announces on start and
 # the diagnostics bundle and update check compare against. Local builds stay

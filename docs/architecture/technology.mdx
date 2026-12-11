@@ -24,7 +24,7 @@ are load-bearing and which are merely current.
 
 ## Go, as one module with three entrypoints
 
-`go.mod` declares `go 1.27.4` and one module, `github.com/omniflow/omniflow`. `cmd/api`, `cmd/bot`, and
+`go.mod` declares `go 1.27.5` and one module, `github.com/omniflow/omniflow`. `cmd/api`, `cmd/bot`, and
 `cmd/worker` compile from the same tree, so a domain change reaches all three at once and there is no
 version skew between an API that writes a row and a worker that reads it.
 
