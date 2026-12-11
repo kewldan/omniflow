@@ -174,6 +174,27 @@ func TestScopedAPITokenPermissions(t *testing.T) {
 		t.Fatalf("the shared token names no operator: %d %s", code, body)
 	}
 
+	// The overview, for a dashboard on a wall or a desk: system.read and
+	// nothing else reaches it, and a token without system.read does not.
+	overview, err := panel.CreateAPIToken(ctx, "overview", []string{"system.read"}, false, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, body := call(http.MethodGet, "/v1/admin/overview/dashboard", overview.Token, ""); code != http.StatusOK ||
+		!strings.Contains(body, `"windowSeconds"`) || !strings.Contains(body, `"walletBalances":null`) {
+		t.Fatalf("system.read reads the dashboard, without balances: %d %s", code, body)
+	}
+	if code, body := call(http.MethodGet, "/v1/admin/overview/health", overview.Token, ""); code != http.StatusOK ||
+		!strings.Contains(body, `"dependencies"`) {
+		t.Fatalf("system.read reads dependency health: %d %s", code, body)
+	}
+	if code, _ := call(http.MethodGet, "/v1/admin/overview/dashboard", scoped.Token, ""); code != http.StatusForbidden {
+		t.Fatalf("the dashboard without system.read answered %d", code)
+	}
+	if code, _ := call(http.MethodGet, "/v1/admin/reports/sales", overview.Token, ""); code != http.StatusForbidden {
+		t.Fatalf("sales reports with system.read only answered %d", code)
+	}
+
 	// A token that drafts campaigns cannot send them: starting or scheduling
 	// needs marketing.send. Pausing and cancelling stay marketing.write.
 	drafts, err := panel.CreateAPIToken(ctx, "drafts", []string{"marketing.read", "marketing.write"}, false, actor)
