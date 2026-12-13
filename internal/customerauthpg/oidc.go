@@ -317,10 +317,7 @@ func (service *Service) CompleteOIDCSignIn(
 			if !stored.AllowAutoProvision {
 				return ErrSignInRejected
 			}
-			locale := "en"
-			if strings.HasPrefix(strings.ToLower(claims.Locale), "ru") {
-				locale = "ru"
-			}
+			locale := customerauth.ResolveSignUpLocale(claims.Locale, request.AcceptLanguage)
 			created, createErr := service.createCustomer(ctx, queries, dbgen.CreateCustomerForSignInParams{
 				Locale: locale, Timezone: "UTC",
 			})
