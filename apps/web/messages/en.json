@@ -3521,7 +3521,8 @@
           "revenueTitle": "Revenue",
           "revenueDescription": "What the campaign's customers paid each UTC day, net of refunds, in {currency} only.",
           "legend": "Totals and conversions cover the campaign's whole life; the charts cover the period. Conversion is paying customers over sign-ups."
-        }
+        },
+        "appLinkHint": "A link with ?startapp= instead of ?start= opens the customer panel directly."
       },
       "templateEditor": {
         "title": "Broadcast template",
@@ -6567,7 +6568,10 @@
         "preferencesHint": "Choose what we tell you about, and where.",
         "privacy": "Personal data",
         "privacyHint": "Contact addresses, consents, your export, and account deletion.",
-        "documents": "Documents"
+        "documents": "Documents",
+        "homeScreen": "Add to home screen",
+        "homeScreenHint": "Opens your account in one tap.",
+        "homeScreenAdded": "Added to the home screen"
       },
       "referrals": {
         "disabled": "Invites aren't running here",
@@ -7879,7 +7883,11 @@
           "telegram_invoice": {
             "title": "Pay in Telegram",
             "description": "Telegram Stars are paid inside the chat. Open the bot and it sends you the invoice for this order; pay it there, then come back — this page updates on its own.",
-            "action": "Open the invoice"
+            "action": "Open the invoice",
+            "inPlace": "The invoice opens right here, and this page updates on its own.",
+            "pay": "Pay",
+            "chat": "Pay in the bot chat",
+            "failed": "Telegram did not open the invoice. Try again, or pay in the bot chat."
           },
           "incomplete": {
             "title": "The payment has not started",

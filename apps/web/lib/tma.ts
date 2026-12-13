@@ -9,15 +9,22 @@
  * so the panel's CSP needs no change for it.
  */
 import {
+  addToHomeScreen,
   backButton,
+  checkHomeScreenStatus,
   downloadFile,
   hapticFeedback,
+  type InvoiceStatus,
   init,
+  invoice,
   isTMA,
   miniApp,
+  on,
   openLink,
   openTelegramLink,
   retrieveRawInitData,
+  settingsButton,
+  shareURL,
   swipeBehavior,
   viewport,
 } from "@tma.js/sdk";
@@ -82,6 +89,11 @@ export function startTelegram(): boolean {
     }
   });
   attempt(() => {
+    if (settingsButton.isSupported()) {
+      settingsButton.mount();
+    }
+  });
+  attempt(() => {
     viewport
       .mount()
       .then(() => {
@@ -120,6 +132,41 @@ export function telegramInitData(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** sessionStorage key naming the launch whose start argument was acted on. */
+const LAUNCH_TAKEN = "omniflow.launch";
+
+/**
+ * The `startapp` argument of the link that opened this Mini App, once per
+ * launch: a reload or a return to the first screen must not send the customer
+ * back to where the link led. Null when there is none or it was taken.
+ *
+ * It is read from the page's copy of the launch data and is only a hint about
+ * where to go; what it may be worth is decided by the API.
+ */
+export function takeTelegramStartParam(): string | null {
+  const raw = telegramInitData();
+  if (!raw) {
+    return null;
+  }
+  const data = new URLSearchParams(raw);
+  const argument = data.get("start_param");
+  if (!argument) {
+    return null;
+  }
+  const launch = data.get("hash") ?? argument;
+  try {
+    if (window.sessionStorage.getItem(LAUNCH_TAKEN) === launch) {
+      return null;
+    }
+    window.sessionStorage.setItem(LAUNCH_TAKEN, launch);
+  } catch {
+    // Without storage there is no telling a reload from a launch, and being
+    // sent away on every reload is worse than a link that opens the front page.
+    return null;
+  }
+  return argument;
 }
 
 /** Haptic feedback, where Telegram offers it; silent everywhere else. */
@@ -165,6 +212,31 @@ export function setTelegramBackButton(onBack: (() => void) | null): () => void {
     }
   });
   return off;
+}
+
+/**
+ * Shows "Settings" in Telegram's own menu for the Mini App and routes its
+ * press to `onPress`. Returns what hides it again.
+ */
+export function setTelegramSettingsButton(onPress: () => void): () => void {
+  if (!started) {
+    return () => undefined;
+  }
+  let off: () => void = () => undefined;
+  attempt(() => {
+    if (settingsButton.isMounted()) {
+      settingsButton.show();
+      off = settingsButton.onClick(onPress);
+    }
+  });
+  return () => {
+    off();
+    attempt(() => {
+      if (settingsButton.isMounted()) {
+        settingsButton.hide();
+      }
+    });
+  };
 }
 
 /**
@@ -239,6 +311,76 @@ export function openInTelegramBrowser(href: string): boolean {
     opened = true;
   });
   return opened;
+}
+
+/**
+ * Opens Telegram's own chat picker with `url` and a text ready to send.
+ * Returns false outside Telegram, where the caller shares another way.
+ */
+export function shareThroughTelegram(url: string, text: string): boolean {
+  if (!started) {
+    return false;
+  }
+  let opened = false;
+  attempt(() => {
+    shareURL(url, text);
+    opened = true;
+  });
+  return opened;
+}
+
+/**
+ * Whether Telegram could still put an icon of the Mini App on the phone's home
+ * screen. False where it cannot, and where the icon is already there.
+ */
+export async function canAddToHomeScreen(): Promise<boolean> {
+  if (!started) {
+    return false;
+  }
+  try {
+    if (!addToHomeScreen.isAvailable() || !checkHomeScreenStatus.isAvailable()) {
+      return false;
+    }
+    const status = await checkHomeScreenStatus({ timeout: 5_000 });
+    // "unknown" is a phone whose launcher does not say; the prompt still works.
+    return status === "missed" || status === "unknown";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Asks Telegram to add the icon; Telegram shows its own prompt. `onAdded` runs
+ * if the customer agrees. Returns what stops listening for that.
+ */
+export function promptAddToHomeScreen(onAdded: () => void): () => void {
+  let off: () => void = () => undefined;
+  attempt(() => {
+    off = on("home_screen_added", onAdded, true);
+    addToHomeScreen();
+  });
+  return off;
+}
+
+/** Whether Telegram can open an invoice over the page. */
+export function canOpenTelegramInvoice(): boolean {
+  if (!started) {
+    return false;
+  }
+  try {
+    return invoice.openUrl.isAvailable();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opens a Telegram invoice over the page and resolves with how it ended. The
+ * answer is the client's word and settles nothing; the order says what was
+ * paid.
+ */
+export async function openTelegramInvoice(url: string): Promise<InvoiceStatus> {
+  return await invoice.openUrl(url);
 }
 
 /**

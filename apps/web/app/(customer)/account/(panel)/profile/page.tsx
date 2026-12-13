@@ -23,6 +23,7 @@ import { useTheme } from "next-themes";
 import { useState } from "react";
 import useSWR from "swr";
 import { HubNav, type HubNavItem } from "@/components/account/account/hub-nav";
+import { HomeScreenRow } from "@/components/account/home-screen-row";
 import { useNavFacts } from "@/components/account/nav-facts";
 import { SectionLabel } from "@/components/account/state";
 import { NEWS_KEY } from "@/components/account/support/types";
@@ -131,7 +132,10 @@ export default function ProfilePage() {
         />
       </div>
 
-      <SectionLabel>{translate("nav.groups.settings")}</SectionLabel>
+      {/* The address Telegram's own "Settings" opens. */}
+      <div className="scroll-mt-4" id="settings">
+        <SectionLabel>{translate("nav.groups.settings")}</SectionLabel>
+      </div>
       <ThemeChoice />
       <LanguageChoice
         current={customer?.locale ?? "en"}
@@ -164,6 +168,7 @@ export default function ProfilePage() {
         ]}
         label={translate("nav.groups.settings")}
       />
+      <HomeScreenRow />
 
       <HubGroup
         items={[

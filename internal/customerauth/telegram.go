@@ -60,6 +60,10 @@ type TelegramIdentity struct {
 	PhotoURL     string
 	LanguageCode string
 	AuthDate     time.Time
+	// StartParam is the `startapp` argument of the link that opened the Mini
+	// App. It is inside the signed launch data, so it is what Telegram opened
+	// rather than what the page claims; the login widget never carries one.
+	StartParam string
 }
 
 // Subject is the value stored in `identities.provider_subject`.
@@ -171,6 +175,7 @@ func VerifyMiniAppInitData(
 	identity := TelegramIdentity{
 		ID: user.ID, Username: user.Username, FirstName: user.FirstName,
 		LastName: user.LastName, PhotoURL: user.PhotoURL, LanguageCode: user.LanguageCode,
+		StartParam: values.Get("start_param"),
 	}
 	if identity.AuthDate, err = parseAuthDate(values.Get("auth_date")); err != nil {
 		return TelegramIdentity{}, err

@@ -281,3 +281,23 @@ func TestMiniAppLaunchDataOutlivesTheWidgetMinute(t *testing.T) {
 		t.Fatalf("two-hour-old launch data gave %v, want ErrTelegramStale", err)
 	}
 }
+
+// The start argument names an advertising campaign that may pay a bonus, so it
+// counts only as part of what Telegram signed.
+func TestMiniAppStartParamIsSigned(t *testing.T) {
+	now := time.Now().UTC()
+	values := url.Values{
+		"auth_date":   {strconv.FormatInt(now.Unix(), 10)},
+		"user":        {`{"id":4820194,"first_name":"Alexey"}`},
+		"start_param": {"c_stars_elite"},
+	}
+	signed := signInitData(values, testBotToken)
+	identity, err := VerifyMiniAppInitData(signed, testBotToken, now, MiniAppMaxAge)
+	if err != nil || identity.StartParam != "c_stars_elite" {
+		t.Fatalf("start param = %q, %v", identity.StartParam, err)
+	}
+	forged := strings.Replace(signed, "c_stars_elite", "c_other_campaign", 1)
+	if _, err = VerifyMiniAppInitData(forged, testBotToken, now, MiniAppMaxAge); err == nil {
+		t.Fatal("a rewritten start param was accepted")
+	}
+}

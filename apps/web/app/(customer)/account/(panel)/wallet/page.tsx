@@ -271,7 +271,7 @@ function PendingTopUp({ order }: { order: OrderSummary }) {
         </Link>
       </div>
       {order.payment ? (
-        <PaymentHandoff owes={order.externalMinor > 0} payment={order.payment} />
+        <PaymentHandoff orderId={order.id} owes={order.externalMinor > 0} payment={order.payment} />
       ) : (
         <p className="text-[12.5px] text-muted-foreground leading-relaxed">
           {translate("wallet.pending.noPayment")}

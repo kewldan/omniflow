@@ -3,12 +3,13 @@
 import { Badge } from "@omniflow/ui/badge";
 import { Button } from "@omniflow/ui/button";
 import { cn } from "@omniflow/ui/lib/utils";
-import { ExternalLink, MessageSquare, ShieldCheck, Wallet } from "lucide-react";
+import { ExternalLink, MessageSquare, ShieldCheck, Star, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { useChoiceCopy } from "@/components/account/commerce/payment-choice";
+import { useStarsInvoice } from "@/components/account/commerce/stars-invoice";
 import type {
   OrderFulfillment,
   OrderPayment,
@@ -201,9 +202,24 @@ const HANDOFF_ICON: Record<string, ReactNode> = {
  * wallet already covered the order and there is nothing to pay. Collapsing them
  * into one "complete your payment" message would leave three of the four
  * customers waiting for something that is never going to appear.
+ *
+ * Inside Telegram a Stars invoice opens over this page, so the button pays and
+ * the bot's chat becomes the other way. `onPaid` runs when Telegram says the
+ * customer paid, for the page to look at the order again.
  */
-export function PaymentHandoff({ owes, payment }: { owes: boolean; payment: OrderPayment }) {
+export function PaymentHandoff({
+  onPaid,
+  orderId,
+  owes,
+  payment,
+}: {
+  onPaid?: () => void;
+  orderId: string;
+  owes: boolean;
+  payment: OrderPayment;
+}) {
   const translate = useTranslations("account.commerce");
+  const stars = useStarsInvoice(onPaid);
   // "Nothing left to pay" is only true when the order owes nothing. A payment
   // with no handoff on an order that still owes money — a Stars intent whose
   // bot link could not be built — has to be finished in the chat, and saying
@@ -215,6 +231,7 @@ export function PaymentHandoff({ owes, payment }: { owes: boolean; payment: Orde
         ? "unreachable"
         : "incomplete"
       : reported;
+  const inPlace = kind === "telegram_invoice" && owes && stars.available;
 
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
@@ -225,7 +242,11 @@ export function PaymentHandoff({ owes, payment }: { owes: boolean; payment: Orde
         <div className="min-w-0 space-y-1">
           <p className="font-semibold text-[13.5px]">{translate(`order.handoff.${kind}.title`)}</p>
           <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-            {translate(`order.handoff.${kind}.description`)}
+            {translate(
+              inPlace
+                ? "order.handoff.telegram_invoice.inPlace"
+                : `order.handoff.${kind}.description`,
+            )}
           </p>
         </div>
       </div>
@@ -234,11 +255,24 @@ export function PaymentHandoff({ owes, payment }: { owes: boolean; payment: Orde
           by a redirect: a popup fired from an async handler is blocked by every
           modern browser, and a customer who came back and needs the page again
           must be able to reach it a second time. */}
+      {inPlace && (
+        <Button
+          className="w-full"
+          disabled={stars.busy}
+          onClick={() => void stars.open(orderId)}
+          size="lg"
+        >
+          <Star aria-hidden />
+          {translate("order.handoff.telegram_invoice.pay")}
+        </Button>
+      )}
       {payment.checkoutUrl && (
-        <Button asChild className="w-full" size="lg">
+        <Button asChild className="w-full" size="lg" variant={inPlace ? "outline" : "default"}>
           <a href={payment.checkoutUrl} rel="noopener noreferrer" target="_blank">
-            <ExternalLink aria-hidden />
-            {translate(`order.handoff.${kind}.action`)}
+            {inPlace ? <MessageSquare aria-hidden /> : <ExternalLink aria-hidden />}
+            {translate(
+              inPlace ? "order.handoff.telegram_invoice.chat" : `order.handoff.${kind}.action`,
+            )}
           </a>
         </Button>
       )}

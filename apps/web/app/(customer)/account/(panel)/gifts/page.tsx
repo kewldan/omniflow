@@ -24,10 +24,13 @@ import useSWR from "swr";
 import { HubNav } from "@/components/account/account/hub-nav";
 import { ownPeriodDays } from "@/components/account/commerce/periods";
 import type { PlanCatalogue } from "@/components/account/commerce/types";
+import { useMiniApp } from "@/components/account/miniapp";
 import { AccountNotice, ListSkeleton, SectionLabel } from "@/components/account/state";
 import { Timestamp } from "@/components/intl/timestamp";
 import { ApiError, apiFetch, fetcher } from "@/lib/api";
 import { useMoney } from "@/lib/format";
+import { appLinkWith } from "@/lib/start-param";
+import { shareThroughTelegram } from "@/lib/tma";
 
 type Gift = {
   id: string;
@@ -343,6 +346,7 @@ function BuyGift({ onBought }: { onBought: () => void }) {
 function BoughtGift({ gift, onAnother }: { gift: Gift; onAnother: () => void }) {
   const translate = useTranslations("account.gifts");
   const money = useMoney({ trimZeroFraction: true });
+  const { appLink } = useMiniApp();
   const [copied, setCopied] = useState(false);
   const code = gift.code ?? "";
   const due = gift.externalMinor > 0;
@@ -361,6 +365,9 @@ function BoughtGift({ gift, onAnother }: { gift: Gift; onAnother: () => void }) 
   async function share() {
     const link = `${window.location.origin}/account/bonuses?code=${encodeURIComponent(code)}`;
     const text = translate("shareText", { plan: gift.plan || translate("giftFallback") });
+    if (shareThroughTelegram(appLinkWith(appLink, "coupon", code) ?? link, text)) {
+      return;
+    }
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ text, url: link });

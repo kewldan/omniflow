@@ -2,6 +2,7 @@ package accountcheckout
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -67,5 +68,21 @@ func TestWithoutStarsKeepsEverythingElseInOrder(t *testing.T) {
 	}
 	if got := WithoutStars(nil); got == nil || len(got) != 0 {
 		t.Fatalf("WithoutStars(nil) = %v, want an empty list", got)
+	}
+}
+
+// Telegram refuses an invoice with an empty or over-long title, label, or
+// description, so every plan name has to fit.
+func TestStarsInvoiceCopyFitsTelegramsBounds(t *testing.T) {
+	t.Parallel()
+	long := starsInvoiceCopy(strings.Repeat("Семейный ", 60), "ru")
+	if len([]rune(long.Label)) > 32 || len([]rune(long.Description)) > 255 {
+		t.Fatalf("label %d, description %d runes", len([]rune(long.Label)), len([]rune(long.Description)))
+	}
+	for _, locale := range []string{"ru", "en", "zh"} {
+		empty := starsInvoiceCopy("  ", locale)
+		if empty.Title == "" || empty.Label == "" || empty.Description == "" {
+			t.Fatalf("%s: %+v", locale, empty)
+		}
 	}
 }

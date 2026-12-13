@@ -9405,6 +9405,10 @@ export type StartAccountOrderPaymentBody = {
   saveMethod?: boolean;
 };
 
+export type CreateAccountOrderStarsInvoice200 = {
+  url: string;
+};
+
 export type GetAccountWalletParams = {
   currency?: string;
   /** Opaque keyset cursor from the previous page. */
@@ -10045,6 +10049,7 @@ export type AnswerAccountPoll200 = {
 export type GetAccountMiniAppSettings200 = {
   fullscreen: boolean;
   lite: boolean;
+  appLink?: string;
 };
 
 export type ListAccountLanguages200LanguagesItem =
@@ -40544,6 +40549,109 @@ export const useStartAccountOrderPayment = <TError = Promise<ProblemResponse>>(
   };
 };
 
+export type createAccountOrderStarsInvoiceResponse200 = {
+  data: CreateAccountOrderStarsInvoice200;
+  status: 200;
+};
+
+export type createAccountOrderStarsInvoiceResponse404 = {
+  data: ProblemResponse;
+  status: 404;
+};
+
+export type createAccountOrderStarsInvoiceResponse409 = {
+  data: ProblemResponse;
+  status: 409;
+};
+
+export type createAccountOrderStarsInvoiceResponse422 = {
+  data: ProblemResponse;
+  status: 422;
+};
+
+export type createAccountOrderStarsInvoiceResponseSuccess =
+  createAccountOrderStarsInvoiceResponse200 & {
+    headers: Headers;
+  };
+export type createAccountOrderStarsInvoiceResponseError = (
+  | createAccountOrderStarsInvoiceResponse404
+  | createAccountOrderStarsInvoiceResponse409
+  | createAccountOrderStarsInvoiceResponse422
+) & {
+  headers: Headers;
+};
+
+export type createAccountOrderStarsInvoiceResponse =
+  | createAccountOrderStarsInvoiceResponseSuccess
+  | createAccountOrderStarsInvoiceResponseError;
+
+export const getCreateAccountOrderStarsInvoiceUrl = (orderID: string) => {
+  return `/v1/account/orders/${orderID}/stars-invoice`;
+};
+
+/**
+ * Creates the Telegram Stars invoice a Mini App opens over the page, for a Stars payment already started on the order. It starts no payment and moves no money; asking twice returns two links to the same invoice. Without a started Stars payment, or once the order is paid or expired, it answers `409 order_not_payable`; when Telegram refuses the invoice, `422 provider_unavailable`, and the payment can still be finished in the bot.
+ */
+export const createAccountOrderStarsInvoice = async (
+  orderID: string,
+  options?: RequestInit,
+): Promise<createAccountOrderStarsInvoiceResponse> => {
+  const res = await fetch(getCreateAccountOrderStarsInvoiceUrl(orderID), {
+    ...options,
+    method: "POST",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createAccountOrderStarsInvoiceResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createAccountOrderStarsInvoiceResponse;
+};
+
+export const getCreateAccountOrderStarsInvoiceMutationFetcher = (
+  orderID: string,
+  options?: RequestInit,
+) => {
+  return (_: Key, __: { arg: Arguments }) => {
+    return createAccountOrderStarsInvoice(orderID, options);
+  };
+};
+export const getCreateAccountOrderStarsInvoiceMutationKey = (orderID: string) =>
+  [`/v1/account/orders/${orderID}/stars-invoice`] as const;
+
+export type CreateAccountOrderStarsInvoiceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createAccountOrderStarsInvoice>>
+>;
+
+export const useCreateAccountOrderStarsInvoice = <TError = Promise<ProblemResponse>>(
+  orderID: string,
+  options?: {
+    swr?: SWRMutationConfiguration<
+      Awaited<ReturnType<typeof createAccountOrderStarsInvoice>>,
+      TError,
+      Key,
+      Arguments,
+      Awaited<ReturnType<typeof createAccountOrderStarsInvoice>>
+    > & { swrKey?: string };
+    fetch?: RequestInit;
+  },
+) => {
+  const { swr: swrOptions, fetch: fetchOptions } = options ?? {};
+
+  const swrKey = swrOptions?.swrKey ?? getCreateAccountOrderStarsInvoiceMutationKey(orderID);
+  const swrFn = getCreateAccountOrderStarsInvoiceMutationFetcher(orderID, fetchOptions);
+
+  const query = useSWRMutation(swrKey, swrFn, swrOptions);
+
+  return {
+    swrKey,
+    ...query,
+  };
+};
+
 export type refreshAccountOrderResponse200 = {
   data: AccountOrder;
   status: 200;
@@ -48677,7 +48785,7 @@ export const getGetAccountMiniAppSettingsUrl = () => {
 };
 
 /**
- * How the customer panel behaves when Telegram opens it as a Mini App, from the bot section of the installation settings: `fullscreen` asks Telegram for full screen (`miniAppFullscreen`), `lite` keeps only the subscription, store, and support destinations in the navigation (`miniAppLite`). Reachable before sign-in; it describes the installation, not an account.
+ * How the customer panel behaves when Telegram opens it as a Mini App, from the bot section of the installation settings: `fullscreen` asks Telegram for full screen (`miniAppFullscreen`), `lite` keeps only the subscription, store, and support destinations in the navigation (`miniAppLite`). `appLink` is the start of a link that opens the panel inside Telegram, completed with a start parameter; it is absent while the bot has no main Mini App in BotFather. Reachable before sign-in; it describes the installation, not an account.
  */
 export const getAccountMiniAppSettings = async (
   options?: RequestInit,

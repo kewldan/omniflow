@@ -22,6 +22,8 @@ import { flushReferralAttribution, rememberReferralCode } from "@/lib/referral";
 import { starsProduct, useShopProducts } from "@/lib/shop-products";
 import { signInPath } from "@/lib/sign-in-path";
 import { useSmartEnabled } from "@/lib/smart-enabled";
+import { launchTarget } from "@/lib/start-param";
+import { setTelegramSettingsButton, takeTelegramStartParam } from "@/lib/tma";
 
 /**
  * The tabs a Mini App in lite mode keeps: the errands a customer opens the bot's
@@ -131,7 +133,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const router = useRouter();
-  const { lite } = useMiniApp();
+  const { inMiniApp, lite } = useMiniApp();
   const tabs = lite ? TABS.filter((tab) => LITE_TABS.has(tab.key)) : TABS;
 
   // Signing in is the only thing a signed-out visitor can do here, so the panel
@@ -148,12 +150,31 @@ export function AccountShell({ children }: { children: ReactNode }) {
   // A referral code carried through sign-in is attributed on the first render
   // that has a session, and an invite link that opened a panel page directly
   // is picked up here too. The helper forgets the code either way.
+  //
+  // A `t.me/<bot>?startapp=…` link does the same from inside Telegram, and may
+  // name a screen. It is acted on only with a session, so signing in first
+  // does not spend it, and pushed rather than replaced, so Telegram's back
+  // button has the front page to return to.
   useEffect(() => {
     rememberReferralCode(search.get("ref"));
     if (session) {
+      const target = launchTarget(takeTelegramStartParam());
+      rememberReferralCode(target.referral);
       void flushReferralAttribution();
+      if (target.path) {
+        router.push(target.path);
+      }
     }
-  }, [search, session]);
+  }, [router, search, session]);
+
+  // "Settings" in Telegram's own menu leads to the settings on the profile
+  // screen, which the lite navigation has no other way into.
+  const signedIn = Boolean(session);
+  useEffect(() => {
+    if (inMiniApp && signedIn) {
+      return setTelegramSettingsButton(() => router.push("/account/profile#settings"));
+    }
+  }, [inMiniApp, router, signedIn]);
 
   if (loading || signedOut) {
     return <ShellSkeleton />;

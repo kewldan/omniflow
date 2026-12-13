@@ -91,6 +91,48 @@ func (provider *TelegramStars) Create(_ context.Context, request CreateRequest) 
 	}, nil
 }
 
+// StarsInvoice is one Telegram Stars invoice. The payload is the order
+// identifier, which the pre-checkout probe and settlement match against.
+type StarsInvoice struct {
+	Title       string
+	Description string
+	Label       string
+	Payload     string
+	Stars       int64
+}
+
+// InvoiceLink creates an invoice a Mini App opens in place, instead of one the
+// bot sends into the chat. Both are paid, probed, and settled alike: the
+// payment arrives on the bot's update stream either way.
+//
+// The transport error is not wrapped, because it carries the request URL and
+// the URL carries the bot token.
+func (provider *TelegramStars) InvoiceLink(ctx context.Context, invoice StarsInvoice) (string, error) {
+	if provider == nil || provider.token == "" {
+		return "", ErrUnsupported
+	}
+	if invoice.Payload == "" || invoice.Stars <= 0 {
+		return "", commerce.ErrCurrencyMismatch
+	}
+	var response struct {
+		OK     bool   `json:"ok"`
+		Result string `json:"result"`
+	}
+	body := map[string]any{
+		"title": invoice.Title, "description": invoice.Description, "payload": invoice.Payload,
+		"currency": "XTR",
+		"prices":   []map[string]any{{"label": invoice.Label, "amount": invoice.Stars}},
+	}
+	endpoint := provider.endpoint + "/bot" + provider.token + "/createInvoiceLink"
+	if err := doJSON(ctx, provider.http, http.MethodPost, endpoint, make(http.Header), body, &response); err != nil {
+		return "", fmt.Errorf("%w: the Stars invoice link could not be created", ErrProviderResponse)
+	}
+	if !response.OK || response.Result == "" {
+		return "", ErrProviderResponse
+	}
+	return response.Result, nil
+}
+
 func (provider *TelegramStars) Poll(context.Context, string) (Intent, error) {
 	return Intent{}, ErrUnsupported
 }

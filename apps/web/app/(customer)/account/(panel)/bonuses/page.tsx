@@ -223,6 +223,7 @@ function Invite() {
   const friend = data ? inviteeReward(data.program) : { days: 0, minor: 0 };
   const mine = data ? inviterReward(data.program, insights?.rewardChoice) : { days: 0, minor: 0 };
   const { copy, share, shared } = useShare({
+    code: data?.code ?? "",
     link: data?.link ?? "",
     shareText: isRewarded(friend)
       ? invites("referrals.shareText", { reward: label(friend) })

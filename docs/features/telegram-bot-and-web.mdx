@@ -165,6 +165,25 @@ with no button to press. Three more switches in the same section shape it:
 | `miniAppFullscreen` | Asks Telegram to open the cabinet full screen (clients with Bot API 8.0 and later) |
 | `miniAppLite` | Keeps only subscription, store, and support in the cabinet's navigation inside Telegram |
 
+Inside Telegram the cabinet uses more of the app around it: **Share** on the invite and on a bought
+gift opens Telegram's chat picker, a Telegram Stars invoice opens over the order instead of in the
+bot's chat, **Settings** in Telegram's menu leads to the cabinet's settings, and the profile offers
+to put an icon on the phone's home screen where the phone allows it.
+
+**Links that open the cabinet directly.** `t.me/<bot>?startapp=<argument>` opens the cabinet in
+Telegram with no stop in the chat. It needs the bot's main Mini App: in BotFather open the bot's
+settings, **Configure Mini App**, enable it, and give it the cabinet's address. Omniflow notices
+within about ten minutes; from then on invites and gifts shared from inside Telegram use such a link,
+and the advertising campaigns table shows one per campaign.
+
+| Argument | Opens |
+| --- | --- |
+| `ref_<CODE>` | The cabinet, with the newcomer attributed to the inviter |
+| `c_<code>` | The cabinet, with the sign-up credited to an advertising campaign |
+| `coupon_<CODE>` | The rewards screen with the code filled in |
+| `pay_<order ID>` | That order, for the customer who owns it |
+| `store`, `support`, `wallet`, `orders`, `bonuses`, `referrals`, `gifts`, `devices`, `offers`, `news`, `renewal`, `profile`, `preferences` | The screen of that name |
+
 ## Branding
 
 `/admin/settings/brand` holds the branding section and the appearance editor.

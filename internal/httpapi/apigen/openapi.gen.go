@@ -13331,6 +13331,12 @@ type RefreshAccountOrderParams struct {
 	XCSRFToken CSRFToken `json:"X-CSRF-Token"`
 }
 
+// CreateAccountOrderStarsInvoiceParams defines parameters for CreateAccountOrderStarsInvoice.
+type CreateAccountOrderStarsInvoiceParams struct {
+	// XCSRFToken Echoes the token from the current session. Required on every unsafe method.
+	XCSRFToken CSRFToken `json:"X-CSRF-Token"`
+}
+
 // GetAccountOverviewParams defines parameters for GetAccountOverview.
 type GetAccountOverviewParams struct {
 	Locale *GetAccountOverviewParamsLocale `form:"locale,omitempty" json:"locale,omitempty"`
@@ -16477,6 +16483,9 @@ type ServerInterface interface {
 	// (POST /v1/account/orders/{orderID}/refresh)
 	RefreshAccountOrder(w http.ResponseWriter, r *http.Request, orderID OrderID, params RefreshAccountOrderParams)
 
+	// (POST /v1/account/orders/{orderID}/stars-invoice)
+	CreateAccountOrderStarsInvoice(w http.ResponseWriter, r *http.Request, orderID OrderID, params CreateAccountOrderStarsInvoiceParams)
+
 	// (GET /v1/account/orders/{orderID}/tax-receipt)
 	GetAccountOrderTaxReceipt(w http.ResponseWriter, r *http.Request, orderID openapi_types.UUID)
 
@@ -17965,6 +17974,11 @@ func (_ Unimplemented) StartAccountOrderPayment(w http.ResponseWriter, r *http.R
 
 // (POST /v1/account/orders/{orderID}/refresh)
 func (_ Unimplemented) RefreshAccountOrder(w http.ResponseWriter, r *http.Request, orderID OrderID, params RefreshAccountOrderParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /v1/account/orders/{orderID}/stars-invoice)
+func (_ Unimplemented) CreateAccountOrderStarsInvoice(w http.ResponseWriter, r *http.Request, orderID OrderID, params CreateAccountOrderStarsInvoiceParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -22098,6 +22112,60 @@ func (siw *ServerInterfaceWrapper) RefreshAccountOrder(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RefreshAccountOrder(w, r, orderID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAccountOrderStarsInvoice operation middleware
+func (siw *ServerInterfaceWrapper) CreateAccountOrderStarsInvoice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "orderID" -------------
+	var orderID OrderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderID", chi.URLParam(r, "orderID"), &orderID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderID", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAccountOrderStarsInvoiceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-CSRF-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-CSRF-Token")]; found {
+		var XCSRFToken CSRFToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-CSRF-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-CSRF-Token", valueList[0], &XCSRFToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-CSRF-Token", Err: err})
+			return
+		}
+
+		params.XCSRFToken = XCSRFToken
+
+	} else {
+		err := fmt.Errorf("Header parameter X-CSRF-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-CSRF-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAccountOrderStarsInvoice(w, r, orderID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40275,6 +40343,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/v1/account/orders/{orderID}/payment", wrapper.StartAccountOrderPayment)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/account/orders/{orderID}/stars-invoice", wrapper.CreateAccountOrderStarsInvoice)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/account/orders/{orderID}/refresh", wrapper.RefreshAccountOrder)
 	})
 	r.Group(func(r chi.Router) {
@@ -42797,8 +42868,9 @@ type GetAccountMiniAppSettingsResponseObject interface {
 }
 
 type GetAccountMiniAppSettings200JSONResponse struct {
-	Fullscreen bool `json:"fullscreen"`
-	Lite       bool `json:"lite"`
+	AppLink    *string `json:"appLink,omitempty"`
+	Fullscreen bool    `json:"fullscreen"`
+	Lite       bool    `json:"lite"`
 }
 
 func (response GetAccountMiniAppSettings200JSONResponse) VisitGetAccountMiniAppSettingsResponse(w http.ResponseWriter) error {
@@ -43306,6 +43378,75 @@ func (response RefreshAccountOrder404ApplicationProblemPlusJSONResponse) VisitRe
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccountOrderStarsInvoiceRequestObject struct {
+	OrderID OrderID `json:"orderID"`
+	Params  CreateAccountOrderStarsInvoiceParams
+}
+
+type CreateAccountOrderStarsInvoiceResponseObject interface {
+	VisitCreateAccountOrderStarsInvoiceResponse(w http.ResponseWriter) error
+}
+
+type CreateAccountOrderStarsInvoice200JSONResponse struct {
+	Url string `json:"url"`
+}
+
+func (response CreateAccountOrderStarsInvoice200JSONResponse) VisitCreateAccountOrderStarsInvoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccountOrderStarsInvoice404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAccountOrderStarsInvoice404ApplicationProblemPlusJSONResponse) VisitCreateAccountOrderStarsInvoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccountOrderStarsInvoice409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAccountOrderStarsInvoice409ApplicationProblemPlusJSONResponse) VisitCreateAccountOrderStarsInvoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccountOrderStarsInvoice422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAccountOrderStarsInvoice422ApplicationProblemPlusJSONResponse) VisitCreateAccountOrderStarsInvoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -62275,6 +62416,9 @@ type StrictServerInterface interface {
 	// (POST /v1/account/orders/{orderID}/refresh)
 	RefreshAccountOrder(ctx context.Context, request RefreshAccountOrderRequestObject) (RefreshAccountOrderResponseObject, error)
 
+	// (POST /v1/account/orders/{orderID}/stars-invoice)
+	CreateAccountOrderStarsInvoice(ctx context.Context, request CreateAccountOrderStarsInvoiceRequestObject) (CreateAccountOrderStarsInvoiceResponseObject, error)
+
 	// (GET /v1/account/orders/{orderID}/tax-receipt)
 	GetAccountOrderTaxReceipt(ctx context.Context, request GetAccountOrderTaxReceiptRequestObject) (GetAccountOrderTaxReceiptResponseObject, error)
 
@@ -65229,6 +65373,33 @@ func (sh *strictHandler) RefreshAccountOrder(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefreshAccountOrderResponseObject); ok {
 		if err := validResponse.VisitRefreshAccountOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAccountOrderStarsInvoice operation middleware
+func (sh *strictHandler) CreateAccountOrderStarsInvoice(w http.ResponseWriter, r *http.Request, orderID OrderID, params CreateAccountOrderStarsInvoiceParams) {
+	var request CreateAccountOrderStarsInvoiceRequestObject
+
+	request.OrderID = orderID
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAccountOrderStarsInvoice(ctx, request.(CreateAccountOrderStarsInvoiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAccountOrderStarsInvoice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAccountOrderStarsInvoiceResponseObject); ok {
+		if err := validResponse.VisitCreateAccountOrderStarsInvoiceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

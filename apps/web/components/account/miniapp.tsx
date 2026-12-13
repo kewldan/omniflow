@@ -16,8 +16,17 @@ import {
   startTelegram,
 } from "@/lib/tma";
 
-type MiniAppSettings = { fullscreen: boolean; lite: boolean };
-type MiniAppState = { inMiniApp: boolean; fullscreen: boolean; lite: boolean };
+type MiniAppSettings = { appLink?: string; fullscreen: boolean; lite: boolean };
+type MiniAppState = {
+  /**
+   * The start of a link that opens the panel inside Telegram, for sharing a
+   * code; absent while the bot has no main Mini App.
+   */
+  appLink?: string;
+  inMiniApp: boolean;
+  fullscreen: boolean;
+  lite: boolean;
+};
 
 const MiniAppContext = createContext<MiniAppState>({
   inMiniApp: false,
@@ -187,7 +196,7 @@ export function MiniAppProvider({ children }: { children: ReactNode }) {
   }, [inMiniApp]);
 
   return (
-    <MiniAppContext.Provider value={{ inMiniApp, fullscreen, lite }}>
+    <MiniAppContext.Provider value={{ appLink: data?.appLink, inMiniApp, fullscreen, lite }}>
       {children}
     </MiniAppContext.Provider>
   );

@@ -212,7 +212,14 @@ func (handlers *AdminHandlers) saveReferralProgram(
 
 func (handlers *AdminHandlers) adCampaigns(writer http.ResponseWriter, request *http.Request) {
 	items, err := handlers.operations.AdCampaigns(request.Context())
-	handlers.respond(writer, request, map[string]any{"items": items}, err)
+	payload := map[string]any{"items": items}
+	// A campaign link can open the Mini App directly once the bot has one.
+	if handlers.customerAuth != nil {
+		if link := handlers.customerAuth.MiniAppLink(request.Context()); link != "" {
+			payload["appLink"] = link
+		}
+	}
+	handlers.respond(writer, request, payload, err)
 }
 
 // adCampaignStats is one campaign's report: totals, conversions, and a series

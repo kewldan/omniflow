@@ -37,12 +37,14 @@ type AdCampaign = {
 /**
  * Advertising campaigns addressed by a Telegram /start parameter: a link
  * t.me/<bot>?start=c_<code> credits the campaign with every new customer it
- * brings, and the table reads what those customers went on to do.
+ * brings, and the table reads what those customers went on to do. While the bot
+ * has a main Mini App each campaign also has a link that opens the customer
+ * panel directly, with the same credit.
  */
 export function AdCampaignsCard({ editable }: { editable: boolean }) {
   const translate = useTranslations("admin.marketing.adCampaigns");
   const locale = useLocale();
-  const { data, isLoading, mutate } = useSWR<{ items: AdCampaign[] }, ApiError>(
+  const { data, isLoading, mutate } = useSWR<{ appLink?: string; items: AdCampaign[] }, ApiError>(
     "/v1/panel/marketing/ad-campaigns",
     fetcher,
   );
@@ -136,7 +138,10 @@ export function AdCampaignsCard({ editable }: { editable: boolean }) {
     <Card>
       <CardHeader>
         <CardTitle>{translate("title")}</CardTitle>
-        <CardDescription>{translate("description")}</CardDescription>
+        <CardDescription>
+          {translate("description")}
+          {data?.appLink ? ` ${translate("appLinkHint")}` : ""}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {isLoading ? (
@@ -165,7 +170,12 @@ export function AdCampaignsCard({ editable }: { editable: boolean }) {
                       <div className="font-medium">{campaign.name}</div>
                       <div className="text-muted-foreground text-xs">{bonusText(campaign)}</div>
                     </TableCell>
-                    <TableCell className="font-mono text-xs">?start=c_{campaign.code}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      <div>?start=c_{campaign.code}</div>
+                      {data.appLink && (
+                        <div className="text-muted-foreground">?startapp=c_{campaign.code}</div>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">{campaign.registrations}</TableCell>
                     <TableCell className="text-right">{campaign.trials}</TableCell>
                     <TableCell className="text-right">{campaign.paying}</TableCell>

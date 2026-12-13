@@ -220,6 +220,11 @@ A referral link is one of several `/start` links the bot understands, and they d
 | `?start=utm_<source>__<medium>__<campaign>` | Records UTM tags, which then follow the customer's orders into the channel report |
 | `?start=coupon_<CODE>` | Redeems a promo code on opening the bot |
 
+With the bot's main Mini App on, `ref_`, `c_`, and `coupon_` also work as `?startapp=` and open the
+cabinet instead of the chat; see
+[Inside Telegram as a Mini App](/features/telegram-bot-and-web#inside-telegram-as-a-mini-app). UTM
+tags are read only from `?start=`.
+
 A customer has one inviter and one advertising campaign at most. When registration is by invitation
 (the `invite` mode under **Registration** in the installation settings), a referral link is one of
 the ways a newcomer may get in, unless referrals are excluded there. Advertising campaigns are covered on [Promotions and offers](/features/promotions-and-offers).

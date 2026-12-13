@@ -172,6 +172,7 @@ func TestAccountCommerceRoutesRequireASession(t *testing.T) {
 		{http.MethodGet, "/v1/account/orders"},
 		{http.MethodGet, "/v1/account/orders/" + uuid},
 		{http.MethodPost, "/v1/account/orders/" + uuid + "/payment"},
+		{http.MethodPost, "/v1/account/orders/" + uuid + "/stars-invoice"},
 		{http.MethodPost, "/v1/account/orders/" + uuid + "/refresh"},
 		{http.MethodPost, "/v1/account/orders/" + uuid + "/cancel"},
 		{http.MethodGet, "/v1/account/wallet"},
