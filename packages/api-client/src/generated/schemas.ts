@@ -11196,6 +11196,9 @@ export const ListAccountSignInMethodsResponse = zod.object({
   email: zod
     .boolean()
     .describe("Sign-in by e-mailed link is available (a mail transport is configured)."),
+  appSignIn: zod
+    .boolean()
+    .describe("The server can complete a provider sign-in for the native app."),
   oidc: zod.array(
     zod.object({
       slug: zod.string(),
@@ -11323,6 +11326,41 @@ export const CompleteAccountOidcQueryParams = zod.object({
 });
 
 export const CompleteAccountOidcResponse = zod.void();
+
+/**
+ * Starts a provider sign-in for the native app, in the device's browser. `challenge` is the S256 challenge (RFC 7636) of a verifier the app keeps. The provider returns to the ordinary callback, which opens no session in the browser and redirects to omniflow://sign-in with either `ticket`, to redeem at POST /v1/account/auth/app within five minutes, or `error`.
+ */
+export const startAccountAppOidcPathSlugRegExp = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
+
+export const StartAccountAppOidcParams = zod.object({
+  slug: zod.string().regex(startAccountAppOidcPathSlugRegExp),
+});
+
+export const startAccountAppOidcQueryChallengeRegExp = /^[A-Za-z0-9_-]{43}$/;
+
+export const StartAccountAppOidcQueryParams = zod.object({
+  challenge: zod.string().regex(startAccountAppOidcQueryChallengeRegExp),
+});
+
+export const StartAccountAppOidcResponse = zod.void();
+
+/**
+ * Redeems the ticket a provider sign-in returned to the native app and opens a session for the app. Only the app that started the flow holds the verifier, so a ticket seen by another app is worth nothing. The provider accepts its authorization code once, so a ticket works once. Requires Content-Type application/json and a same-origin request.
+ */
+export const AccountCompleteAppSignInBody = zod.object({
+  ticket: zod.string().describe("The ticket from the omniflow://sign-in address."),
+  verifier: zod.string().describe("The secret whose S256 challenge started the flow."),
+});
+
+export const AccountCompleteAppSignInResponse = zod.object({
+  customer: zod.object({
+    id: zod.uuid(),
+    locale: zod.enum(["ru", "en"]),
+    timezone: zod.string(),
+    status: zod.enum(["active", "suspended", "deleted"]),
+  }),
+  expiresAt: zod.iso.datetime({ offset: true }),
+});
 
 /**
  * The signed-in customer's own Telegram profile photo, served from the installation (stored, refreshed daily). Private and cacheable for an hour. 404 without a Telegram account or a photo the bot can see.

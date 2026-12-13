@@ -43,6 +43,8 @@ func TestAccountSignInRoutesAreReachableWithoutASession(t *testing.T) {
 		{http.MethodPost, "/v1/account/auth/link"},
 		{http.MethodGet, "/v1/account/auth/oidc/acme/start"},
 		{http.MethodGet, "/v1/account/auth/oidc/acme/callback"},
+		{http.MethodGet, "/v1/account/auth/oidc/acme/app"},
+		{http.MethodPost, "/v1/account/auth/app"},
 	}
 	for _, testCase := range cases {
 		recorder := httptest.NewRecorder()

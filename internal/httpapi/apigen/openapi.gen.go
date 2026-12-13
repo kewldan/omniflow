@@ -7808,6 +7808,9 @@ type AccountSignIn struct {
 
 // AccountSignInMethods defines model for AccountSignInMethods.
 type AccountSignInMethods struct {
+	// AppSignIn The server can complete a provider sign-in for the native app.
+	AppSignIn bool `json:"appSignIn"`
+
 	// Email Sign-in by e-mailed link is available (a mail transport is configured).
 	Email bool `json:"email"`
 
@@ -8282,6 +8285,15 @@ type AnalyticsVerification struct {
 
 // AnalyticsVerificationName defines model for AnalyticsVerification.Name.
 type AnalyticsVerificationName string
+
+// AppSignInInput defines model for AppSignInInput.
+type AppSignInInput struct {
+	// Ticket The ticket from the omniflow://sign-in address.
+	Ticket string `json:"ticket"`
+
+	// Verifier The secret whose S256 challenge started the flow.
+	Verifier string `json:"verifier"`
+}
 
 // AuditCategory defines model for AuditCategory.
 type AuditCategory string
@@ -12965,6 +12977,11 @@ type AccountLogoutAllParams struct {
 	XCSRFToken CSRFToken `json:"X-CSRF-Token"`
 }
 
+// StartAccountAppOidcParams defines parameters for StartAccountAppOidc.
+type StartAccountAppOidcParams struct {
+	Challenge string `form:"challenge" json:"challenge"`
+}
+
 // CompleteAccountOidcParams defines parameters for CompleteAccountOidc.
 type CompleteAccountOidcParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -15639,6 +15656,9 @@ type ReceiveRemnawaveWebhookParams struct {
 	XRemnawaveSignature string `json:"X-Remnawave-Signature"`
 }
 
+// AccountCompleteAppSignInJSONRequestBody defines body for AccountCompleteAppSignIn for application/json ContentType.
+type AccountCompleteAppSignInJSONRequestBody = AppSignInInput
+
 // AccountRequestEmailSignInJSONRequestBody defines body for AccountRequestEmailSignIn for application/json ContentType.
 type AccountRequestEmailSignInJSONRequestBody AccountRequestEmailSignInJSONBody
 
@@ -16283,6 +16303,9 @@ type ServerInterface interface {
 	// (GET /readyz)
 	GetReadiness(w http.ResponseWriter, r *http.Request)
 
+	// (POST /v1/account/auth/app)
+	AccountCompleteAppSignIn(w http.ResponseWriter, r *http.Request)
+
 	// (POST /v1/account/auth/email)
 	AccountRequestEmailSignIn(w http.ResponseWriter, r *http.Request)
 
@@ -16300,6 +16323,9 @@ type ServerInterface interface {
 
 	// (GET /v1/account/auth/methods)
 	ListAccountSignInMethods(w http.ResponseWriter, r *http.Request)
+
+	// (GET /v1/account/auth/oidc/{slug}/app)
+	StartAccountAppOidc(w http.ResponseWriter, r *http.Request, slug OidcSlug, params StartAccountAppOidcParams)
 
 	// (GET /v1/account/auth/oidc/{slug}/callback)
 	CompleteAccountOidc(w http.ResponseWriter, r *http.Request, slug OidcSlug, params CompleteAccountOidcParams)
@@ -17652,6 +17678,11 @@ func (_ Unimplemented) GetReadiness(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /v1/account/auth/app)
+func (_ Unimplemented) AccountCompleteAppSignIn(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /v1/account/auth/email)
 func (_ Unimplemented) AccountRequestEmailSignIn(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -17679,6 +17710,11 @@ func (_ Unimplemented) AccountLogoutAll(w http.ResponseWriter, r *http.Request, 
 
 // (GET /v1/account/auth/methods)
 func (_ Unimplemented) ListAccountSignInMethods(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /v1/account/auth/oidc/{slug}/app)
+func (_ Unimplemented) StartAccountAppOidc(w http.ResponseWriter, r *http.Request, slug OidcSlug, params StartAccountAppOidcParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -19957,6 +19993,20 @@ func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// AccountCompleteAppSignIn operation middleware
+func (siw *ServerInterfaceWrapper) AccountCompleteAppSignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AccountCompleteAppSignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AccountRequestEmailSignIn operation middleware
 func (siw *ServerInterfaceWrapper) AccountRequestEmailSignIn(w http.ResponseWriter, r *http.Request) {
 
@@ -20113,6 +20163,48 @@ func (siw *ServerInterfaceWrapper) ListAccountSignInMethods(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAccountSignInMethods(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAccountAppOidc operation middleware
+func (siw *ServerInterfaceWrapper) StartAccountAppOidc(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug OidcSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartAccountAppOidcParams
+
+	// ------------- Required query parameter "challenge" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "challenge", r.URL.Query(), &params.Challenge, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "challenge"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "challenge", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAccountAppOidc(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -39994,6 +40086,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/v1/account/auth/oidc/{slug}/callback", wrapper.CompleteAccountOidc)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/account/auth/oidc/{slug}/app", wrapper.StartAccountAppOidc)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/v1/account/auth/app", wrapper.AccountCompleteAppSignIn)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/account/avatar", wrapper.GetAccountAvatar)
 	})
 	r.Group(func(r chi.Router) {
@@ -40577,6 +40675,100 @@ func (response GetReadiness503JSONResponse) VisitGetReadinessResponse(w http.Res
 	return err
 }
 
+type AccountCompleteAppSignInRequestObject struct {
+	Body *AccountCompleteAppSignInJSONRequestBody
+}
+
+type AccountCompleteAppSignInResponseObject interface {
+	VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error
+}
+
+type AccountCompleteAppSignIn200JSONResponse AccountSignIn
+
+func (response AccountCompleteAppSignIn200JSONResponse) VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountCompleteAppSignIn401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AccountCompleteAppSignIn401ApplicationProblemPlusJSONResponse) VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountCompleteAppSignIn403ApplicationProblemPlusJSONResponse Problem
+
+func (response AccountCompleteAppSignIn403ApplicationProblemPlusJSONResponse) VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountCompleteAppSignIn404ApplicationProblemPlusJSONResponse Problem
+
+func (response AccountCompleteAppSignIn404ApplicationProblemPlusJSONResponse) VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountCompleteAppSignIn409ApplicationProblemPlusJSONResponse Problem
+
+func (response AccountCompleteAppSignIn409ApplicationProblemPlusJSONResponse) VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountCompleteAppSignIn415ApplicationProblemPlusJSONResponse Problem
+
+func (response AccountCompleteAppSignIn415ApplicationProblemPlusJSONResponse) VisitAccountCompleteAppSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AccountRequestEmailSignInRequestObject struct {
 	Body *AccountRequestEmailSignInJSONRequestBody
 }
@@ -40833,6 +41025,67 @@ func (response ListAccountSignInMethods200JSONResponse) VisitListAccountSignInMe
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAccountAppOidcRequestObject struct {
+	Slug   OidcSlug `json:"slug"`
+	Params StartAccountAppOidcParams
+}
+
+type StartAccountAppOidcResponseObject interface {
+	VisitStartAccountAppOidcResponse(w http.ResponseWriter) error
+}
+
+type StartAccountAppOidc302Response struct {
+}
+
+func (response StartAccountAppOidc302Response) VisitStartAccountAppOidcResponse(w http.ResponseWriter) error {
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartAccountAppOidc400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartAccountAppOidc400ApplicationProblemPlusJSONResponse) VisitStartAccountAppOidcResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAccountAppOidc404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartAccountAppOidc404ApplicationProblemPlusJSONResponse) VisitStartAccountAppOidcResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAccountAppOidc502ApplicationProblemPlusJSONResponse Problem
+
+func (response StartAccountAppOidc502ApplicationProblemPlusJSONResponse) VisitStartAccountAppOidcResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -61848,6 +62101,9 @@ type StrictServerInterface interface {
 	// (GET /readyz)
 	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
 
+	// (POST /v1/account/auth/app)
+	AccountCompleteAppSignIn(ctx context.Context, request AccountCompleteAppSignInRequestObject) (AccountCompleteAppSignInResponseObject, error)
+
 	// (POST /v1/account/auth/email)
 	AccountRequestEmailSignIn(ctx context.Context, request AccountRequestEmailSignInRequestObject) (AccountRequestEmailSignInResponseObject, error)
 
@@ -61865,6 +62121,9 @@ type StrictServerInterface interface {
 
 	// (GET /v1/account/auth/methods)
 	ListAccountSignInMethods(ctx context.Context, request ListAccountSignInMethodsRequestObject) (ListAccountSignInMethodsResponseObject, error)
+
+	// (GET /v1/account/auth/oidc/{slug}/app)
+	StartAccountAppOidc(ctx context.Context, request StartAccountAppOidcRequestObject) (StartAccountAppOidcResponseObject, error)
 
 	// (GET /v1/account/auth/oidc/{slug}/callback)
 	CompleteAccountOidc(ctx context.Context, request CompleteAccountOidcRequestObject) (CompleteAccountOidcResponseObject, error)
@@ -63328,6 +63587,37 @@ func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AccountCompleteAppSignIn operation middleware
+func (sh *strictHandler) AccountCompleteAppSignIn(w http.ResponseWriter, r *http.Request) {
+	var request AccountCompleteAppSignInRequestObject
+
+	var body AccountCompleteAppSignInJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AccountCompleteAppSignIn(ctx, request.(AccountCompleteAppSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AccountCompleteAppSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AccountCompleteAppSignInResponseObject); ok {
+		if err := validResponse.VisitAccountCompleteAppSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AccountRequestEmailSignIn operation middleware
 func (sh *strictHandler) AccountRequestEmailSignIn(w http.ResponseWriter, r *http.Request) {
 	var request AccountRequestEmailSignInRequestObject
@@ -63492,6 +63782,33 @@ func (sh *strictHandler) ListAccountSignInMethods(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAccountSignInMethodsResponseObject); ok {
 		if err := validResponse.VisitListAccountSignInMethodsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAccountAppOidc operation middleware
+func (sh *strictHandler) StartAccountAppOidc(w http.ResponseWriter, r *http.Request, slug OidcSlug, params StartAccountAppOidcParams) {
+	var request StartAccountAppOidcRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartAccountAppOidc(ctx, request.(StartAccountAppOidcRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAccountAppOidc")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAccountAppOidcResponseObject); ok {
+		if err := validResponse.VisitStartAccountAppOidcResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

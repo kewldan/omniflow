@@ -66,6 +66,9 @@ const (
 	secretAssociatedData = "customer.oidc.client_secret"
 	// flowAssociatedData does the same for the short-lived sign-in flow cookie.
 	flowAssociatedData = "customer.flow"
+	// appTicketAssociatedData does the same for the ticket that carries a
+	// provider's answer to the native app, so neither can stand in for the other.
+	appTicketAssociatedData = "customer.app_ticket"
 
 	// SecurityEventRetention is how long the customer-visible log is kept.
 	SecurityEventRetention = 180 * 24 * time.Hour
@@ -311,6 +314,20 @@ func (service *Service) SealFlowState(plaintext []byte) ([]byte, error) {
 // OpenFlowState reverses SealFlowState.
 func (service *Service) OpenFlowState(ciphertext []byte) ([]byte, error) {
 	opened, err := service.openSecret(ciphertext, flowAssociatedData)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(opened), nil
+}
+
+// SealAppTicket encrypts a provider's answer for the native app to redeem.
+func (service *Service) SealAppTicket(plaintext []byte) ([]byte, error) {
+	return service.sealSecret(string(plaintext), appTicketAssociatedData)
+}
+
+// OpenAppTicket reverses SealAppTicket.
+func (service *Service) OpenAppTicket(ciphertext []byte) ([]byte, error) {
+	opened, err := service.openSecret(ciphertext, appTicketAssociatedData)
 	if err != nil {
 		return nil, err
 	}

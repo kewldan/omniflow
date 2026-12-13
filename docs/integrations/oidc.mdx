@@ -328,6 +328,40 @@ turned off is `sign_in_failed` — deliberately the same wording as any other
 rejection, so the screen cannot be used to ask whether an identity is
 registered.
 
+### How the native app signs in
+
+A sign-in has to end with a session in the app, and the app shares no cookies
+with the browser that visits the provider. So the app's flow keeps the same
+provider, callback URL, and account rules, and changes only the last step:
+
+<Steps>
+  <Step title="The app opens the browser">
+    It makes a random verifier, keeps it, and opens
+    `GET /v1/account/auth/oidc/{slug}/app?challenge=<S256 of the verifier>`.
+  </Step>
+  <Step title="The callback returns to the app">
+    No session is opened in the browser. The callback redirects to
+    `omniflow://sign-in?ticket=…`, or `?error=sign_in_denied` when the provider
+    refused. The ticket is the provider's unspent authorization code, sealed
+    together with the challenge.
+  </Step>
+  <Step title="The app redeems the ticket">
+    `POST /v1/account/auth/app` with the ticket and the verifier performs the
+    exchange and sets the session cookie on the app's own request. The session
+    list therefore shows the app, not the browser.
+  </Step>
+</Steps>
+
+Any app on a device may register the `omniflow://` scheme, so the address itself
+is not trusted: without the verifier a ticket is refused with
+`401 sign_in_expired`. The same check stops a ticket from somebody else's flow
+signing a customer into that person's account. A ticket lives five minutes and
+works once, because a provider accepts its authorization code once.
+
+Nothing has to be registered with the provider: the redirect URI is the one the
+website already uses. `GET /v1/account/auth/methods` reports `appSignIn: true`,
+and the app shows provider buttons only when it does.
+
 ### Linking a provider to an existing account
 
 A signed-in customer opens `/account/security` → **Sign-in methods** and starts
@@ -418,7 +452,8 @@ else's service, so it is stored the way every other credential in Omniflow is.
   the database, so a database dump alone yields no usable secret.
 - Each field gets its own **associated-data label** — `admin.oidc.client_secret`
   for the operator registry, `customer.oidc.client_secret` for the customer one,
-  `admin.flow` and `customer.flow` for the sign-in flow cookies. A ciphertext
+  `admin.flow` and `customer.flow` for the sign-in flow cookies,
+  `customer.app_ticket` for the native app's sign-in ticket. A ciphertext
   moved between columns fails to open rather than decrypting somewhere it does
   not belong.
 - It is **never returned**. Both list endpoints report `hasClientSecret` and
