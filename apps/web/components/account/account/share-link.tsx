@@ -8,7 +8,10 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { ReferralLinkReason } from "@/components/account/account/types";
+import { useMiniApp } from "@/components/account/miniapp";
 import { QrCode } from "@/components/qr-code";
+import { appLinkWith } from "@/lib/start-param";
+import { shareThroughTelegram } from "@/lib/tma";
 
 /**
  * Sending the invite link: the two actions and what just happened.
@@ -17,15 +20,18 @@ import { QrCode } from "@/components/qr-code";
  * the same way and says the same thing afterwards.
  */
 export function useShare({
+  code,
   link,
   shareText,
   shareTitle,
 }: {
+  code: string;
   link: string;
   shareText: string;
   shareTitle: string;
 }): { copy: () => Promise<void>; share: () => Promise<void>; shared: "copied" | "sent" | null } {
   const translate = useTranslations("account.account");
+  const { appLink } = useMiniApp();
   const [shared, setShared] = useState<"copied" | "sent" | null>(null);
 
   function confirm(outcome: "copied" | "sent") {
@@ -44,8 +50,16 @@ export function useShare({
    * rather than a copy the customer then has to paste somewhere. A dismissed
    * sheet is not a failure — the customer changed their mind — so an AbortError
    * leaves the screen exactly as it was rather than reporting an error.
+   *
+   * Inside Telegram its own chat picker comes first: many of its web views have
+   * no share sheet at all. The friend is in Telegram too, so the link opens the
+   * panel there, already signed in, when the bot has a main Mini App. Telegram
+   * does not say whether anything was sent, so nothing is confirmed.
    */
   async function share() {
+    if (shareThroughTelegram(appLinkWith(appLink, "ref", code) ?? link, shareText)) {
+      return;
+    }
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({ text: shareText, title: shareTitle, url: link });
@@ -108,7 +122,7 @@ export function ShareLink({
   shareTitle: string;
 }) {
   const translate = useTranslations("account.account");
-  const { copy, share, shared } = useShare({ link, shareText, shareTitle });
+  const { copy, share, shared } = useShare({ code, link, shareText, shareTitle });
 
   return (
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">

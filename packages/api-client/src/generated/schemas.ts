@@ -15774,6 +15774,23 @@ export const StartAccountOrderPaymentResponse = zod.object({
 });
 
 /**
+ * Creates the Telegram Stars invoice a Mini App opens over the page, for a Stars payment already started on the order. It starts no payment and moves no money; asking twice returns two links to the same invoice. Without a started Stars payment, or once the order is paid or expired, it answers `409 order_not_payable`; when Telegram refuses the invoice, `422 provider_unavailable`, and the payment can still be finished in the bot.
+ */
+export const CreateAccountOrderStarsInvoiceParams = zod.object({
+  orderID: zod.uuid(),
+});
+
+export const CreateAccountOrderStarsInvoiceHeader = zod.object({
+  "X-CSRF-Token": zod
+    .string()
+    .describe("Echoes the token from the current session. Required on every unsafe method."),
+});
+
+export const CreateAccountOrderStarsInvoiceResponse = zod.object({
+  url: zod.url(),
+});
+
+/**
  * Re-reads the provider so a customer who returns before the webhook arrives still sees the settled state.
  */
 export const RefreshAccountOrderParams = zod.object({
@@ -19641,11 +19658,12 @@ export const AnswerAccountPollResponse = zod.object({
 });
 
 /**
- * How the customer panel behaves when Telegram opens it as a Mini App, from the bot section of the installation settings: `fullscreen` asks Telegram for full screen (`miniAppFullscreen`), `lite` keeps only the subscription, store, and support destinations in the navigation (`miniAppLite`). Reachable before sign-in; it describes the installation, not an account.
+ * How the customer panel behaves when Telegram opens it as a Mini App, from the bot section of the installation settings: `fullscreen` asks Telegram for full screen (`miniAppFullscreen`), `lite` keeps only the subscription, store, and support destinations in the navigation (`miniAppLite`). `appLink` is the start of a link that opens the panel inside Telegram, completed with a start parameter; it is absent while the bot has no main Mini App in BotFather. Reachable before sign-in; it describes the installation, not an account.
  */
 export const GetAccountMiniAppSettingsResponse = zod.object({
   fullscreen: zod.boolean(),
   lite: zod.boolean(),
+  appLink: zod.string().optional(),
 });
 
 /**

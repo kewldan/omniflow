@@ -45,6 +45,7 @@ func (handlers *AccountHandlers) mountCheckout(router chi.Router) {
 	router.Get("/orders", handlers.listOrders)
 	router.Get("/orders/{orderID}", handlers.readOrder)
 	router.Post("/orders/{orderID}/payment", handlers.startOrderPayment)
+	router.Post("/orders/{orderID}/stars-invoice", handlers.starsInvoice)
 	router.Post("/orders/{orderID}/refresh", handlers.refreshOrder)
 	router.Post("/orders/{orderID}/cancel", handlers.cancelOrder)
 
@@ -604,6 +605,20 @@ func (handlers *AccountHandlers) startOrderPayment(writer http.ResponseWriter, r
 		return
 	}
 	writeJSON(writer, http.StatusOK, paymentPayload(handle))
+}
+
+// starsInvoice creates the Telegram Stars invoice the Mini App opens over the
+// order page, for a payment already started on the order.
+func (handlers *AccountHandlers) starsInvoice(writer http.ResponseWriter, request *http.Request) {
+	principal, _ := CustomerFrom(request.Context())
+	link, err := handlers.checkout.StarsInvoice(
+		request.Context(), principal.Customer.ID, chi.URLParam(request, "orderID"),
+		accountLocale(request, principal.Customer.Locale),
+	)
+	if handlers.writeCheckoutError(writer, request, err) {
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"url": link})
 }
 
 func (handlers *AccountHandlers) refreshOrder(writer http.ResponseWriter, request *http.Request) {

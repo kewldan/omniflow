@@ -5427,6 +5427,26 @@ paths:
         "404": {$ref: "#/components/responses/Problem"}
         "409": {$ref: "#/components/responses/Problem"}
         "422": {$ref: "#/components/responses/Problem"}
+  /v1/account/orders/{orderID}/stars-invoice:
+    post:
+      operationId: createAccountOrderStarsInvoice
+      tags: [account]
+      description: >-
+        Creates the Telegram Stars invoice a Mini App opens over the page, for
+        a Stars payment already started on the order. It starts no payment and
+        moves no money; asking twice returns two links to the same invoice.
+        Without a started Stars payment, or once the order is paid or expired,
+        it answers `409 order_not_payable`; when Telegram refuses the invoice,
+        `422 provider_unavailable`, and the payment can still be finished in
+        the bot.
+      parameters:
+        - {$ref: "#/components/parameters/OrderID"}
+        - {$ref: "#/components/parameters/CSRFToken"}
+      responses:
+        "200": {description: Invoice link, content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, format: uri}}}}}}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
   /v1/account/orders/{orderID}/refresh:
     post:
       operationId: refreshAccountOrder
@@ -7059,8 +7079,10 @@ paths:
         from the bot section of the installation settings: `fullscreen` asks
         Telegram for full screen (`miniAppFullscreen`), `lite` keeps only the
         subscription, store, and support destinations in the navigation
-        (`miniAppLite`). Reachable before sign-in; it describes the
-        installation, not an account.
+        (`miniAppLite`). `appLink` is the start of a link that opens the panel
+        inside Telegram, completed with a start parameter; it is absent while
+        the bot has no main Mini App in BotFather. Reachable before sign-in; it
+        describes the installation, not an account.
       responses:
         "200":
           description: Mini App settings
@@ -7072,6 +7094,7 @@ paths:
                 properties:
                   fullscreen: {type: boolean}
                   lite: {type: boolean}
+                  appLink: {type: string}
   /v1/account/languages:
     get:
       operationId: listAccountLanguages

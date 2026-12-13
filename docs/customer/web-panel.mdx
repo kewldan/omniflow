@@ -948,11 +948,11 @@ four customers waiting for something that is never going to appear:
 | Handoff | What the customer does |
 | --- | --- |
 | `hosted` | Opens the provider's own checkout page in a new tab |
-| `telegram_invoice` | Opens the bot through `https://t.me/<bot>?start=pay_<orderID>`; the bot sends the invoice for that order and the customer pays it in the chat |
+| `telegram_invoice` | Opens the bot through `https://t.me/<bot>?start=pay_<orderID>`; the bot sends the invoice for that order and the customer pays it in the chat. Inside the Mini App the invoice opens over the page instead |
 | `manual` | Waits for an operator to confirm the transfer, which can take hours |
 | `none` | Nothing, when the order owes nothing: the wallet covered it. On an order that still owes money it means the bot link could not be built, and the page says to finish the payment from the bot's order list |
 
-Telegram Stars settles only inside a Telegram chat, so it is offered — in the
+Telegram Stars settles only inside Telegram, so it is offered — in the
 checkout, on the order screen, and for a wallet top-up — only to a customer who
 holds a Telegram identity, and a Stars payment started by anyone else is refused
 as `provider_unavailable`. The link is built from the bot's username, resolved
@@ -1562,7 +1562,18 @@ Telegram it also:
   repaints them when the theme changes;
 - opens `t.me` links inside Telegram and other outside links in Telegram's browser, rather
   than in place of the panel;
-- places the page below the safe areas Telegram reports in full screen.
+- places the page below the safe areas Telegram reports in full screen;
+- shares an invite or a bought gift through Telegram's chat picker, with a
+  `t.me/<bot>?startapp=…` link when the bot has a main Mini App and the panel's web address
+  otherwise;
+- opens a Telegram Stars invoice over the order (`POST /v1/account/orders/{orderID}/stars-invoice`),
+  with the bot's chat as the second way to pay. What Telegram reports only prompts a re-read: the
+  order changes when the bot settles the charge;
+- shows **Settings** in Telegram's menu, leading to the settings on the profile screen;
+- offers **Add to home screen** on the profile screen while the icon can still be added;
+- acts once per launch on the link's `startapp` argument: an invite code is attributed, and a
+  screen, code, or order named by it is opened. The arguments are listed in
+  [Telegram bot and web cabinet](/features/telegram-bot-and-web#inside-telegram-as-a-mini-app).
 
 A client too old for one of these keeps the panel as it was for that feature.
 

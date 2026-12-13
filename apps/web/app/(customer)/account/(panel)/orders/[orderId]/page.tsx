@@ -27,6 +27,7 @@ import {
 } from "@/components/account/commerce/payment-choice";
 import { PaymentMethodOption } from "@/components/account/commerce/payment-method-option";
 import { useProblemMessage } from "@/components/account/commerce/reasons";
+import { useStarsInvoice } from "@/components/account/commerce/stars-invoice";
 import { TaxReceiptLink } from "@/components/account/commerce/tax-receipt-link";
 import type {
   OrderSummary,
@@ -108,6 +109,7 @@ export default function OrderPage() {
   // stays moving is polled ever less often and then not at all — see
   // lib/polling.ts. The customer is told when the wait has become unusual.
   const polling = useBoundedPolling(live);
+  const stars = useStarsInvoice(polling.restart);
   const { data, error, isLoading, isValidating, mutate } = useSWR<OrderSummary, ApiError>(
     key,
     fetcher,
@@ -175,6 +177,12 @@ export default function OrderPage() {
   // Nothing was charged at all: a trial, or a code that took the whole price.
   const free = data.subtotalMinor - data.discountMinor === 0;
   const payable = owes && CANCELLABLE.includes(data.state);
+  // The handoff's own button already pays here, so "try again" would only repeat it.
+  const paysInPlace =
+    stars.available &&
+    owes &&
+    PAYING.includes(phase) &&
+    data.payment?.handoff === "telegram_invoice";
   const moving = LIVE_PHASES.includes(data.phase);
   const done = phase === "completed";
   // The provider is worth asking while the order moves, and after one that
@@ -202,6 +210,11 @@ export default function OrderPage() {
       const fresh = await mutate();
       polling.restart();
       void revalidateCommerce();
+      // Inside Telegram the customer who pressed "pay" gets the invoice itself
+      // rather than a second button to it. The button stays for another try.
+      if (handle.handoff === "telegram_invoice" && stars.available) {
+        void stars.open(params.orderId);
+      }
       // "Nothing left to pay" is true only when the order owes nothing. A
       // provider that produced no handoff for an order that still owes money
       // is a different situation, and the re-read order says which.
@@ -306,7 +319,14 @@ export default function OrderPage() {
           to stay on a completed order with "Open the payment page" as the
           screen's main button. */}
       {data.payment
-        ? PAYING.includes(phase) && <PaymentHandoff owes={owes} payment={data.payment} />
+        ? PAYING.includes(phase) && (
+            <PaymentHandoff
+              onPaid={polling.restart}
+              orderId={data.id}
+              owes={owes}
+              payment={data.payment}
+            />
+          )
         : payable && (
             <section className="space-y-3 rounded-lg border border-border bg-card p-4">
               <div>
@@ -378,7 +398,7 @@ export default function OrderPage() {
           order and provider, so this resumes the intent that exists rather than
           opening a second one, and the retry carries a new key because the last
           attempt ended in an answer rather than in silence. */}
-      {data.payment && payable && provider && (
+      {data.payment && payable && provider && !paysInPlace && (
         <Button className="w-full" disabled={busy} onClick={startPayment} size="lg">
           {translate("order.payment.retry")}
         </Button>

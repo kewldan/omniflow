@@ -3448,7 +3448,8 @@
           "revenueTitle": "收入",
           "revenueDescription": "该活动用户每个 UTC 日的付款额，已扣除退款，仅统计 {currency}。",
           "legend": "总计和转化率涵盖活动的整个周期；图表仅涵盖所选期间。转化率为付费用户数除以注册数。"
-        }
+        },
+        "appLinkHint": "将链接中的 ?start= 换成 ?startapp= 可直接打开客户面板。"
       },
       "templateEditor": {
         "title": "群发模板",
@@ -6494,7 +6495,10 @@
         "preferencesHint": "选择我们通知您的内容和方式。",
         "privacy": "个人数据",
         "privacyHint": "联系地址、同意记录、数据导出和账户删除。",
-        "documents": "文件"
+        "documents": "文件",
+        "homeScreen": "添加到主屏幕",
+        "homeScreenHint": "一键打开您的账户。",
+        "homeScreenAdded": "已添加到主屏幕"
       },
       "referrals": {
         "disabled": "此处未开放邀请",
@@ -7795,7 +7799,11 @@
           "telegram_invoice": {
             "title": "在 Telegram 中支付",
             "description": "Telegram Stars 需在聊天中支付。打开机器人，它会向您发送此订单的账单；在那里完成支付后返回即可，此页面会自动更新。",
-            "action": "打开账单"
+            "action": "打开账单",
+            "inPlace": "账单会直接在此打开，页面会自动更新。",
+            "pay": "支付",
+            "chat": "在机器人聊天中支付",
+            "failed": "Telegram 未能打开账单。请重试，或在机器人聊天中支付。"
           },
           "incomplete": {
             "title": "付款尚未开始",

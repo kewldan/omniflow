@@ -111,6 +111,10 @@ type Service struct {
 	// botName caches the bot's own @name for the login widget. See telegram.go.
 	botName telegramBotUsername
 
+	// mainApp caches whether BotFather has the bot's main Mini App switched
+	// on. See miniapplink.go.
+	mainApp telegramMainApp
+
 	// emailSignIn is set when e-mail sign-in is on: it seals addresses and sends
 	// the mail. Nil means the route is not offered. See emailsignin.go.
 	emailSignIn *emailSignIn
@@ -254,6 +258,9 @@ type SignInResult struct {
 	// LinkMessage is the bot message that delivered a redeemed sign-in link,
 	// for the caller to delete; nil for every other route.
 	LinkMessage *ChatMessage
+	// StartParam is the signed `startapp` argument a Mini App was opened with;
+	// empty for every other route.
+	StartParam string
 }
 
 // ChatMessage names one message in a Telegram chat.

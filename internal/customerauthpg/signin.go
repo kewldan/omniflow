@@ -53,7 +53,9 @@ func (service *Service) SignInWithMiniApp(
 		service.auditSignInRejected(ctx, request, "telegram_miniapp", telegramRejection(err))
 		return SignInResult{}, ErrSignInRejected
 	}
-	return service.signInWithTelegramIdentity(ctx, identity, request)
+	result, err := service.signInWithTelegramIdentity(ctx, identity, request)
+	result.StartParam = identity.StartParam
+	return result, err
 }
 
 // signInWithTelegramIdentity resolves a verified Telegram identity to a customer

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omniflow/omniflow/internal/commerce"
 	"github.com/omniflow/omniflow/internal/database/dbgen"
+	"github.com/omniflow/omniflow/internal/fxrate"
 	"github.com/omniflow/omniflow/internal/payments"
 )
 
@@ -120,6 +121,29 @@ func (service *Service) SettleTelegramStars(ctx context.Context, settlement Star
 		return classification, completeErr
 	}
 	return classification, err
+}
+
+// StarsInvoiceLink creates a Telegram Stars invoice for one order at the
+// order's fixed quote — the number the bot's own invoice, its pre-checkout
+// probe, and settlement all read.
+func (service *Service) StarsInvoiceLink(
+	ctx context.Context, orderID, currency string, amountMinor int64, invoice payments.StarsInvoice,
+) (string, error) {
+	provider, ok := service.providers["telegram_stars"].(interface {
+		InvoiceLink(context.Context, payments.StarsInvoice) (string, error)
+	})
+	if !ok {
+		return "", payments.ErrUnsupported
+	}
+	invoice.Payload, invoice.Stars = orderID, amountMinor
+	if currency != "XTR" {
+		quote, err := fxrate.New(service.pool, fxrate.Options{}).QuoteOrder(ctx, orderID)
+		if err != nil {
+			return "", err
+		}
+		invoice.Stars = quote.Stars
+	}
+	return provider.InvoiceLink(ctx, invoice)
 }
 
 // NewStarsPayerResolver resolves the Telegram account that paid a Stars charge

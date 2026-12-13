@@ -142,7 +142,9 @@ says it happened.
 A campaign that runs inside Telegram — a post in a channel, a broadcast from another bot — has no web
 visit to carry a UTM tag. For those, **Marketing → Advertising campaigns (/start)** creates a code and
 a link `t.me/<bot>?start=c_<code>`; the bare code (`?start=<code>`) works too, the way Bedolaga links
-are written.
+are written. While the bot has a main Mini App, the table also shows `?startapp=c_<code>`, which opens
+the customer panel instead of the chat. It is credited by the same rules when the customer signs in,
+from the launch data Telegram signed, and the bonus is granted without a message from the bot.
 
 - The first `/start` with the code credits the campaign with the customer, once, and only if the
   account was created within the last hour and has no paid order: a campaign gets the sign-ups it

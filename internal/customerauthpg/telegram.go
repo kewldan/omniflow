@@ -62,19 +62,26 @@ func (service *Service) BotUsername(ctx context.Context) string {
 		return ""
 	}
 
-	username, ok := service.fetchBotUsername(ctx)
+	profile, ok := service.fetchBotProfile(ctx)
 	if !ok {
 		cache.failedAt = service.now()
 		return ""
 	}
-	cache.username = username
+	cache.username = profile.Username
 	cache.failedAt = time.Time{}
-	return username
+	return profile.Username
 }
 
-// fetchBotUsername asks the bot API once. It reports false for any failure,
+// botProfile is what getMe says about the bot that this process uses.
+type botProfile struct {
+	Username string `json:"username"`
+	// HasMainWebApp reports a main Mini App configured in BotFather.
+	HasMainWebApp bool `json:"has_main_web_app"`
+}
+
+// fetchBotProfile asks the bot API once. It reports false for any failure,
 // including a well-formed answer with no username in it.
-func (service *Service) fetchBotUsername(ctx context.Context) (string, bool) {
+func (service *Service) fetchBotProfile(ctx context.Context) (botProfile, bool) {
 	requestCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -83,28 +90,26 @@ func (service *Service) fetchBotUsername(ctx context.Context) (string, bool) {
 		service.telegramAPIBase()+"/bot"+service.botToken+"/getMe", nil,
 	)
 	if err != nil {
-		return "", false
+		return botProfile{}, false
 	}
 	response, err := service.httpClient.Do(request)
 	if err != nil {
-		return "", false
+		return botProfile{}, false
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return "", false
+		return botProfile{}, false
 	}
 
 	var payload struct {
-		OK     bool `json:"ok"`
-		Result struct {
-			Username string `json:"username"`
-		} `json:"result"`
+		OK     bool       `json:"ok"`
+		Result botProfile `json:"result"`
 	}
 	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil || !payload.OK {
-		return "", false
+		return botProfile{}, false
 	}
-	username := strings.TrimPrefix(strings.TrimSpace(payload.Result.Username), "@")
-	return username, username != ""
+	payload.Result.Username = strings.TrimPrefix(strings.TrimSpace(payload.Result.Username), "@")
+	return payload.Result, payload.Result.Username != ""
 }
 
 // telegramAPIBase is the bot API origin. Tests point it at a local server; a

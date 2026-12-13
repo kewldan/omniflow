@@ -121,6 +121,9 @@ func (handlers *AccountHandlers) signInWithMiniApp(writer http.ResponseWriter, r
 	result, err := handlers.auth.SignInWithMiniApp(
 		request.Context(), body.InitData, handlers.requestContext(request),
 	)
+	if err == nil {
+		handlers.attributeLaunch(request.Context(), result.Customer.ID, result.StartParam)
+	}
 	handlers.finishSignIn(writer, request, result, err)
 }
 
