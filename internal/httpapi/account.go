@@ -149,6 +149,7 @@ func (handlers *AccountHandlers) Mount(router chi.Router) {
 		}
 		account.Get("/auth/oidc/{slug}/start", handlers.startOIDC)
 		account.Get("/auth/oidc/{slug}/callback", handlers.callbackOIDC)
+		handlers.mountAppAuth(account)
 		handlers.mountGrowthPublic(account)
 		handlers.mountMiniApp(account)
 

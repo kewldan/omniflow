@@ -42,6 +42,10 @@ type accountFlowState struct {
 	// link flow can never be completed against a different account than the one
 	// that started it.
 	LinkTo string `json:"linkTo,omitempty"`
+	// AppChallenge marks a flow the native app started: the callback returns to
+	// the app with a ticket instead of opening a session in the browser. See
+	// accountappauth.go.
+	AppChallenge string `json:"appChallenge,omitempty"`
 }
 
 // signInMethods reports which routes this installation actually offers.
@@ -73,6 +77,9 @@ func (handlers *AccountHandlers) signInMethods(writer http.ResponseWriter, reque
 		"magicLink":   handlers.auth.MagicLinkEnabled(),
 		"email":       handlers.auth.EmailSignInEnabled(),
 		"oidc":        providers,
+		// Tells an app this server can complete its provider sign-in, so one
+		// talking to an older server offers no button that would strand it.
+		"appSignIn": true,
 	})
 }
 
@@ -372,7 +379,9 @@ func (handlers *AccountHandlers) deleteLinkMessage(message customerauthpg.ChatMe
 // ---------------------------------------------------------------------------
 
 func (handlers *AccountHandlers) startOIDC(writer http.ResponseWriter, request *http.Request) {
-	handlers.beginOIDCFlow(writer, request, "")
+	handlers.beginOIDCFlow(writer, request, accountFlowState{
+		Next: safeNextPath(request.URL.Query().Get("next"), "/account"),
+	})
 }
 
 // startOIDCLink begins the same flow from inside a session, to attach a provider
@@ -391,11 +400,16 @@ func (handlers *AccountHandlers) startOIDCLink(writer http.ResponseWriter, reque
 		http.Redirect(writer, request, "/account/security?error=reauthentication_required", http.StatusFound)
 		return
 	}
-	handlers.beginOIDCFlow(writer, request, principal.Customer.ID)
+	handlers.beginOIDCFlow(writer, request, accountFlowState{
+		Next:   safeNextPath(request.URL.Query().Get("next"), "/account"),
+		LinkTo: principal.Customer.ID,
+	})
 }
 
+// beginOIDCFlow sends the browser to the provider. The caller fills in what the
+// callback is for; the flow's own secrets are added here.
 func (handlers *AccountHandlers) beginOIDCFlow(
-	writer http.ResponseWriter, request *http.Request, linkTo string,
+	writer http.ResponseWriter, request *http.Request, state accountFlowState,
 ) {
 	if !handlers.ready(writer, request) {
 		return
@@ -412,10 +426,8 @@ func (handlers *AccountHandlers) beginOIDCFlow(
 		return
 	}
 
-	sealed, err := handlers.sealAccountFlow(accountFlowState{
-		Slug: slug, State: flow.State, Verifier: flow.Verifier, Nonce: flow.Nonce,
-		Next: safeNextPath(request.URL.Query().Get("next"), "/account"), LinkTo: linkTo,
-	})
+	state.Slug, state.State, state.Verifier, state.Nonce = slug, flow.State, flow.Verifier, flow.Nonce
+	sealed, err := handlers.sealAccountFlow(state)
 	if err != nil {
 		writeProblem(writer, request, http.StatusInternalServerError, "sign_in_unavailable", "Sign-in could not start")
 		return
@@ -449,6 +461,10 @@ func (handlers *AccountHandlers) callbackOIDC(writer http.ResponseWriter, reques
 	}
 	query := request.URL.Query()
 	if query.Get("error") != "" {
+		if flow.AppChallenge != "" {
+			redirectToApp(writer, request, "error", "sign_in_denied")
+			return
+		}
 		handlers.redirectToSignIn(writer, request, "sign_in_denied")
 		return
 	}
@@ -456,6 +472,11 @@ func (handlers *AccountHandlers) callbackOIDC(writer http.ResponseWriter, reques
 	// attacker feeding their own authorization code into this browser.
 	if query.Get("state") == "" || query.Get("state") != flow.State {
 		handlers.redirectToSignIn(writer, request, "sign_in_expired")
+		return
+	}
+
+	if flow.AppChallenge != "" {
+		handlers.returnToApp(writer, request, flow)
 		return
 	}
 

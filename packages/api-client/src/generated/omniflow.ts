@@ -5548,6 +5548,8 @@ export interface AccountSignInMethods {
   magicLink: boolean;
   /** Sign-in by e-mailed link is available (a mail transport is configured). */
   email: boolean;
+  /** The server can complete a provider sign-in for the native app. */
+  appSignIn: boolean;
   oidc: AccountSignInMethodsOidcItem[];
 }
 
@@ -5595,6 +5597,13 @@ export interface TelegramLoginWidgetPayload {
 export interface MagicLinkRedeemInput {
   /** The token from the link the bot delivered. */
   token: string;
+}
+
+export interface AppSignInInput {
+  /** The ticket from the omniflow://sign-in address. */
+  ticket: string;
+  /** The secret whose S256 challenge started the flow. */
+  verifier: string;
 }
 
 export interface AccountSignIn {
@@ -9079,6 +9088,11 @@ export type CompleteAccountOidcParams = {
   code?: string;
   state?: string;
   error?: string;
+};
+
+export type StartAccountAppOidcParams = {
+  /** @pattern ^[A-Za-z0-9_-]{43}$ */
+  challenge: string;
 };
 
 export type AccountLogoutAllBody = {
@@ -35106,6 +35120,209 @@ export const useCompleteAccountOidc = <TError = Promise<void>>(
   const swrFn = () => completeAccountOidc(slug, params, fetchOptions);
 
   const query = useSwr<Awaited<ReturnType<typeof swrFn>>, TError>(swrKey, swrFn, swrOptions);
+
+  return {
+    swrKey,
+    ...query,
+  };
+};
+
+export type startAccountAppOidcResponse302 = {
+  data: void;
+  status: 302;
+};
+
+export type startAccountAppOidcResponse400 = {
+  data: ProblemResponse;
+  status: 400;
+};
+
+export type startAccountAppOidcResponse404 = {
+  data: ProblemResponse;
+  status: 404;
+};
+
+export type startAccountAppOidcResponse502 = {
+  data: ProblemResponse;
+  status: 502;
+};
+export type startAccountAppOidcResponseError = (
+  | startAccountAppOidcResponse302
+  | startAccountAppOidcResponse400
+  | startAccountAppOidcResponse404
+  | startAccountAppOidcResponse502
+) & {
+  headers: Headers;
+};
+
+export type startAccountAppOidcResponse = startAccountAppOidcResponseError;
+
+export const getStartAccountAppOidcUrl = (slug: string, params: StartAccountAppOidcParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/v1/account/auth/oidc/${slug}/app?${stringifiedParams}`
+    : `/v1/account/auth/oidc/${slug}/app`;
+};
+
+/**
+ * Starts a provider sign-in for the native app, in the device's browser. `challenge` is the S256 challenge (RFC 7636) of a verifier the app keeps. The provider returns to the ordinary callback, which opens no session in the browser and redirects to omniflow://sign-in with either `ticket`, to redeem at POST /v1/account/auth/app within five minutes, or `error`.
+ */
+export const startAccountAppOidc = async (
+  slug: string,
+  params: StartAccountAppOidcParams,
+  options?: RequestInit,
+): Promise<startAccountAppOidcResponse> => {
+  const res = await fetch(getStartAccountAppOidcUrl(slug, params), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startAccountAppOidcResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as startAccountAppOidcResponse;
+};
+
+export const getStartAccountAppOidcKey = (slug: string, params: StartAccountAppOidcParams) =>
+  [`/v1/account/auth/oidc/${slug}/app`, ...(params ? [params] : [])] as const;
+
+export type StartAccountAppOidcQueryResult = NonNullable<
+  Awaited<ReturnType<typeof startAccountAppOidc>>
+>;
+
+export const useStartAccountAppOidc = <TError = Promise<void | ProblemResponse>>(
+  slug: string,
+  params: StartAccountAppOidcParams,
+  options?: {
+    swr?: SWRConfiguration<Awaited<ReturnType<typeof startAccountAppOidc>>, TError> & {
+      swrKey?: Key;
+      enabled?: boolean;
+    };
+    fetch?: RequestInit;
+  },
+) => {
+  const { swr: swrOptions, fetch: fetchOptions } = options ?? {};
+
+  const isEnabled = swrOptions?.enabled !== false && slug !== null && slug !== undefined;
+  const swrKey =
+    swrOptions?.swrKey ?? (() => (isEnabled ? getStartAccountAppOidcKey(slug, params) : null));
+  const swrFn = () => startAccountAppOidc(slug, params, fetchOptions);
+
+  const query = useSwr<Awaited<ReturnType<typeof swrFn>>, TError>(swrKey, swrFn, swrOptions);
+
+  return {
+    swrKey,
+    ...query,
+  };
+};
+
+export type accountCompleteAppSignInResponse200 = {
+  data: AccountSignIn;
+  status: 200;
+};
+
+export type accountCompleteAppSignInResponse401 = {
+  data: ProblemResponse;
+  status: 401;
+};
+
+export type accountCompleteAppSignInResponse403 = {
+  data: ProblemResponse;
+  status: 403;
+};
+
+export type accountCompleteAppSignInResponse404 = {
+  data: ProblemResponse;
+  status: 404;
+};
+
+export type accountCompleteAppSignInResponse409 = {
+  data: ProblemResponse;
+  status: 409;
+};
+
+export type accountCompleteAppSignInResponse415 = {
+  data: ProblemResponse;
+  status: 415;
+};
+
+export type accountCompleteAppSignInResponseSuccess = accountCompleteAppSignInResponse200 & {
+  headers: Headers;
+};
+export type accountCompleteAppSignInResponseError = (
+  | accountCompleteAppSignInResponse401
+  | accountCompleteAppSignInResponse403
+  | accountCompleteAppSignInResponse404
+  | accountCompleteAppSignInResponse409
+  | accountCompleteAppSignInResponse415
+) & {
+  headers: Headers;
+};
+
+export type accountCompleteAppSignInResponse =
+  | accountCompleteAppSignInResponseSuccess
+  | accountCompleteAppSignInResponseError;
+
+export const getAccountCompleteAppSignInUrl = () => {
+  return `/v1/account/auth/app`;
+};
+
+/**
+ * Redeems the ticket a provider sign-in returned to the native app and opens a session for the app. Only the app that started the flow holds the verifier, so a ticket seen by another app is worth nothing. The provider accepts its authorization code once, so a ticket works once. Requires Content-Type application/json and a same-origin request.
+ */
+export const accountCompleteAppSignIn = async (
+  appSignInInput: AppSignInInput,
+  options?: RequestInit,
+): Promise<accountCompleteAppSignInResponse> => {
+  const res = await fetch(getAccountCompleteAppSignInUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(appSignInInput),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: accountCompleteAppSignInResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as accountCompleteAppSignInResponse;
+};
+
+export const getAccountCompleteAppSignInMutationFetcher = (options?: RequestInit) => {
+  return (_: Key, { arg }: { arg: AppSignInInput }) => {
+    return accountCompleteAppSignIn(arg, options);
+  };
+};
+export const getAccountCompleteAppSignInMutationKey = () => [`/v1/account/auth/app`] as const;
+
+export type AccountCompleteAppSignInMutationResult = NonNullable<
+  Awaited<ReturnType<typeof accountCompleteAppSignIn>>
+>;
+
+export const useAccountCompleteAppSignIn = <TError = Promise<ProblemResponse>>(options?: {
+  swr?: SWRMutationConfiguration<
+    Awaited<ReturnType<typeof accountCompleteAppSignIn>>,
+    TError,
+    Key,
+    AppSignInInput,
+    Awaited<ReturnType<typeof accountCompleteAppSignIn>>
+  > & { swrKey?: string };
+  fetch?: RequestInit;
+}) => {
+  const { swr: swrOptions, fetch: fetchOptions } = options ?? {};
+
+  const swrKey = swrOptions?.swrKey ?? getAccountCompleteAppSignInMutationKey();
+  const swrFn = getAccountCompleteAppSignInMutationFetcher(fetchOptions);
+
+  const query = useSWRMutation(swrKey, swrFn, swrOptions);
 
   return {
     swrKey,

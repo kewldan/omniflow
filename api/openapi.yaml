@@ -4497,7 +4497,45 @@ paths:
         - {in: query, name: state, schema: {type: string}}
         - {in: query, name: error, schema: {type: string}}
       responses:
-        "302": {description: "Signed in, or redirected back to sign-in with a reason"}
+        "302": {description: "Signed in, or redirected back to sign-in with a reason. A flow the native app started returns to omniflow://sign-in instead, with a ticket or an error."}
+  /v1/account/auth/oidc/{slug}/app:
+    get:
+      operationId: startAccountAppOidc
+      tags: [account]
+      security: []
+      description: >-
+        Starts a provider sign-in for the native app, in the device's browser.
+        `challenge` is the S256 challenge (RFC 7636) of a verifier the app keeps.
+        The provider returns to the ordinary callback, which opens no session in
+        the browser and redirects to omniflow://sign-in with either `ticket`, to
+        redeem at POST /v1/account/auth/app within five minutes, or `error`.
+      parameters:
+        - {$ref: "#/components/parameters/OidcSlug"}
+        - {in: query, name: challenge, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+      responses:
+        "302": {description: Redirect to the provider}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
+  /v1/account/auth/app:
+    post:
+      operationId: accountCompleteAppSignIn
+      tags: [account]
+      security: []
+      description: >-
+        Redeems the ticket a provider sign-in returned to the native app and
+        opens a session for the app. Only the app that started the flow holds the
+        verifier, so a ticket seen by another app is worth nothing. The provider
+        accepts its authorization code once, so a ticket works once. Requires
+        Content-Type application/json and a same-origin request.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AppSignInInput"}}}}
+      responses:
+        "200": {description: Signed in, content: {application/json: {schema: {$ref: "#/components/schemas/AccountSignIn"}}}}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
   /v1/account/avatar:
     get:
       operationId: getAccountAvatar
@@ -10704,11 +10742,12 @@ components:
         currency: {type: string}
     AccountSignInMethods:
       type: object
-      required: [telegram, magicLink, email, oidc]
+      required: [telegram, magicLink, email, oidc, appSignIn]
       properties:
         telegram: {type: boolean, description: "A bot token is configured, so the login widget can be verified."}
         magicLink: {type: boolean, description: "The operator enabled the bot-delivered fallback."}
         email: {type: boolean, description: "Sign-in by e-mailed link is available (a mail transport is configured)."}
+        appSignIn: {type: boolean, description: "The server can complete a provider sign-in for the native app."}
         oidc:
           type: array
           items:
@@ -10748,6 +10787,12 @@ components:
       required: [token]
       properties:
         token: {type: string, description: The token from the link the bot delivered.}
+    AppSignInInput:
+      type: object
+      required: [ticket, verifier]
+      properties:
+        ticket: {type: string, description: The ticket from the omniflow://sign-in address.}
+        verifier: {type: string, description: The secret whose S256 challenge started the flow.}
     AccountSignIn:
       type: object
       required: [customer, expiresAt]
