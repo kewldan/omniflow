@@ -1,4 +1,5 @@
 import { Toaster } from "@omniflow/ui/toast";
+import { TooltipProvider } from "@omniflow/ui/tooltip";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
@@ -87,15 +88,17 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           {/* Only what every surface shares. Each panel's route group hands
               the browser its own catalogue in its own layout; see
               ScopedIntlProvider for why the root must not. */}
-          <ScopedIntlProvider namespaces={["common"]}>
-            <BrandNameProvider name={branding.serviceName}>
-              <UiLabelsBridge>{children}</UiLabelsBridge>
-            </BrandNameProvider>
-            {/* The operator's measurement is not mounted here: it belongs to
-                the customer-facing route groups only and must never load on an
-                operator page. See CustomerMeasurement. */}
-            <Toaster />
-          </ScopedIntlProvider>
+          <TooltipProvider delayDuration={200}>
+            <ScopedIntlProvider namespaces={["common"]}>
+              <BrandNameProvider name={branding.serviceName}>
+                <UiLabelsBridge>{children}</UiLabelsBridge>
+              </BrandNameProvider>
+              {/* The operator's measurement is not mounted here: it belongs to
+                  the customer-facing route groups only and must never load on an
+                  operator page. See CustomerMeasurement. */}
+              <Toaster />
+            </ScopedIntlProvider>
+          </TooltipProvider>
         </ThemeProvider>
       </body>
     </html>

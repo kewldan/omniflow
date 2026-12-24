@@ -190,9 +190,7 @@ function NewsCard({ item, onRead }: { item: NewsItem; onRead: () => Promise<unkn
           </span>
           {item.class === "marketing" && <span>· {translate("news.class.marketing")}</span>}
           <span aria-hidden>·</span>
-          <time dateTime={item.publishedAt}>
-            <Timestamp value={item.publishedAt} />
-          </time>
+          <Timestamp value={item.publishedAt} />
           {item.featured && (
             <span className="ml-auto inline-flex items-center gap-1">
               <Pin aria-hidden className="size-3.5" />

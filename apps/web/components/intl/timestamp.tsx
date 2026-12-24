@@ -1,5 +1,6 @@
 "use client";
 
+import { Tooltip, TooltipContent, TooltipTrigger } from "@omniflow/ui";
 import { useFormatter, useNow } from "next-intl";
 
 /** Within this distance of now, a moment reads better as "2 hours ago". */
@@ -13,9 +14,9 @@ const RELATIVE_WINDOW_MS = 7 * 86_400_000;
  *   answers no question anybody asks of an order.
  * - `datetime`, `date`, `time`: always absolute.
  *
- * Whatever is shown, the exact moment with its time zone is on hover and in the
- * `<time>` element's machine-readable value, so a relative time can always be
- * pinned down. The zone is the one the surrounding `TimeZoneProvider` set.
+ * Whatever is shown, hovering reveals the exact moment with its time zone and
+ * how far it is from now, and the `<time>` element keeps the machine-readable
+ * value. The zone is the one the surrounding `TimeZoneProvider` set.
  */
 export function Timestamp({
   className,
@@ -44,15 +45,24 @@ export function Timestamp({
     : format.dateTime(date, mode === "auto" ? "datetime" : mode);
 
   return (
-    <time
-      className={className}
-      dateTime={date.toISOString()}
-      // The server and the browser read the clock a moment apart, so a
-      // relative time may differ by a word between the two renders.
-      suppressHydrationWarning
-      title={format.dateTime(date, "exact")}
-    >
-      {text}
-    </time>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <time
+          className={className}
+          dateTime={date.toISOString()}
+          // The server and the browser read the clock a moment apart, so a
+          // relative time may differ by a word between the two renders.
+          suppressHydrationWarning
+        >
+          {text}
+        </time>
+      </TooltipTrigger>
+      <TooltipContent className="flex max-w-80 flex-col gap-0.5 px-3 py-2 text-start leading-snug">
+        <span className="font-medium tabular-nums">{format.dateTime(date, "exact")}</span>
+        <span className="text-primary-foreground/70 tabular-nums">
+          {format.relativeTime(date, now)}
+        </span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
