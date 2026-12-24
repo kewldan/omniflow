@@ -104,7 +104,9 @@ Support notices also announce an overdue first response once per ticket
 first-response target, unless the support section switches `notifySlaBreach` off. Each
 stream queued by a trigger stays quiet inside a Bedolaga import, so migrating a customer
 base does not replay its history into the group. The error log itself — messages, counts,
-first and last seen — is on `/admin/system` behind `system.read`.
+first and last seen — is on `/admin/system` behind `system.read`. Expected answers are
+not failures and never enter it: an API request the client cancelled, a Telegram screen
+edit that changed nothing, and a customer who blocked the bot.
 
 ## Configuration
 
