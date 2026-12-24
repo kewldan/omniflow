@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import { PasswordStrength } from "@/components/admin/password-strength";
 import { ApiError, apiFetch, setCsrfToken } from "@/lib/api";
+import { forgetPanelSession } from "@/lib/session-cache";
 
 // Mirrors the server policy in internal/adminauth: length is the control that
 // matters, and no composition rules are imposed.
@@ -93,6 +94,7 @@ export default function InvitationPage() {
       if (result.csrfToken) {
         setCsrfToken(result.csrfToken);
       }
+      await forgetPanelSession();
       setDone(result);
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : null;

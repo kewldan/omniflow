@@ -5,6 +5,7 @@ import useSWR, { preload } from "swr";
 
 import { type ApiError, apiFetch, fetcher } from "./api";
 import { detectedTimeZone, zoneToAdopt } from "./browser-timezone";
+import { ACCOUNT_OVERVIEW_KEY, ACCOUNT_SESSION_KEY } from "./session-cache";
 
 /** Mirrors the AccountCustomer schema in api/openapi.yaml. */
 export type AccountCustomer = {
@@ -48,9 +49,6 @@ type AccountState = {
 
 const AccountContext = createContext<AccountState | null>(null);
 
-/** The SWR key of the customer overview, loaded alongside the session. */
-const ACCOUNT_OVERVIEW = "/v1/account/overview";
-
 /**
  * Loads the signed-in customer and holds it for the whole panel.
  *
@@ -61,7 +59,7 @@ const ACCOUNT_OVERVIEW = "/v1/account/overview";
  */
 export function AccountProvider({ children }: { children: ReactNode }) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<AccountSession, ApiError>(
-    "/v1/account/me",
+    ACCOUNT_SESSION_KEY,
     fetcher,
     {
       // The session is the panel's root dependency, so it revalidates when the
@@ -83,7 +81,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // visitor without a session is sent to sign in by the shell; the 401 this
   // then earns is dropped here rather than reported as unhandled.
   useEffect(() => {
-    preload(ACCOUNT_OVERVIEW, fetcher).catch(() => undefined);
+    preload(ACCOUNT_OVERVIEW_KEY, fetcher).catch(() => undefined);
   }, []);
 
   // An account still on the UTC it started with takes the browser's zone, so

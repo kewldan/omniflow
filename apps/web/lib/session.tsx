@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo } from 
 import useSWR from "swr";
 
 import { type ApiError, fetcher, setCsrfToken } from "./api";
+import { PANEL_SESSION_KEY } from "./session-cache";
 
 /** Mirrors the PanelSession schema in api/openapi.yaml. */
 export type PanelAccount = {
@@ -58,7 +59,7 @@ const SessionContext = createContext<SessionState | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<PanelSession, ApiError>(
-    "/v1/panel/auth/session",
+    PANEL_SESSION_KEY,
     fetcher,
     {
       // The session is the panel's root dependency, so it is revalidated when

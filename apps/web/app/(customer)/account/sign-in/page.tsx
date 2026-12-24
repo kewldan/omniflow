@@ -16,6 +16,7 @@ import { useBrandName } from "@/components/brand-name";
 import { TelegramLogo } from "@/components/icons/telegram";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
 import { rememberReferralCode } from "@/lib/referral";
+import { forgetAccountSession } from "@/lib/session-cache";
 import { safeNext } from "@/lib/sign-in-path";
 import { type MiniAppUser, miniAppUser } from "@/lib/telegram-miniapp";
 import { telegramInitData } from "@/lib/tma";
@@ -106,6 +107,7 @@ export default function SignInPage() {
       body: JSON.stringify({ initData }),
       method: "POST",
     })
+      .then(forgetAccountSession)
       .then(() => router.replace(next))
       .catch(() => {
         // A refusal is said once, and the browser's methods appear below it.
@@ -480,6 +482,7 @@ function TelegramButton({
         body: JSON.stringify(payload),
         method: "POST",
       })
+        .then(forgetAccountSession)
         .then(() => router.replace(next))
         .catch((signInError: ApiError) => {
           // A refusal with a code the catalogue explains is shown in the

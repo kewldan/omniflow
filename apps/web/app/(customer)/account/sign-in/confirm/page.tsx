@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { ApiError, apiFetch } from "@/lib/api";
+import { forgetAccountSession } from "@/lib/session-cache";
 import { SIGN_IN, safeNext } from "@/lib/sign-in-path";
 
 /** Refusals the sign-in screen has a sentence for; anything else is `generic`. */
@@ -56,6 +57,7 @@ export default function ConfirmMagicLinkPage() {
         body: JSON.stringify({ token }),
         method: "POST",
       });
+      await forgetAccountSession();
       router.replace(next);
     } catch (failure) {
       const code = failure instanceof ApiError ? (failure.code ?? "") : "";

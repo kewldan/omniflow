@@ -16,6 +16,7 @@ import * as z from "zod/mini";
 
 import { ApiError, apiFetch, fetcher, setCsrfToken } from "@/lib/api";
 import { passkeyDismissed, passkeysSupported, signInWithPasskey } from "@/lib/passkey";
+import { forgetPanelSession } from "@/lib/session-cache";
 import { safeAdminNext } from "@/lib/sign-in-path";
 
 const credentialsSchema = z.object({
@@ -131,6 +132,7 @@ export default function LoginPage() {
         setStage("challenge");
         return;
       }
+      await forgetPanelSession();
       router.replace(next);
     } catch (error) {
       setFormError(describe(error));
@@ -146,6 +148,7 @@ export default function LoginPage() {
       // Straight in. The authenticator proved possession of the key and
       // verified the person holding it, so there is no second factor left to
       // ask for and no challenge stage to pass through.
+      await forgetPanelSession();
       router.replace(next);
     } catch (error) {
       // Closing the browser's dialog is a decision, not a failure.
@@ -165,6 +168,7 @@ export default function LoginPage() {
         method: "POST",
       });
       setCsrfToken(result.csrfToken);
+      await forgetPanelSession();
       router.replace(next);
     } catch (error) {
       challengeForm.reset({ code: "" });
