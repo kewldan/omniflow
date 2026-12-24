@@ -119,6 +119,13 @@ export type ShopOrder = {
     supportHandoff: boolean;
     supportReference: string;
     refund?: { amountMinor: number; currency: string };
+    /** Recent Fragment Stars delivery durations, when there are fresh ones. */
+    estimate?: {
+      lastDelaySeconds: number;
+      typicalSeconds: number;
+      sampleSize: number;
+      lastConfirmedAt: string;
+    };
     deliveredAt?: string;
     updatedAt?: string;
   };
@@ -141,6 +148,7 @@ const KINDS = new Set(["telegram_premium", "telegram_stars"]);
 const DELIVERY_STATES = new Set([
   "awaiting_payment",
   "cancelled",
+  "confirming",
   "delayed",
   "delivered",
   "failed",
@@ -161,7 +169,14 @@ const FAILURE_REASONS = new Set([
 ]);
 
 /** The delivery states that are still moving, so the screen keeps watching. */
-const IN_FLIGHT = new Set(["awaiting_payment", "delayed", "polling", "queued", "submitted"]);
+const IN_FLIGHT = new Set([
+  "awaiting_payment",
+  "confirming",
+  "delayed",
+  "polling",
+  "queued",
+  "submitted",
+]);
 
 /** Narrows a product kind to one this build has copy for. */
 export function kindKey(kind: string): string {

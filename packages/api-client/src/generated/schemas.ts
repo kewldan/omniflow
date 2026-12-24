@@ -17383,6 +17383,7 @@ export const PurchaseAccountShopProductResponse = zod.object({
         "queued",
         "submitted",
         "polling",
+        "confirming",
         "delayed",
         "delivered",
         "needs_review",
@@ -17391,7 +17392,7 @@ export const PurchaseAccountShopProductResponse = zod.object({
         "cancelled",
       ])
       .describe(
-        "`needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
+        "`confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
       ),
     attempts: zod.int(),
     supportHandoff: zod.boolean().describe("True only for needs_review and failed."),
@@ -17408,6 +17409,17 @@ export const PurchaseAccountShopProductResponse = zod.object({
       .optional(),
     deliveredAt: zod.iso.datetime({ offset: true }).optional(),
     updatedAt: zod.iso.datetime({ offset: true }).optional(),
+    estimate: zod
+      .object({
+        lastDelaySeconds: zod.int(),
+        typicalSeconds: zod.int(),
+        sampleSize: zod.int(),
+        lastConfirmedAt: zod.iso.datetime({ offset: true }),
+      })
+      .optional()
+      .describe(
+        "Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity.",
+      ),
     refund: zod
       .object({
         amountMinor: zod.int(),
@@ -17491,6 +17503,7 @@ export const BuyAccountShopCartResponse = zod.object({
         "queued",
         "submitted",
         "polling",
+        "confirming",
         "delayed",
         "delivered",
         "needs_review",
@@ -17499,7 +17512,7 @@ export const BuyAccountShopCartResponse = zod.object({
         "cancelled",
       ])
       .describe(
-        "`needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
+        "`confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
       ),
     attempts: zod.int(),
     supportHandoff: zod.boolean().describe("True only for needs_review and failed."),
@@ -17516,6 +17529,17 @@ export const BuyAccountShopCartResponse = zod.object({
       .optional(),
     deliveredAt: zod.iso.datetime({ offset: true }).optional(),
     updatedAt: zod.iso.datetime({ offset: true }).optional(),
+    estimate: zod
+      .object({
+        lastDelaySeconds: zod.int(),
+        typicalSeconds: zod.int(),
+        sampleSize: zod.int(),
+        lastConfirmedAt: zod.iso.datetime({ offset: true }),
+      })
+      .optional()
+      .describe(
+        "Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity.",
+      ),
     refund: zod
       .object({
         amountMinor: zod.int(),
@@ -17568,6 +17592,7 @@ export const ListAccountShopOrdersResponse = zod.object({
             "queued",
             "submitted",
             "polling",
+            "confirming",
             "delayed",
             "delivered",
             "needs_review",
@@ -17576,7 +17601,7 @@ export const ListAccountShopOrdersResponse = zod.object({
             "cancelled",
           ])
           .describe(
-            "`needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
+            "`confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
           ),
         attempts: zod.int(),
         supportHandoff: zod.boolean().describe("True only for needs_review and failed."),
@@ -17593,6 +17618,17 @@ export const ListAccountShopOrdersResponse = zod.object({
           .optional(),
         deliveredAt: zod.iso.datetime({ offset: true }).optional(),
         updatedAt: zod.iso.datetime({ offset: true }).optional(),
+        estimate: zod
+          .object({
+            lastDelaySeconds: zod.int(),
+            typicalSeconds: zod.int(),
+            sampleSize: zod.int(),
+            lastConfirmedAt: zod.iso.datetime({ offset: true }),
+          })
+          .optional()
+          .describe(
+            "Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity.",
+          ),
         refund: zod
           .object({
             amountMinor: zod.int(),
@@ -17649,6 +17685,7 @@ export const GetAccountShopOrderResponse = zod.object({
         "queued",
         "submitted",
         "polling",
+        "confirming",
         "delayed",
         "delivered",
         "needs_review",
@@ -17657,7 +17694,7 @@ export const GetAccountShopOrderResponse = zod.object({
         "cancelled",
       ])
       .describe(
-        "`needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
+        "`confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.",
       ),
     attempts: zod.int(),
     supportHandoff: zod.boolean().describe("True only for needs_review and failed."),
@@ -17674,6 +17711,17 @@ export const GetAccountShopOrderResponse = zod.object({
       .optional(),
     deliveredAt: zod.iso.datetime({ offset: true }).optional(),
     updatedAt: zod.iso.datetime({ offset: true }).optional(),
+    estimate: zod
+      .object({
+        lastDelaySeconds: zod.int(),
+        typicalSeconds: zod.int(),
+        sampleSize: zod.int(),
+        lastConfirmedAt: zod.iso.datetime({ offset: true }),
+      })
+      .optional()
+      .describe(
+        "Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity.",
+      ),
     refund: zod
       .object({
         amountMinor: zod.int(),

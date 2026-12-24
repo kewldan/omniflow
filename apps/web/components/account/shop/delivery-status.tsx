@@ -21,6 +21,7 @@ import { useMoney } from "@/lib/format";
 const TONE: Record<string, "danger" | "info" | "neutral" | "success" | "warning"> = {
   awaiting_payment: "warning",
   cancelled: "neutral",
+  confirming: "info",
   delayed: "warning",
   delivered: "success",
   failed: "danger",
@@ -80,6 +81,21 @@ export function DeliveryStatus({ order }: { order: ShopOrder }) {
 
       <p className="text-[13px] leading-relaxed">{translate(`delivery.description.${state}`)}</p>
 
+      {state === "confirming" &&
+        (order.delivery.estimate ? (
+          <p className="text-[12.5px] text-muted-foreground leading-relaxed">
+            {translate("delivery.estimate", {
+              typical: waitDuration(order.delivery.estimate.typicalSeconds),
+              ago: agoDuration(order.delivery.estimate.lastConfirmedAt),
+              last: waitDuration(order.delivery.estimate.lastDelaySeconds),
+            })}
+          </p>
+        ) : (
+          <p className="text-[12.5px] text-muted-foreground leading-relaxed">
+            {translate("delivery.confirmingNote")}
+          </p>
+        ))}
+
       {/* The failure class, never the provider's message. The class is what
           decided the outcome and is something the customer can read; a gateway
           error string is noise they cannot act on. */}
@@ -133,4 +149,23 @@ export function DeliveryStatus({ order }: { order: ShopOrder }) {
       )}
     </section>
   );
+}
+
+function waitDuration(seconds: number): string {
+  if (seconds < 60) {
+    return `${Math.max(1, Math.round(seconds))} sec`;
+  }
+  return `${Math.ceil(seconds / 60)} min`;
+}
+
+function agoDuration(value: string): string {
+  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
+  if (seconds < 60) {
+    return `${Math.max(1, Math.round(seconds))} sec`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+  return `${Math.floor(minutes / 60)} h`;
 }

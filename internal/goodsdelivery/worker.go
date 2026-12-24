@@ -41,6 +41,9 @@ type Options struct {
 	// LowWalletStars is the operator's warning threshold: a sale notice
 	// asks for a top-up when the wallet covers fewer Stars than this.
 	LowWalletStars int
+	// ConfirmationTimeout is how long a paid order may wait for the
+	// provider's history to show its goods before it is parked for review.
+	ConfirmationTimeout time.Duration
 }
 
 // Worker delivers one paid shop order.
@@ -121,24 +124,25 @@ func (worker *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 			Status: "failed", FailureClass: goods.FailureAmbiguous, ErrorCode: "adapter_error",
 		}
 	}
+	accepted := (submission.Status == "submitted" || submission.Status == "confirming") &&
+		submission.Reference != ""
 	if marked.Load() && !claim.resumable && submission.Status != "delivered" &&
-		!goods.NeedsReview(submission.FailureClass) && !submission.NotCharged &&
-		(submission.Status != "submitted" || submission.Reference == "") {
+		!goods.NeedsReview(submission.FailureClass) && !submission.NotCharged && !accepted {
 		// Belt and braces: once the marker committed, money may have left, so
 		// no outcome short of "delivered" may be retried or refunded, whatever
 		// an adapter says. Three answers are not guesses and pass: an order
-		// the provider accepted and gave a reference for, which is polled; a
-		// refusal the provider made before taking any money, which lifts the
-		// marker; and anything from an adapter whose marker names a provider
-		// order it can read back.
+		// the provider accepted and gave a reference for, which is polled or
+		// confirmed through history; a refusal the provider made before taking
+		// any money, which lifts the marker; and anything from an adapter whose
+		// marker names a provider order it can read back.
 		submission.FailureClass = goods.FailureAmbiguous
 		submission.ErrorCode = "after_settlement_marker"
 		submission.Status = "failed"
 	}
 
 	var rate *tonrate.Rate
-	if submission.Status == "delivered" && submission.Settlement != nil &&
-		submission.Settlement.CostNano > 0 && worker.options.Rates != nil {
+	if (submission.Status == "delivered" || submission.Status == "confirming") &&
+		submission.Settlement != nil && submission.Settlement.CostNano > 0 && worker.options.Rates != nil {
 		rateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		if current, rateErr := worker.options.Rates.Current(rateCtx); rateErr == nil &&
 			strings.EqualFold(current.Currency, claim.order.Currency) {
@@ -507,7 +511,7 @@ func (worker *Worker) record(
 	outcome := "failed"
 	if submission.Status == "delivered" {
 		outcome = "delivered"
-	} else if submission.Status == "submitted" {
+	} else if submission.Status == "submitted" || submission.Status == "confirming" {
 		outcome = "submitted"
 	}
 	if _, err = queries.InsertGoodsDeliveryAttempt(ctx, dbgen.InsertGoodsDeliveryAttemptParams{
@@ -535,6 +539,18 @@ func (worker *Worker) record(
 	}
 
 	switch {
+	case submission.Status == "confirming":
+		// The provider accepted the purchase but the goods are not in its
+		// history yet. The payment marker stays; only a history confirmation
+		// may turn this into delivered.
+		if _, err = queries.MarkGoodsDeliveryConfirming(ctx, dbgen.MarkGoodsDeliveryConfirmingParams{
+			OrderID:           claim.orderID,
+			ProviderReference: optionalText(submission.Reference),
+			Delay:             interval(ConfirmationInterval),
+		}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+
 	case submission.Status == "delivered":
 		if _, err = queries.CompleteGoodsDelivery(ctx, dbgen.CompleteGoodsDeliveryParams{
 			OrderID: claim.orderID, ProviderReference: optionalText(submission.Reference),
@@ -672,7 +688,7 @@ func (worker *Worker) recordSettlement(
 		SettlementTxHash:   optionalText(settlement.TxHash),
 		DryRun:             settlement.DryRun,
 	}
-	if submission.Status == "delivered" {
+	if submission.Status == "delivered" || submission.Status == "confirming" {
 		params.ProviderConfirmed = pgtype.Bool{Bool: settlement.ProviderConfirmed, Valid: true}
 		switch {
 		case settlement.CostNano == 0:
@@ -872,6 +888,8 @@ func attemptOutcome(submission goods.Delivery) string {
 	switch submission.Status {
 	case "delivered", "submitted":
 		return submission.Status
+	case "confirming":
+		return "submitted"
 	default:
 		return "failed"
 	}

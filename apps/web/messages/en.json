@@ -4965,6 +4965,7 @@
       "goodsDeliveryStatus": {
         "pending": "Pending",
         "submitted": "Submitted",
+        "confirming": "Crediting Stars",
         "delivered": "Delivered",
         "failed": "Failed",
         "cancelled": "Cancelled",
@@ -7111,6 +7112,7 @@
           "queued": "Queued",
           "submitted": "Sent to the provider",
           "polling": "Awaiting confirmation",
+          "confirming": "Paid — Stars are arriving",
           "delayed": "Delayed",
           "delivered": "Delivered",
           "needs_review": "Being checked",
@@ -7124,6 +7126,7 @@
           "queued": "Paid. Waiting for the first delivery attempt, which is usually a matter of minutes.",
           "submitted": "The provider has the purchase and has not answered yet.",
           "polling": "The provider took the purchase and we are asking what became of it. It is never submitted a second time.",
+          "confirming": "The payment went through and Fragment is crediting the Stars. Usually this takes a few minutes, but after new gifts are released it can take longer. We will tell you when they arrive.",
           "delayed": "A temporary fault at the provider. It is being retried on its own schedule and the purchase is still expected to go through.",
           "delivered": "The goods reached the username below.",
           "needs_review": "Whether the goods were sent cannot be told for certain, so an operator is checking with the provider before anything else happens.",
@@ -7131,7 +7134,9 @@
           "failed": "The purchase could not be completed and the money has not been returned yet.",
           "cancelled": "The order was closed without payment, so nothing was sent and nothing was charged.",
           "unknown": "This order is being worked on. Its status appears here as soon as it is known."
-        }
+        },
+        "estimate": "Stars usually arrive in {typical}. The last order, {ago}, took {last}.",
+        "confirmingNote": "Fragment usually credits Stars within a few minutes, but after new gifts are released it can take longer. We will tell you when they arrive."
       },
       "failure": {
         "retryable": "A temporary fault at the provider.",

@@ -330,6 +330,14 @@ func shopOrderPayload(order accountshop.Order) map[string]any {
 	if !order.Delivery.DeliveredAt.IsZero() {
 		delivery["deliveredAt"] = order.Delivery.DeliveredAt.Format(time.RFC3339)
 	}
+	if estimate := order.Delivery.Estimate; estimate != nil {
+		delivery["estimate"] = map[string]any{
+			"lastDelaySeconds": estimate.LastDelaySeconds,
+			"typicalSeconds":   estimate.TypicalSeconds,
+			"sampleSize":       estimate.SampleSize,
+			"lastConfirmedAt":  estimate.LastConfirmedAt.UTC().Format(time.RFC3339),
+		}
+	}
 	if !order.Delivery.UpdatedAt.IsZero() {
 		delivery["updatedAt"] = order.Delivery.UpdatedAt.Format(time.RFC3339)
 	}

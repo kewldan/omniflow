@@ -11921,11 +11921,13 @@ components:
       properties:
         state:
           type: string
-          enum: [awaiting_payment, queued, submitted, polling, delayed, delivered, needs_review, refunded, failed, cancelled]
+          enum: [awaiting_payment, queued, submitted, polling, confirming, delayed, delivered, needs_review, refunded, failed, cancelled]
           description: >-
-            `needs_review` is an ambiguous delivery parked for an operator. There
-            is no retry route for it: the gateway honours no idempotency key, so
-            retrying could deliver and charge twice.
+            `confirming` is a paid purchase the provider accepted whose goods are
+            not yet visible in the provider's history; it becomes `delivered` only
+            when they appear there. `needs_review` is an ambiguous delivery parked
+            for an operator. There is no retry route for it: the gateway honours no
+            idempotency key, so retrying could deliver and charge twice.
         attempts: {type: integer}
         supportHandoff: {type: boolean, description: "True only for needs_review and failed."}
         supportReference: {type: string}
@@ -11934,6 +11936,18 @@ components:
           enum: [retryable, permanent, recipient_invalid, provider_balance, provider_unavailable, ambiguous]
         deliveredAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+        estimate:
+          type: object
+          description: >-
+            Recent confirmed Fragment Stars delivery durations, present only while
+            `confirming` and only when a recent confirmed purchase exists. Carries
+            durations, never another customer's identity.
+          required: [lastDelaySeconds, typicalSeconds, sampleSize, lastConfirmedAt]
+          properties:
+            lastDelaySeconds: {type: integer, format: int64}
+            typicalSeconds: {type: integer, format: int64}
+            sampleSize: {type: integer}
+            lastConfirmedAt: {type: string, format: date-time}
         refund:
           type: object
           required: [amountMinor, currency]

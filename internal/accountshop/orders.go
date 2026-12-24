@@ -2,12 +2,14 @@ package accountshop
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/omniflow/omniflow/internal/accountpg"
+	"github.com/omniflow/omniflow/internal/database/dbgen"
 	"github.com/omniflow/omniflow/internal/goods"
 )
 
@@ -29,6 +31,11 @@ const (
 	// StateSubmitted means the gateway has been given the purchase and has not
 	// answered yet.
 	StateSubmitted DeliveryState = "submitted"
+	// StateConfirming means the payment was accepted and the provider has not
+	// yet shown the goods in its own history. For a Fragment Stars purchase
+	// this is the time between the TON payment and the Stars actually arriving,
+	// which after new gifts are released can be minutes.
+	StateConfirming DeliveryState = "confirming"
 	// StatePolling means the gateway took the purchase and returned a reference,
 	// and Omniflow is asking what became of it. It is never a second submission:
 	// asking again for goods already submitted would be asking to buy twice.
@@ -88,8 +95,20 @@ type Delivery struct {
 	// repeating the recipient.
 	SupportReference string
 	Refund           Refund
-	DeliveredAt      time.Time
-	UpdatedAt        time.Time
+	// Estimate is the delivery-time estimate shown while the goods are on
+	// their way. It is absent when no recent confirmed purchase exists.
+	Estimate    *DeliveryEstimate
+	DeliveredAt time.Time
+	UpdatedAt   time.Time
+}
+
+// DeliveryEstimate is how long recent confirmed Fragment purchases took. It
+// carries durations only — never another customer's or order's identity.
+type DeliveryEstimate struct {
+	LastDelaySeconds int64
+	LastConfirmedAt  time.Time
+	TypicalSeconds   int64
+	SampleSize       int
 }
 
 // Order is one shop purchase as the customer sees it.
@@ -234,6 +253,7 @@ func (service *Service) Orders(
 	if err = rows.Err(); err != nil {
 		return Page{}, err
 	}
+	service.attachEstimates(ctx, page.Items)
 	if len(page.Items) > limit {
 		last := page.Items[limit-1]
 		page.Items = page.Items[:limit]
@@ -272,7 +292,9 @@ func (service *Service) Order(ctx context.Context, customerID, orderID, locale s
 	if err = rows.Err(); err != nil {
 		return Order{}, err
 	}
-	return order, nil
+	items := []Order{order}
+	service.attachEstimates(ctx, items)
+	return items[0], nil
 }
 
 // scanOrder reads one row and classifies its delivery.
@@ -391,6 +413,8 @@ func classifyDelivery(record deliveryRecord) Delivery {
 	switch record.deliveryStatus {
 	case "delivered":
 		delivery.State, delivery.FailureReason = StateDelivered, ""
+	case "confirming":
+		delivery.State, delivery.FailureReason = StateConfirming, ""
 	case "needs_review":
 		// Neither retried nor refunded. A person decides, and the panel offers a
 		// way to reach one instead of a button that could buy the goods twice.
@@ -429,4 +453,68 @@ func classifyDelivery(record deliveryRecord) Delivery {
 		delivery.State, delivery.FailureReason = StateQueued, ""
 	}
 	return delivery
+}
+
+// estimateFreshFor is how recent the last confirmed purchase must be for its
+// duration to say anything about a new order. A purchase a week ago cannot
+// predict Fragment's queue today, so it produces no numeric estimate.
+const estimateFreshFor = 6 * time.Hour
+
+// attachEstimates adds the recent delivery estimate to in-flight Stars orders.
+func (service *Service) attachEstimates(ctx context.Context, orders []Order) {
+	needs := false
+	for _, order := range orders {
+		if order.Kind == "telegram_stars" && order.Delivery.State == StateConfirming {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return
+	}
+	estimate, err := service.deliveryEstimate(ctx)
+	if err != nil || estimate == nil {
+		return
+	}
+	for index := range orders {
+		if orders[index].Kind == "telegram_stars" && orders[index].Delivery.State == StateConfirming {
+			value := *estimate
+			orders[index].Delivery.Estimate = &value
+		}
+	}
+}
+
+func (service *Service) deliveryEstimate(ctx context.Context) (*DeliveryEstimate, error) {
+	rows, err := dbgen.New(service.pool).RecentConfirmedStarsDeliveries(ctx,
+		dbgen.RecentConfirmedStarsDeliveriesParams{
+			Since:    pgtype.Timestamptz{Time: service.clock().UTC().Add(-24 * time.Hour), Valid: true},
+			PageSize: 20,
+		})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	latest := rows[0]
+	latestAt := latest.DeliveredAt.Time.UTC()
+	if service.clock().UTC().Sub(latestAt) > estimateFreshFor {
+		return nil, nil
+	}
+	durations := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		seconds := int64(row.DeliveredAt.Time.Sub(row.AcceptedAt.Time).Seconds())
+		if seconds < 0 {
+			seconds = 0
+		}
+		durations = append(durations, seconds)
+	}
+	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+	median := durations[len(durations)/2]
+	return &DeliveryEstimate{
+		LastDelaySeconds: int64(latest.DeliveredAt.Time.Sub(latest.AcceptedAt.Time).Seconds()),
+		LastConfirmedAt:  latestAt,
+		TypicalSeconds:   median,
+		SampleSize:       len(rows),
+	}, nil
 }

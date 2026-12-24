@@ -2826,7 +2826,11 @@ CREATE TABLE public.goods_deliveries (
     settled_cost_minor bigint,
     settled_rate_minor bigint,
     settled_rate_source text,
+    accepted_at timestamp with time zone,
+    next_confirmation_at timestamp with time zone,
+    confirmation_attempts integer DEFAULT 0 NOT NULL,
     CONSTRAINT goods_deliveries_attempt_count_check CHECK ((attempt_count >= 0)),
+    CONSTRAINT goods_deliveries_confirmation_attempts_nonnegative CHECK ((confirmation_attempts >= 0)),
     CONSTRAINT goods_deliveries_delivery_complete CHECK (((status = 'delivered'::text) = (delivered_at IS NOT NULL))),
     CONSTRAINT goods_deliveries_failure_class_known CHECK (((failure_class IS NULL) OR (failure_class = ANY (ARRAY['retryable'::text, 'permanent'::text, 'recipient_invalid'::text, 'provider_balance'::text, 'provider_unavailable'::text, 'ambiguous'::text])))),
     CONSTRAINT goods_deliveries_settled_cost_nonnegative CHECK (((settled_cost_minor IS NULL) OR (settled_cost_minor >= 0))),
@@ -2834,7 +2838,7 @@ CREATE TABLE public.goods_deliveries (
     CONSTRAINT goods_deliveries_settled_rate_source_known CHECK (((settled_rate_source IS NULL) OR (settled_rate_source = ANY (ARRAY['manual'::text, 'tonapi'::text, 'coingecko'::text])))),
     CONSTRAINT goods_deliveries_settlement_asset_format CHECK (((settlement_asset IS NULL) OR (settlement_asset ~ '^[A-Z]{2,10}$'::text))),
     CONSTRAINT goods_deliveries_settlement_cost_nonnegative CHECK (((settlement_cost_nano IS NULL) OR (settlement_cost_nano >= 0))),
-    CONSTRAINT goods_deliveries_status_known CHECK ((status = ANY (ARRAY['pending'::text, 'submitted'::text, 'delivered'::text, 'failed'::text, 'cancelled'::text, 'needs_review'::text])))
+    CONSTRAINT goods_deliveries_status_known CHECK ((status = ANY (ARRAY['pending'::text, 'submitted'::text, 'confirming'::text, 'delivered'::text, 'failed'::text, 'cancelled'::text, 'needs_review'::text])))
 );
 
 
@@ -9595,6 +9599,13 @@ CREATE INDEX gifts_recipient_idx ON public.gifts USING btree (recipient_user_id,
 --
 
 CREATE INDEX gifts_sender_idx ON public.gifts USING btree (sender_user_id, created_at DESC);
+
+
+--
+-- Name: goods_deliveries_confirming_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX goods_deliveries_confirming_due_idx ON public.goods_deliveries USING btree (next_confirmation_at) WHERE (status = 'confirming'::text);
 
 
 --

@@ -330,6 +330,7 @@ to buy. See [Gifts and digital goods](/commerce/gifts-and-goods).
 | `APP_FRAGMENT_DRY_RUN` | `false` | api, bot, worker | no | no | Deliveries pass through every state without contacting Fragment or the wallet. For staging; the secrets are then optional |
 | `APP_FRAGMENT_TON_RATE_MINOR` | `0` (automatic) | api, worker | no | no | A fixed price of one TON in minor units of `APP_DEFAULT_CURRENCY`. `0` reads tonapi.io, falling back to CoinGecko |
 | `APP_FRAGMENT_WALLET_LOW_STARS` | `1000` | worker | no | no | A sale notice asks for a wallet top-up when the balance covers fewer Stars than this |
+| `APP_FRAGMENT_CONFIRMATION_TIMEOUT` | `24h` | worker | no | no | How long a paid Stars order waits for its transaction to appear in Fragment's Stars history before it is parked for operator review. Duration syntax such as `6h` or `30m` |
 | `APP_GOODS_VPN_OFFER_ENABLED` | `true` | bot | no | no | After a delivery, offer VPN to a buyer with no active paid subscription: a trial if they never had one, a purchase otherwise |
 
 Without the three secrets and without dry-run, the provider reports itself as not configured in the

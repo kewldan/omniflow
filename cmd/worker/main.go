@@ -132,6 +132,7 @@ func main() {
 	// rather than refusing to start at all — an installation that sells no
 	// digital goods never needs one.
 	var deliveryRegistry *goodsdelivery.Registry
+	var deliveryWorker *goodsdelivery.Worker
 	if len(cfg.DataEncryptionKey) == 32 {
 		deliveryRegistry, err = goodsdelivery.NewRegistry(pool, cfg.DataEncryptionKey, cfg.DefaultCurrency)
 		if err != nil {
@@ -141,13 +142,18 @@ func main() {
 		deliveryRegistry.WithFragmentDirect(
 			goodsdelivery.DirectOptionsFrom(cfg.Fragment, cfg.DefaultCurrency, logger))
 		deliveryRegistry.WithSteamProviders(cfg.PlayWallet, cfg.Nervixy, fxrate.New(pool, fxrate.Options{}).DollarRate)
-		river.AddWorker(workers, goodsdelivery.NewWorker(pool, deliveryRegistry, logger).WithOptions(
-			goodsdelivery.Options{Rates: deliveryRegistry.Rates(), LowWalletStars: cfg.Fragment.WalletLowStars}))
+		deliveryWorker = goodsdelivery.NewWorker(pool, deliveryRegistry, logger).WithOptions(
+			goodsdelivery.Options{
+				Rates:               deliveryRegistry.Rates(),
+				LowWalletStars:      cfg.Fragment.WalletLowStars,
+				ConfirmationTimeout: cfg.Fragment.ConfirmationTimeout,
+			})
+		river.AddWorker(workers, deliveryWorker)
 	} else {
 		logger.Info("digital goods delivery disabled", "reason", "APP_DATA_ENCRYPTION_KEY is not set")
 	}
 
-	tasks, backupService, err := periodicTasks(logger, cfg, pool, core, inserter, deliveryRegistry, settings)
+	tasks, backupService, err := periodicTasks(logger, cfg, pool, core, inserter, deliveryRegistry, deliveryWorker, settings)
 	if err != nil {
 		logger.Error("initialize periodic tasks", "error", err)
 		os.Exit(1)
@@ -232,7 +238,8 @@ func main() {
 // api replica.
 func periodicTasks(
 	logger *slog.Logger, cfg config.WorkerConfig, pool *pgxpool.Pool, core *app.CommerceCore,
-	inserter *jobs.Client, deliveryRegistry *goodsdelivery.Registry, settings *installsettings.Reader,
+	inserter *jobs.Client, deliveryRegistry *goodsdelivery.Registry, deliveryWorker *goodsdelivery.Worker,
+	settings *installsettings.Reader,
 ) ([]jobs.Task, *backup.Service, error) {
 	gate := jobs.NewGate(pool)
 	// The operations service unseals blocklist and anomaly-source credentials,
@@ -355,6 +362,12 @@ func periodicTasks(
 		tasks = append(tasks, jobs.Task{
 			Name: "goods_delivery_schedule", Interval: goodsdelivery.ScanInterval, Run: goods.Schedule,
 		})
+		if deliveryWorker != nil {
+			tasks = append(tasks, jobs.Task{
+				Name: "goods_delivery_confirmation", Interval: goodsdelivery.ConfirmationInterval,
+				Run: deliveryWorker.ConfirmDue,
+			})
+		}
 	}
 	if operations != nil {
 		// Outgoing webhooks: outbox events fanned out to subscribed endpoints

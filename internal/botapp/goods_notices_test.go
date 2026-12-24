@@ -3,6 +3,7 @@ package botapp
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // Each shop outcome reads as what happened, in the buyer's language, and the
@@ -67,5 +68,28 @@ func TestStarsCopyIsBilingual(t *testing.T) {
 		if _, merged := catalog[key]; !merged {
 			t.Fatalf("%s is not reachable through text()", key)
 		}
+	}
+}
+
+func TestConfirmingShopOrderShowsTheEstimateOnlyWhenRecent(t *testing.T) {
+	order := ShopOrder{
+		OrderID: "o1", Kind: "telegram_stars", DeliveryStatus: "confirming",
+		Estimate: &ShopDeliveryEstimate{
+			LastDelaySeconds: 600, TypicalSeconds: 570,
+			LastConfirmedAt: time.Now().Add(-15 * time.Minute),
+		},
+	}
+	body := shopOrderView(LocaleRussian, order).Text
+	if !strings.Contains(body, "звёзды зачисляются") || !strings.Contains(body, "10 мин") ||
+		!strings.Contains(body, "15 мин") {
+		t.Fatalf("body = %q", body)
+	}
+	order.Estimate = nil
+	body = shopOrderView(LocaleEnglish, order).Text
+	if !strings.Contains(body, "Fragment usually credits Stars within a few minutes") {
+		t.Fatalf("body = %q", body)
+	}
+	if shopDeliveryLabel(LocaleEnglish, order) != "paid — Stars are arriving" {
+		t.Fatalf("label = %q", shopDeliveryLabel(LocaleEnglish, order))
 	}
 }

@@ -1413,6 +1413,9 @@ type GoodsDelivery struct {
 	SettledCostMinor          pgtype.Int8        `json:"settled_cost_minor"`
 	SettledRateMinor          pgtype.Int8        `json:"settled_rate_minor"`
 	SettledRateSource         pgtype.Text        `json:"settled_rate_source"`
+	AcceptedAt                pgtype.Timestamptz `json:"accepted_at"`
+	NextConfirmationAt        pgtype.Timestamptz `json:"next_confirmation_at"`
+	ConfirmationAttempts      int32              `json:"confirmation_attempts"`
 }
 
 type GoodsDeliveryAttempt struct {

@@ -204,6 +204,16 @@ func shopOrderView(locale Locale, order ShopOrder) View {
 		// succeeded.
 		body += "\n\n" + text(locale, "shop.underReview")
 	}
+	if order.DeliveryStatus == "confirming" {
+		if order.Estimate != nil {
+			body += "\n\n" + text(locale, "shop.estimate",
+				waitDuration(locale, order.Estimate.TypicalSeconds),
+				agoDuration(locale, time.Since(order.Estimate.LastConfirmedAt)),
+				waitDuration(locale, order.Estimate.LastDelaySeconds))
+		} else {
+			body += "\n\n" + text(locale, "shop.confirmingNote")
+		}
+	}
 	return View{Text: body, Keyboard: keyboard(
 		row(callbackButton(text(locale, "action.refresh"), routeShopOrders)),
 		row(callbackButton(text(locale, "action.back"), routeShopOrders)),
@@ -226,6 +236,8 @@ func shopDeliveryLabel(locale Locale, order ShopOrder) string {
 	switch {
 	case order.Status == "refunded":
 		return text(locale, "shop.state.refunded")
+	case order.DeliveryStatus == "confirming":
+		return text(locale, "shop.state.confirming")
 	case order.DeliveryStatus == "delivered":
 		return text(locale, "shop.state.delivered")
 	case order.DeliveryStatus == "needs_review":
@@ -239,6 +251,45 @@ func shopDeliveryLabel(locale Locale, order ShopOrder) string {
 	default:
 		return text(locale, "shop.state.paid")
 	}
+}
+
+// waitDuration renders a delivery wait in minutes (or seconds when under a
+// minute) in the customer's language.
+func waitDuration(locale Locale, seconds int64) string {
+	if seconds < 60 {
+		if locale == LocaleRussian {
+			return fmt.Sprintf("%d сек", max(seconds, 1))
+		}
+		return fmt.Sprintf("%d sec", max(seconds, 1))
+	}
+	minutes := (seconds + 59) / 60
+	if locale == LocaleRussian {
+		return fmt.Sprintf("%d мин", minutes)
+	}
+	return fmt.Sprintf("%d min", minutes)
+}
+
+// agoDuration renders how long ago the previous confirmed order happened.
+func agoDuration(locale Locale, since time.Duration) string {
+	seconds := int64(since.Seconds())
+	if seconds < 60 {
+		if locale == LocaleRussian {
+			return fmt.Sprintf("%d сек", max(seconds, 1))
+		}
+		return fmt.Sprintf("%d sec", max(seconds, 1))
+	}
+	minutes := int64(since.Minutes())
+	if minutes < 60 {
+		if locale == LocaleRussian {
+			return fmt.Sprintf("%d мин", minutes)
+		}
+		return fmt.Sprintf("%d min", minutes)
+	}
+	hours := minutes / 60
+	if locale == LocaleRussian {
+		return fmt.Sprintf("%d ч", hours)
+	}
+	return fmt.Sprintf("%d h", hours)
 }
 
 func filterKind(products []ShopProduct, kind string) []ShopProduct {

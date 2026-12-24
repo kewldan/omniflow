@@ -22,7 +22,7 @@ WHERE order_id = $2
     status = 'needs_review'
     OR (status IN ('pending', 'submitted') AND broadcasting_at IS NULL)
   )
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type AbandonGoodsDeliveryParams struct {
@@ -60,6 +60,9 @@ func (q *Queries) AbandonGoodsDelivery(ctx context.Context, arg AbandonGoodsDeli
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -71,7 +74,7 @@ SET attempt_count = attempt_count + 1,
     status = 'submitted',
     updated_at = now()
 WHERE order_id = $2 AND status IN ('pending', 'submitted')
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type BeginGoodsDeliveryAttemptParams struct {
@@ -109,6 +112,9 @@ func (q *Queries) BeginGoodsDeliveryAttempt(ctx context.Context, arg BeginGoodsD
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -117,7 +123,7 @@ const cancelGoodsDelivery = `-- name: CancelGoodsDelivery :one
 UPDATE goods_deliveries
 SET status = 'cancelled', updated_at = now()
 WHERE order_id = $1 AND status IN ('pending', 'submitted')
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 func (q *Queries) CancelGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (GoodsDelivery, error) {
@@ -147,6 +153,9 @@ func (q *Queries) CancelGoodsDelivery(ctx context.Context, orderID pgtype.UUID) 
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -160,7 +169,7 @@ SET status = 'delivered',
     delivered_at = now(),
     updated_at = now()
 WHERE order_id = $2 AND status <> 'delivered'
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type CompleteGoodsDeliveryParams struct {
@@ -195,6 +204,9 @@ func (q *Queries) CompleteGoodsDelivery(ctx context.Context, arg CompleteGoodsDe
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -206,7 +218,7 @@ SET status = 'delivered',
     settlement_tx_hash = COALESCE($1, settlement_tx_hash),
     updated_at = now()
 WHERE order_id = $2 AND status = 'needs_review'
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type CompleteReviewedGoodsDeliveryParams struct {
@@ -243,6 +255,56 @@ func (q *Queries) CompleteReviewedGoodsDelivery(ctx context.Context, arg Complet
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
+	)
+	return i, err
+}
+
+const confirmGoodsDelivery = `-- name: ConfirmGoodsDelivery :one
+UPDATE goods_deliveries
+SET status = 'delivered',
+    delivered_at = now(),
+    failure_class = NULL,
+    last_error_code = NULL,
+    updated_at = now()
+WHERE order_id = $1 AND status = 'confirming'
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
+`
+
+// The transaction appeared in the provider's history: this is the moment the
+// goods were actually delivered.
+func (q *Queries) ConfirmGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (GoodsDelivery, error) {
+	row := q.db.QueryRow(ctx, confirmGoodsDelivery, orderID)
+	var i GoodsDelivery
+	err := row.Scan(
+		&i.OrderID,
+		&i.ProviderSlug,
+		&i.IdempotencyKey,
+		&i.ProviderReference,
+		&i.Status,
+		&i.AttemptCount,
+		&i.NextAttemptAt,
+		&i.FailureClass,
+		&i.LastErrorCode,
+		&i.RefundLedgerTransactionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeliveredAt,
+		&i.BroadcastingAt,
+		&i.ProviderRequestID,
+		&i.SettlementAsset,
+		&i.SettlementCostNano,
+		&i.SettlementTxHash,
+		&i.ProviderConfirmed,
+		&i.DryRun,
+		&i.SettledCostMinor,
+		&i.SettledRateMinor,
+		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -252,7 +314,7 @@ const createGoodsDelivery = `-- name: CreateGoodsDelivery :one
 INSERT INTO goods_deliveries (order_id, provider_slug, idempotency_key)
 VALUES ($1, $2, $3)
 ON CONFLICT (order_id) DO NOTHING
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type CreateGoodsDeliveryParams struct {
@@ -294,6 +356,9 @@ func (q *Queries) CreateGoodsDelivery(ctx context.Context, arg CreateGoodsDelive
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -435,6 +500,59 @@ func (q *Queries) CreateGoodsProduct(ctx context.Context, arg CreateGoodsProduct
 	return i, err
 }
 
+const deferGoodsDeliveryConfirmation = `-- name: DeferGoodsDeliveryConfirmation :one
+UPDATE goods_deliveries
+SET confirmation_attempts = confirmation_attempts + 1,
+    next_confirmation_at = now() + $1::interval,
+    last_error_code = $2,
+    updated_at = now()
+WHERE order_id = $3 AND status = 'confirming'
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
+`
+
+type DeferGoodsDeliveryConfirmationParams struct {
+	Delay         pgtype.Interval `json:"delay"`
+	LastErrorCode pgtype.Text     `json:"last_error_code"`
+	OrderID       pgtype.UUID     `json:"order_id"`
+}
+
+// The transaction is not in history yet. Keep the delivery in confirming and
+// check again after `delay`; the attempt counter is for observation, never for
+// resubmitting a purchase.
+func (q *Queries) DeferGoodsDeliveryConfirmation(ctx context.Context, arg DeferGoodsDeliveryConfirmationParams) (GoodsDelivery, error) {
+	row := q.db.QueryRow(ctx, deferGoodsDeliveryConfirmation, arg.Delay, arg.LastErrorCode, arg.OrderID)
+	var i GoodsDelivery
+	err := row.Scan(
+		&i.OrderID,
+		&i.ProviderSlug,
+		&i.IdempotencyKey,
+		&i.ProviderReference,
+		&i.Status,
+		&i.AttemptCount,
+		&i.NextAttemptAt,
+		&i.FailureClass,
+		&i.LastErrorCode,
+		&i.RefundLedgerTransactionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeliveredAt,
+		&i.BroadcastingAt,
+		&i.ProviderRequestID,
+		&i.SettlementAsset,
+		&i.SettlementCostNano,
+		&i.SettlementTxHash,
+		&i.ProviderConfirmed,
+		&i.DryRun,
+		&i.SettledCostMinor,
+		&i.SettledRateMinor,
+		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
+	)
+	return i, err
+}
+
 const failGoodsDelivery = `-- name: FailGoodsDelivery :one
 UPDATE goods_deliveries
 SET status = CASE WHEN $1::boolean THEN 'failed' ELSE 'submitted' END,
@@ -444,7 +562,7 @@ SET status = CASE WHEN $1::boolean THEN 'failed' ELSE 'submitted' END,
     next_attempt_at = now() + $5::interval,
     updated_at = now()
 WHERE order_id = $6 AND status <> 'delivered'
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type FailGoodsDeliveryParams struct {
@@ -493,12 +611,15 @@ func (q *Queries) FailGoodsDelivery(ctx context.Context, arg FailGoodsDeliveryPa
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
 
 const getGoodsDelivery = `-- name: GetGoodsDelivery :one
-SELECT order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source FROM goods_deliveries WHERE order_id = $1
+SELECT order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts FROM goods_deliveries WHERE order_id = $1
 `
 
 func (q *Queries) GetGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (GoodsDelivery, error) {
@@ -528,6 +649,9 @@ func (q *Queries) GetGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (Go
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -786,7 +910,7 @@ SET broadcasting_at = NULL,
     settlement_cost_nano = NULL,
     updated_at = now()
 WHERE order_id = $1 AND broadcasting_at IS NOT NULL
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 // Lifts a settlement marker after the provider refused the payment outright,
@@ -819,12 +943,89 @@ func (q *Queries) LiftGoodsDeliveryMarker(ctx context.Context, orderID pgtype.UU
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
 
+const listConfirmingGoodsDeliveries = `-- name: ListConfirmingGoodsDeliveries :many
+SELECT
+  d.order_id, d.provider_slug, d.idempotency_key, d.provider_reference, d.status, d.attempt_count, d.next_attempt_at, d.failure_class, d.last_error_code, d.refund_ledger_transaction_id, d.created_at, d.updated_at, d.delivered_at, d.broadcasting_at, d.provider_request_id, d.settlement_asset, d.settlement_cost_nano, d.settlement_tx_hash, d.provider_confirmed, d.dry_run, d.settled_cost_minor, d.settled_rate_minor, d.settled_rate_source, d.accepted_at, d.next_confirmation_at, d.confirmation_attempts,
+  g.recipient_username,
+  COALESCE(g.star_quantity, p.star_quantity * g.quantity, 0)::integer AS star_quantity,
+  g.currency
+FROM goods_deliveries d
+JOIN goods_orders g ON g.order_id = d.order_id
+JOIN goods_products p ON p.id = g.product_id
+WHERE d.status = 'confirming' AND d.next_confirmation_at <= now()
+ORDER BY d.next_confirmation_at
+LIMIT $1
+`
+
+type ListConfirmingGoodsDeliveriesRow struct {
+	GoodsDelivery     GoodsDelivery `json:"goods_delivery"`
+	RecipientUsername string        `json:"recipient_username"`
+	StarQuantity      int32         `json:"star_quantity"`
+	Currency          string        `json:"currency"`
+}
+
+// Deliveries the provider has accepted and whose goods are not yet visible in
+// its history. The recipient and Stars quantity are read from the order so
+// the confirmation matcher can look for the transaction in history.
+func (q *Queries) ListConfirmingGoodsDeliveries(ctx context.Context, pageSize int32) ([]ListConfirmingGoodsDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, listConfirmingGoodsDeliveries, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConfirmingGoodsDeliveriesRow{}
+	for rows.Next() {
+		var i ListConfirmingGoodsDeliveriesRow
+		if err := rows.Scan(
+			&i.GoodsDelivery.OrderID,
+			&i.GoodsDelivery.ProviderSlug,
+			&i.GoodsDelivery.IdempotencyKey,
+			&i.GoodsDelivery.ProviderReference,
+			&i.GoodsDelivery.Status,
+			&i.GoodsDelivery.AttemptCount,
+			&i.GoodsDelivery.NextAttemptAt,
+			&i.GoodsDelivery.FailureClass,
+			&i.GoodsDelivery.LastErrorCode,
+			&i.GoodsDelivery.RefundLedgerTransactionID,
+			&i.GoodsDelivery.CreatedAt,
+			&i.GoodsDelivery.UpdatedAt,
+			&i.GoodsDelivery.DeliveredAt,
+			&i.GoodsDelivery.BroadcastingAt,
+			&i.GoodsDelivery.ProviderRequestID,
+			&i.GoodsDelivery.SettlementAsset,
+			&i.GoodsDelivery.SettlementCostNano,
+			&i.GoodsDelivery.SettlementTxHash,
+			&i.GoodsDelivery.ProviderConfirmed,
+			&i.GoodsDelivery.DryRun,
+			&i.GoodsDelivery.SettledCostMinor,
+			&i.GoodsDelivery.SettledRateMinor,
+			&i.GoodsDelivery.SettledRateSource,
+			&i.GoodsDelivery.AcceptedAt,
+			&i.GoodsDelivery.NextConfirmationAt,
+			&i.GoodsDelivery.ConfirmationAttempts,
+			&i.RecipientUsername,
+			&i.StarQuantity,
+			&i.Currency,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueGoodsDeliveries = `-- name: ListDueGoodsDeliveries :many
-SELECT order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source FROM goods_deliveries
+SELECT order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts FROM goods_deliveries
 WHERE status IN ('pending', 'submitted') AND next_attempt_at <= now()
 ORDER BY next_attempt_at
 LIMIT $1
@@ -863,6 +1064,9 @@ func (q *Queries) ListDueGoodsDeliveries(ctx context.Context, pageSize int32) ([
 			&i.SettledCostMinor,
 			&i.SettledRateMinor,
 			&i.SettledRateSource,
+			&i.AcceptedAt,
+			&i.NextConfirmationAt,
+			&i.ConfirmationAttempts,
 		); err != nil {
 			return nil, err
 		}
@@ -875,7 +1079,7 @@ func (q *Queries) ListDueGoodsDeliveries(ctx context.Context, pageSize int32) ([
 }
 
 const listGoodsDeliveriesNeedingReview = `-- name: ListGoodsDeliveriesNeedingReview :many
-SELECT d.order_id, d.provider_slug, d.idempotency_key, d.provider_reference, d.status, d.attempt_count, d.next_attempt_at, d.failure_class, d.last_error_code, d.refund_ledger_transaction_id, d.created_at, d.updated_at, d.delivered_at, d.broadcasting_at, d.provider_request_id, d.settlement_asset, d.settlement_cost_nano, d.settlement_tx_hash, d.provider_confirmed, d.dry_run, d.settled_cost_minor, d.settled_rate_minor, d.settled_rate_source, g.user_id, g.recipient_username, g.quoted_price_minor, g.currency
+SELECT d.order_id, d.provider_slug, d.idempotency_key, d.provider_reference, d.status, d.attempt_count, d.next_attempt_at, d.failure_class, d.last_error_code, d.refund_ledger_transaction_id, d.created_at, d.updated_at, d.delivered_at, d.broadcasting_at, d.provider_request_id, d.settlement_asset, d.settlement_cost_nano, d.settlement_tx_hash, d.provider_confirmed, d.dry_run, d.settled_cost_minor, d.settled_rate_minor, d.settled_rate_source, d.accepted_at, d.next_confirmation_at, d.confirmation_attempts, g.user_id, g.recipient_username, g.quoted_price_minor, g.currency
 FROM goods_deliveries d
 JOIN goods_orders g ON g.order_id = d.order_id
 WHERE d.status = 'needs_review'
@@ -924,6 +1128,9 @@ func (q *Queries) ListGoodsDeliveriesNeedingReview(ctx context.Context, pageSize
 			&i.GoodsDelivery.SettledCostMinor,
 			&i.GoodsDelivery.SettledRateMinor,
 			&i.GoodsDelivery.SettledRateSource,
+			&i.GoodsDelivery.AcceptedAt,
+			&i.GoodsDelivery.NextConfirmationAt,
+			&i.GoodsDelivery.ConfirmationAttempts,
 			&i.UserID,
 			&i.RecipientUsername,
 			&i.QuotedPriceMinor,
@@ -1230,7 +1437,7 @@ func (q *Queries) ListVisibleGoodsProducts(ctx context.Context, locale string) (
 }
 
 const lockGoodsDelivery = `-- name: LockGoodsDelivery :one
-SELECT order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source FROM goods_deliveries WHERE order_id = $1 FOR UPDATE
+SELECT order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts FROM goods_deliveries WHERE order_id = $1 FOR UPDATE
 `
 
 // Taken before every provider submission. Two workers racing on one order
@@ -1262,6 +1469,9 @@ func (q *Queries) LockGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (G
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -1277,7 +1487,7 @@ WHERE order_id = $4
   AND status = 'submitted'
   AND attempt_count = $5
   AND broadcasting_at IS NULL
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type MarkGoodsDeliveryBroadcastingParams struct {
@@ -1326,6 +1536,65 @@ func (q *Queries) MarkGoodsDeliveryBroadcasting(ctx context.Context, arg MarkGoo
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
+	)
+	return i, err
+}
+
+const markGoodsDeliveryConfirming = `-- name: MarkGoodsDeliveryConfirming :one
+UPDATE goods_deliveries
+SET status = 'confirming',
+    provider_reference = $1,
+    failure_class = NULL,
+    last_error_code = NULL,
+    accepted_at = now(),
+    next_confirmation_at = now() + $2::interval,
+    confirmation_attempts = 0,
+    updated_at = now()
+WHERE order_id = $3 AND status IN ('pending', 'submitted')
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
+`
+
+type MarkGoodsDeliveryConfirmingParams struct {
+	ProviderReference pgtype.Text     `json:"provider_reference"`
+	Delay             pgtype.Interval `json:"delay"`
+	OrderID           pgtype.UUID     `json:"order_id"`
+}
+
+// The provider accepted the purchase (or the provider's payment settled) and
+// its history has not shown the transaction yet.
+func (q *Queries) MarkGoodsDeliveryConfirming(ctx context.Context, arg MarkGoodsDeliveryConfirmingParams) (GoodsDelivery, error) {
+	row := q.db.QueryRow(ctx, markGoodsDeliveryConfirming, arg.ProviderReference, arg.Delay, arg.OrderID)
+	var i GoodsDelivery
+	err := row.Scan(
+		&i.OrderID,
+		&i.ProviderSlug,
+		&i.IdempotencyKey,
+		&i.ProviderReference,
+		&i.Status,
+		&i.AttemptCount,
+		&i.NextAttemptAt,
+		&i.FailureClass,
+		&i.LastErrorCode,
+		&i.RefundLedgerTransactionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeliveredAt,
+		&i.BroadcastingAt,
+		&i.ProviderRequestID,
+		&i.SettlementAsset,
+		&i.SettlementCostNano,
+		&i.SettlementTxHash,
+		&i.ProviderConfirmed,
+		&i.DryRun,
+		&i.SettledCostMinor,
+		&i.SettledRateMinor,
+		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -1337,7 +1606,7 @@ SET status = 'needs_review',
     last_error_code = $1,
     updated_at = now()
 WHERE order_id = $2 AND status IN ('pending', 'submitted')
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type ParkGoodsDeliveryParams struct {
@@ -1379,15 +1648,119 @@ func (q *Queries) ParkGoodsDelivery(ctx context.Context, arg ParkGoodsDeliveryPa
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
+}
+
+const parkUnconfirmedGoodsDelivery = `-- name: ParkUnconfirmedGoodsDelivery :one
+UPDATE goods_deliveries
+SET status = 'needs_review',
+    failure_class = 'ambiguous',
+    last_error_code = $1,
+    updated_at = now()
+WHERE order_id = $2 AND status = 'confirming'
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
+`
+
+type ParkUnconfirmedGoodsDeliveryParams struct {
+	LastErrorCode pgtype.Text `json:"last_error_code"`
+	OrderID       pgtype.UUID `json:"order_id"`
+}
+
+// A provider-accepted purchase whose goods never appeared in history within
+// the confirmation window. The money already left, so this waits for a person
+// rather than being refunded or retried automatically.
+func (q *Queries) ParkUnconfirmedGoodsDelivery(ctx context.Context, arg ParkUnconfirmedGoodsDeliveryParams) (GoodsDelivery, error) {
+	row := q.db.QueryRow(ctx, parkUnconfirmedGoodsDelivery, arg.LastErrorCode, arg.OrderID)
+	var i GoodsDelivery
+	err := row.Scan(
+		&i.OrderID,
+		&i.ProviderSlug,
+		&i.IdempotencyKey,
+		&i.ProviderReference,
+		&i.Status,
+		&i.AttemptCount,
+		&i.NextAttemptAt,
+		&i.FailureClass,
+		&i.LastErrorCode,
+		&i.RefundLedgerTransactionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeliveredAt,
+		&i.BroadcastingAt,
+		&i.ProviderRequestID,
+		&i.SettlementAsset,
+		&i.SettlementCostNano,
+		&i.SettlementTxHash,
+		&i.ProviderConfirmed,
+		&i.DryRun,
+		&i.SettledCostMinor,
+		&i.SettledRateMinor,
+		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
+	)
+	return i, err
+}
+
+const recentConfirmedStarsDeliveries = `-- name: RecentConfirmedStarsDeliveries :many
+SELECT accepted_at, delivered_at
+FROM goods_deliveries d
+JOIN goods_orders g ON g.order_id = d.order_id
+JOIN goods_products p ON p.id = g.product_id
+WHERE d.provider_slug = 'fragment_direct'
+  AND p.kind = 'telegram_stars'
+  AND d.status = 'delivered'
+  AND d.accepted_at IS NOT NULL
+  AND d.delivered_at IS NOT NULL
+  AND NOT d.dry_run
+  AND d.delivered_at >= $1::timestamptz
+ORDER BY d.delivered_at DESC
+LIMIT $2
+`
+
+type RecentConfirmedStarsDeliveriesParams struct {
+	Since    pgtype.Timestamptz `json:"since"`
+	PageSize int32              `json:"page_size"`
+}
+
+type RecentConfirmedStarsDeliveriesRow struct {
+	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
+	DeliveredAt pgtype.Timestamptz `json:"delivered_at"`
+}
+
+// Confirmed Fragment Stars purchases for the delivery-time estimate. Only
+// durations are returned; no recipient, customer, or order identifier leaves
+// this query.
+func (q *Queries) RecentConfirmedStarsDeliveries(ctx context.Context, arg RecentConfirmedStarsDeliveriesParams) ([]RecentConfirmedStarsDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, recentConfirmedStarsDeliveries, arg.Since, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecentConfirmedStarsDeliveriesRow{}
+	for rows.Next() {
+		var i RecentConfirmedStarsDeliveriesRow
+		if err := rows.Scan(&i.AcceptedAt, &i.DeliveredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recordGoodsDeliveryRefund = `-- name: RecordGoodsDeliveryRefund :one
 UPDATE goods_deliveries
 SET refund_ledger_transaction_id = $1, updated_at = now()
 WHERE order_id = $2 AND refund_ledger_transaction_id IS NULL
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type RecordGoodsDeliveryRefundParams struct {
@@ -1422,6 +1795,9 @@ func (q *Queries) RecordGoodsDeliveryRefund(ctx context.Context, arg RecordGoods
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -1486,7 +1862,7 @@ SET provider_request_id = COALESCE($1, provider_request_id),
     settled_rate_source = $9,
     updated_at = now()
 WHERE order_id = $10
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type RecordGoodsSettlementParams struct {
@@ -1543,6 +1919,9 @@ func (q *Queries) RecordGoodsSettlement(ctx context.Context, arg RecordGoodsSett
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -1561,9 +1940,12 @@ SET status = 'pending',
     settlement_cost_nano = NULL,
     settlement_tx_hash = NULL,
     provider_confirmed = NULL,
+    accepted_at = NULL,
+    next_confirmation_at = NULL,
+    confirmation_attempts = 0,
     updated_at = now()
 WHERE order_id = $1 AND status = 'needs_review'
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 // An operator's "retry" on a parked delivery. They have checked the wallet
@@ -1597,6 +1979,9 @@ func (q *Queries) RequeueGoodsDelivery(ctx context.Context, orderID pgtype.UUID)
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }
@@ -1607,7 +1992,7 @@ SET status = $1,
     delivered_at = CASE WHEN $1::text = 'delivered' THEN now() ELSE NULL END,
     updated_at = now()
 WHERE order_id = $2 AND status = 'needs_review'
-RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source
+RETURNING order_id, provider_slug, idempotency_key, provider_reference, status, attempt_count, next_attempt_at, failure_class, last_error_code, refund_ledger_transaction_id, created_at, updated_at, delivered_at, broadcasting_at, provider_request_id, settlement_asset, settlement_cost_nano, settlement_tx_hash, provider_confirmed, dry_run, settled_cost_minor, settled_rate_minor, settled_rate_source, accepted_at, next_confirmation_at, confirmation_attempts
 `
 
 type ResolveGoodsDeliveryReviewParams struct {
@@ -1644,6 +2029,9 @@ func (q *Queries) ResolveGoodsDeliveryReview(ctx context.Context, arg ResolveGoo
 		&i.SettledCostMinor,
 		&i.SettledRateMinor,
 		&i.SettledRateSource,
+		&i.AcceptedAt,
+		&i.NextConfirmationAt,
+		&i.ConfirmationAttempts,
 	)
 	return i, err
 }

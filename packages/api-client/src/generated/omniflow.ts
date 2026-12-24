@@ -6971,7 +6971,7 @@ export type AccountShopProductDetail = AccountShopProduct & {
 };
 
 /**
- * `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.
+ * `confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.
  */
 export type AccountShopDeliveryState =
   (typeof AccountShopDeliveryState)[keyof typeof AccountShopDeliveryState];
@@ -6981,6 +6981,7 @@ export const AccountShopDeliveryState = {
   queued: "queued",
   submitted: "submitted",
   polling: "polling",
+  confirming: "confirming",
   delayed: "delayed",
   delivered: "delivered",
   needs_review: "needs_review",
@@ -7001,13 +7002,23 @@ export const AccountShopDeliveryFailureReason = {
   ambiguous: "ambiguous",
 } as const;
 
+/**
+ * Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity.
+ */
+export type AccountShopDeliveryEstimate = {
+  lastDelaySeconds: number;
+  typicalSeconds: number;
+  sampleSize: number;
+  lastConfirmedAt: string;
+};
+
 export type AccountShopDeliveryRefund = {
   amountMinor: number;
   currency: string;
 };
 
 export interface AccountShopDelivery {
-  /** `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice. */
+  /** `confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice. */
   state: AccountShopDeliveryState;
   attempts: number;
   /** True only for needs_review and failed. */
@@ -7016,6 +7027,8 @@ export interface AccountShopDelivery {
   failureReason?: AccountShopDeliveryFailureReason;
   deliveredAt?: string;
   updatedAt?: string;
+  /** Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity. */
+  estimate?: AccountShopDeliveryEstimate;
   refund?: AccountShopDeliveryRefund;
 }
 

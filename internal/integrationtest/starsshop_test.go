@@ -39,6 +39,10 @@ type payingProvider struct {
 	markerErr error
 	paid      int
 	asked     int
+
+	confirmResults []goods.ConfirmationResult
+	confirmErr     error
+	confirmCalls   int
 }
 
 func (provider *payingProvider) Name() string              { return "fragment_direct" }
@@ -70,6 +74,15 @@ func (provider *payingProvider) Deliver(ctx context.Context, request goods.Deliv
 
 func (provider *payingProvider) Poll(context.Context, string) (goods.Delivery, error) {
 	return goods.Delivery{}, goods.ErrUnsupported
+}
+
+func (provider *payingProvider) Confirm(
+	context.Context, []goods.ConfirmationRequest,
+) ([]goods.ConfirmationResult, error) {
+	provider.mutex.Lock()
+	defer provider.mutex.Unlock()
+	provider.confirmCalls++
+	return provider.confirmResults, provider.confirmErr
 }
 
 func (provider *payingProvider) Balance(context.Context) (int64, string, error) {
@@ -584,5 +597,124 @@ func TestOperatorActionsOnAParkedDelivery(t *testing.T) {
 		('panel.goods.delivery_retried', 'panel.goods.order_refunded', 'panel.goods.delivery_completed')`).Scan(&audits)
 	if audits != 3 {
 		t.Fatalf("expected an audit record per action, got %d", audits)
+	}
+}
+
+func runConfirmation(
+	ctx context.Context, t *testing.T, harness *harness, provider goods.Provider, options goodsdelivery.Options,
+) {
+	t.Helper()
+	worker := goodsdelivery.NewWorker(harness.pool, stubRegistry{provider: provider},
+		slog.New(slog.DiscardHandler)).WithOptions(options)
+	if err := worker.ConfirmDue(ctx); err != nil {
+		t.Fatalf("confirmation sweep: %v", err)
+	}
+}
+
+func TestAStarsOrderBecomesDeliveredOnlyWhenHistoryShowsIt(t *testing.T) {
+	ctx := context.Background()
+	harness := newHarness(t)
+	store := harness.commerceStore(t, testOptions())
+	customerID := harness.customer(ctx, t)
+	productID := harness.starsProduct(ctx, t, 150)
+	harness.creditWallet(ctx, t, customerID, "seed", 50_000)
+	order, err := store.CreateGoodsOrder(ctx, starsOrder(customerID, productID, "stars-confirm", 250, 150))
+	if err != nil {
+		t.Fatalf("order: %v", err)
+	}
+	orderID := uuidText(order.ID)
+	provider := &payingProvider{outcome: goods.Delivery{Status: "confirming", Reference: "req-1",
+		Settlement: &goods.Settlement{ProviderRequestID: "req-1", Asset: "TON", CostNano: 1_000_000_000,
+			TxHash: "abc123", ProviderConfirmed: true}}}
+	options := goodsdelivery.Options{
+		Rates:          fixedRate{tonrate.Rate{MinorPerTON: 30_000, Currency: "RUB", Source: tonrate.SourceTonapi}},
+		LowWalletStars: 1000,
+	}
+	runDelivery(ctx, t, harness, provider, orderID, options)
+	if delivery, status, _ := harness.deliveryState(ctx, t, orderID); delivery != "confirming" || status != "delivering" {
+		t.Fatalf("after acceptance: delivery %s, order %s", delivery, status)
+	}
+	var accepted bool
+	_ = harness.pool.QueryRow(ctx, `SELECT accepted_at IS NOT NULL FROM goods_deliveries WHERE order_id = $1::uuid`, orderID).Scan(&accepted)
+	if !accepted {
+		t.Fatal("an accepted delivery must record accepted_at")
+	}
+	var cost int64
+	_ = harness.pool.QueryRow(ctx, `SELECT settled_cost_minor FROM goods_deliveries WHERE order_id = $1::uuid`, orderID).Scan(&cost)
+	if cost != 30_000 {
+		t.Fatalf("settled cost = %d", cost)
+	}
+	var notices int
+	_ = harness.pool.QueryRow(ctx, `SELECT count(*) FROM operator_notifications
+		WHERE kind = 'purchase' AND dedupe_key = 'goods-sale:' || $1`, orderID).Scan(&notices)
+	if notices != 0 {
+		t.Fatal("a sale notice must not go out before history confirms the Stars")
+	}
+
+	provider.confirmResults = []goods.ConfirmationResult{
+		{OrderID: orderID, Confirmed: true, ConfirmedAt: time.Now().UTC()},
+	}
+	runConfirmation(ctx, t, harness, provider, options)
+	if delivery, status, _ := harness.deliveryState(ctx, t, orderID); delivery != "delivered" || status != "delivered" {
+		t.Fatalf("after history confirmation: delivery %s, order %s", delivery, status)
+	}
+	_ = harness.pool.QueryRow(ctx, `SELECT count(*) FROM operator_notifications
+		WHERE kind = 'purchase' AND dedupe_key = 'goods-sale:' || $1`, orderID).Scan(&notices)
+	if notices != 1 {
+		t.Fatalf("sale notices = %d, want one", notices)
+	}
+	runConfirmation(ctx, t, harness, provider, options)
+	_ = harness.pool.QueryRow(ctx, `SELECT count(*) FROM operator_notifications
+		WHERE kind = 'purchase' AND dedupe_key = 'goods-sale:' || $1`, orderID).Scan(&notices)
+	if notices != 1 {
+		t.Fatalf("a repeated sweep duplicated the sale notice: %d", notices)
+	}
+}
+
+func TestAnUnconfirmedStarsOrderWaitsThenParksForReview(t *testing.T) {
+	ctx := context.Background()
+	harness := newHarness(t)
+	store := harness.commerceStore(t, testOptions())
+	customerID := harness.customer(ctx, t)
+	productID := harness.starsProduct(ctx, t, 150)
+	harness.creditWallet(ctx, t, customerID, "seed", 50_000)
+	order, err := store.CreateGoodsOrder(ctx, starsOrder(customerID, productID, "stars-wait", 100, 150))
+	if err != nil {
+		t.Fatalf("order: %v", err)
+	}
+	orderID := uuidText(order.ID)
+	provider := &payingProvider{outcome: goods.Delivery{Status: "confirming", Reference: "req-1",
+		Settlement: &goods.Settlement{ProviderRequestID: "req-1", Asset: "TON", CostNano: 1_000_000_000,
+			TxHash: "abc123", ProviderConfirmed: true}}}
+	options := goodsdelivery.Options{ConfirmationTimeout: time.Hour}
+	runDelivery(ctx, t, harness, provider, orderID, options)
+
+	// A history read failure leaves the order waiting and counts the attempt.
+	provider.confirmErr = errors.New("fragment unavailable")
+	runConfirmation(ctx, t, harness, provider, options)
+	if delivery, status, _ := harness.deliveryState(ctx, t, orderID); delivery != "confirming" || status != "delivering" {
+		t.Fatalf("after history failure: delivery %s, order %s", delivery, status)
+	}
+	var attempts int
+	_ = harness.pool.QueryRow(ctx, `SELECT confirmation_attempts FROM goods_deliveries WHERE order_id = $1::uuid`, orderID).Scan(&attempts)
+	if attempts != 1 {
+		t.Fatalf("confirmation attempts = %d, want 1", attempts)
+	}
+
+	// History stays empty past the timeout: park for an operator, never refund.
+	provider.confirmErr = nil
+	provider.confirmResults = nil
+	if _, err := harness.pool.Exec(ctx, `UPDATE goods_deliveries
+		SET accepted_at = now() - interval '2 hours', next_confirmation_at = now()
+		WHERE order_id = $1::uuid`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	runConfirmation(ctx, t, harness, provider, options)
+	delivery, status, code := harness.deliveryState(ctx, t, orderID)
+	if delivery != "needs_review" || status != "needs_review" || code != "delivery_not_confirmed" {
+		t.Fatalf("delivery %s, order %s, code %s", delivery, status, code)
+	}
+	if balance := harness.walletBalance(ctx, t, customerID); balance != 50_000-15_000 {
+		t.Fatalf("an unconfirmed delivery must not be refunded automatically: balance %d", balance)
 	}
 }

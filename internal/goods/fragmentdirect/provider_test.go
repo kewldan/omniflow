@@ -31,6 +31,8 @@ type world struct {
 	initAnswer     string
 	linkAnswer     string
 	confirmStatus  int
+	historyHTML    string
+	historyStatus  int
 	initStatus     []int
 	balance        int64
 	seqno          int64
@@ -72,6 +74,14 @@ func (w *world) serveFragment(writer http.ResponseWriter, request *http.Request)
 	}
 	if request.URL.Path == "/" {
 		_, _ = writer.Write([]byte(`<script>var api="https://fragment.com/api?hash=abc123";</script>`))
+		return
+	}
+	if request.URL.Path == "/stars/history" {
+		if w.historyStatus != 0 && w.historyStatus != http.StatusOK {
+			writer.WriteHeader(w.historyStatus)
+			return
+		}
+		_ = json.NewEncoder(writer).Encode(map[string]string{"h": w.historyHTML})
 		return
 	}
 	if request.URL.Query().Get("hash") != "abc123" {
@@ -189,7 +199,7 @@ func TestDeliverPaysAfterMarkerAndConfirms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery.Status != "delivered" || delivery.Reference != "req-1" || delivery.Settlement == nil {
+	if delivery.Status != "confirming" || delivery.Reference != "req-1" || delivery.Settlement == nil {
 		t.Fatalf("delivery = %+v", delivery)
 	}
 	settlement := delivery.Settlement
@@ -276,7 +286,7 @@ func TestDeliverResendsOnlyOn429(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery.Status != "delivered" {
+	if delivery.Status != "confirming" {
 		t.Fatalf("delivery = %+v", delivery)
 	}
 	if len(w.sent) != 3 || w.sent[0] != w.sent[1] || w.sent[1] != w.sent[2] {
@@ -306,8 +316,8 @@ func TestDeliverWithFailedConfirmIsStillDelivered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery.Status != "delivered" || delivery.Settlement.ProviderConfirmed {
-		t.Fatalf("delivery = %+v: paid Stars are delivered whatever confirmReq says", delivery)
+	if delivery.Status != "confirming" || delivery.Settlement.ProviderConfirmed {
+		t.Fatalf("delivery = %+v: a failed confirmReq must wait for history, not claim delivery", delivery)
 	}
 	if len(w.sent) != 1 {
 		t.Fatal("a failed confirmReq must not cause a second payment")
@@ -347,7 +357,7 @@ func TestDryRunTouchesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery.Status != "delivered" || !delivery.Settlement.DryRun || !IsDryRunHash(delivery.Settlement.TxHash) {
+	if delivery.Status != "confirming" || !delivery.Settlement.DryRun || !IsDryRunHash(delivery.Settlement.TxHash) {
 		t.Fatalf("delivery = %+v", delivery)
 	}
 	if !w.markerCommited || len(w.calls) != 0 || len(w.sent) != 0 {
@@ -418,5 +428,90 @@ func TestParseTON(t *testing.T) {
 	}
 	if _, err := parseTON("abc"); err == nil {
 		t.Fatal("expected a refusal")
+	}
+}
+
+func TestParseStarsHistory(t *testing.T) {
+	html := `<table><tbody>
+<tr><th>Recipient</th><th>Stars</th><th>Price</th><th>Date</th></tr>
+<tr><td><span class="tm-inline-nowrap">@alice_stars</span></td>
+<td><span class="tm-value tm-nowrap">1,250</span></td>
+<td><span class="icon-before icon-ton">0.3 &nbsp; TON</span></td>
+<td><time datetime="2026-12-24T10:05:00+00:00">today</time></td></tr>
+</tbody></table>`
+	entries, err := parseStarsHistory(html)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("entries = %+v, err = %v", entries, err)
+	}
+	entry := entries[0]
+	if entry.Recipient != "alice_stars" || entry.Stars != 1250 ||
+		entry.Date.Format(time.RFC3339) != "2026-12-24T10:05:00Z" {
+		t.Fatalf("entry = %+v", entry)
+	}
+}
+
+func TestConfirmMatchesHistoryByRecipientAmountAndTime(t *testing.T) {
+	w := newWorld(t)
+	provider := w.provider(t, nil)
+	accepted := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	provider.clock = func() time.Time { return accepted.Add(15 * time.Minute) }
+	w.historyHTML = `<table><tbody>
+<tr><td><span class="tm-inline-nowrap">@alice_stars</span></td>
+<td><span class="tm-value tm-nowrap">250</span></td>
+<td><span class="icon-before icon-ton">0.3 TON</span></td>
+<td><time datetime="2026-12-24T10:10:00+00:00">today</time></td></tr>
+<tr><td><span class="tm-inline-nowrap">@bob_other</span></td>
+<td><span class="tm-value tm-nowrap">250</span></td>
+<td><span class="icon-before icon-ton">0.3 TON</span></td>
+<td><time datetime="2026-12-24T10:11:00+00:00">today</time></td></tr>
+</tbody></table>`
+	results, err := provider.Confirm(context.Background(), []goods.ConfirmationRequest{
+		{OrderID: "o1", Recipient: "alice_stars", Stars: 250, AcceptedAt: accepted},
+		{OrderID: "o2", Recipient: "bob_other", Stars: 500, AcceptedAt: accepted},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 || !results[0].Confirmed || results[1].Confirmed {
+		t.Fatalf("results = %+v", results)
+	}
+}
+
+func TestConfirmIgnoresThreadsBeforePurchaseAndUsesOneEntryOnce(t *testing.T) {
+	w := newWorld(t)
+	provider := w.provider(t, nil)
+	accepted := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	provider.clock = func() time.Time { return accepted.Add(time.Hour) }
+	w.historyHTML = `<table><tbody>
+<tr><td><span class="tm-inline-nowrap">@alice_stars</span></td>
+<td><span class="tm-value tm-nowrap">250</span></td>
+<td><span class="icon-before icon-ton">0.3 TON</span></td>
+<td><time datetime="2026-12-24T09:00:00+00:00">earlier</time></td></tr>
+<tr><td><span class="tm-inline-nowrap">@alice_stars</span></td>
+<td><span class="tm-value tm-nowrap">250</span></td>
+<td><span class="icon-before icon-ton">0.3 TON</span></td>
+<td><time datetime="2026-12-24T10:05:00+00:00">new</time></td></tr>
+</tbody></table>`
+	results, err := provider.Confirm(context.Background(), []goods.ConfirmationRequest{
+		{OrderID: "o1", Recipient: "alice_stars", Stars: 250, AcceptedAt: accepted},
+		{OrderID: "o2", Recipient: "alice_stars", Stars: 250, AcceptedAt: accepted},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 || !results[0].Confirmed || results[1].Confirmed {
+		t.Fatalf("results = %+v: one history entry may confirm only one order", results)
+	}
+}
+
+func TestConfirmHistoryErrorKeepsDeliveryWaiting(t *testing.T) {
+	w := newWorld(t)
+	provider := w.provider(t, nil)
+	w.historyStatus = http.StatusInternalServerError
+	_, err := provider.Confirm(context.Background(), []goods.ConfirmationRequest{
+		{OrderID: "o1", Recipient: "alice_stars", Stars: 250, AcceptedAt: time.Now().UTC()},
+	})
+	if err == nil {
+		t.Fatal("a failed history read must be reported as an error")
 	}
 }

@@ -71,6 +71,14 @@ func TestStoredStateMapsOntoOneCustomerVisibleState(t *testing.T) {
 			want: StateDelayed,
 		},
 		{
+			name: "paid and accepted, waiting for the provider history to show the goods",
+			record: deliveryRecord{
+				orderState: "paid", goodsStatus: "delivering",
+				deliveryStatus: "confirming", attempts: 1,
+			},
+			want: StateConfirming,
+		},
+		{
 			name: "delivered",
 			record: deliveryRecord{
 				orderState: "paid", goodsStatus: "delivered", deliveryStatus: "delivered", attempts: 1,

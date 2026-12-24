@@ -4,6 +4,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // FragmentConfig configures the direct Fragment goods provider
@@ -47,6 +48,10 @@ type FragmentConfig struct {
 	// no active paid subscription is offered VPN — a trial if they never had
 	// one, a purchase otherwise. On by default.
 	VPNOffer bool
+	// ConfirmationTimeout is APP_FRAGMENT_CONFIRMATION_TIMEOUT: how long a paid
+	// Stars order may wait for the transaction to appear in Fragment's history
+	// before an operator reviews it. Default 24h.
+	ConfirmationTimeout time.Duration
 }
 
 // Configured reports whether every secret a real purchase needs is present.
@@ -64,18 +69,25 @@ func LoadFragment() FragmentConfig {
 			rps = parsed
 		}
 	}
+	timeout := 24 * time.Hour
+	if raw := strings.TrimSpace(os.Getenv("APP_FRAGMENT_CONFIRMATION_TIMEOUT")); raw != "" {
+		if parsed, err := time.ParseDuration(raw); err == nil && parsed > 0 {
+			timeout = parsed
+		}
+	}
 	return FragmentConfig{
-		Cookies:        strings.TrimSpace(os.Getenv("APP_FRAGMENT_COOKIES")),
-		WalletMnemonic: strings.TrimSpace(os.Getenv("APP_FRAGMENT_WALLET_MNEMONIC")),
-		WalletVersion:  envOr("APP_FRAGMENT_WALLET_VERSION", "V5R1"),
-		TONAPIProvider: envOr("APP_FRAGMENT_TON_API_PROVIDER", "toncenter"),
-		TONAPIKey:      strings.TrimSpace(os.Getenv("APP_FRAGMENT_TON_API_KEY")),
-		TONAPIRPS:      rps,
-		ProxyURL:       strings.TrimSpace(os.Getenv("APP_FRAGMENT_PROXY_URL")),
-		ShowSender:     boolEnvOr("APP_FRAGMENT_SHOW_SENDER", false),
-		DryRun:         boolEnvOr("APP_FRAGMENT_DRY_RUN", false),
-		TONRateMinor:   max(int64EnvOr("APP_FRAGMENT_TON_RATE_MINOR", 0), 0),
-		WalletLowStars: intEnvOr("APP_FRAGMENT_WALLET_LOW_STARS", 1000),
-		VPNOffer:       boolEnvOr("APP_GOODS_VPN_OFFER_ENABLED", true),
+		Cookies:             strings.TrimSpace(os.Getenv("APP_FRAGMENT_COOKIES")),
+		WalletMnemonic:      strings.TrimSpace(os.Getenv("APP_FRAGMENT_WALLET_MNEMONIC")),
+		WalletVersion:       envOr("APP_FRAGMENT_WALLET_VERSION", "V5R1"),
+		TONAPIProvider:      envOr("APP_FRAGMENT_TON_API_PROVIDER", "toncenter"),
+		TONAPIKey:           strings.TrimSpace(os.Getenv("APP_FRAGMENT_TON_API_KEY")),
+		TONAPIRPS:           rps,
+		ProxyURL:            strings.TrimSpace(os.Getenv("APP_FRAGMENT_PROXY_URL")),
+		ShowSender:          boolEnvOr("APP_FRAGMENT_SHOW_SENDER", false),
+		DryRun:              boolEnvOr("APP_FRAGMENT_DRY_RUN", false),
+		TONRateMinor:        max(int64EnvOr("APP_FRAGMENT_TON_RATE_MINOR", 0), 0),
+		WalletLowStars:      intEnvOr("APP_FRAGMENT_WALLET_LOW_STARS", 1000),
+		VPNOffer:            boolEnvOr("APP_GOODS_VPN_OFFER_ENABLED", true),
+		ConfirmationTimeout: timeout,
 	}
 }

@@ -574,10 +574,18 @@ var catalog = map[string]phrase{
 	"shop.state.awaitingPayment": {ru: "ожидает оплаты", en: "awaiting payment"},
 	"shop.state.paid":            {ru: "оплачено", en: "paid"},
 	"shop.state.delivering":      {ru: "отправляем", en: "sending"},
-	"shop.state.delivered":       {ru: "доставлено", en: "delivered"},
-	"shop.state.failed":          {ru: "не доставлено", en: "not delivered"},
-	"shop.state.review":          {ru: "на проверке", en: "under review"},
-	"shop.state.refunded":        {ru: "возвращено", en: "refunded"},
+	"shop.state.confirming": {
+		ru: "оплачено — звёзды зачисляются", en: "paid — Stars are arriving"},
+	"shop.confirmingNote": {
+		ru: "Fragment обычно зачисляет звёзды за несколько минут, но после выхода новых подарков это может занять дольше. Мы сообщим, когда они придут.",
+		en: "Fragment usually credits Stars within a few minutes, but after new gifts are released it can take longer. We will tell you when they arrive."},
+	"shop.estimate": {
+		ru: "Обычно звёзды приходят за %s. Последний заказ %s назад занял %s.",
+		en: "Stars usually arrive in %s. The last order, %s ago, took %s."},
+	"shop.state.delivered": {ru: "доставлено", en: "delivered"},
+	"shop.state.failed":    {ru: "не доставлено", en: "not delivered"},
+	"shop.state.review":    {ru: "на проверке", en: "under review"},
+	"shop.state.refunded":  {ru: "возвращено", en: "refunded"},
 
 	// Gifts. The claim code is shown once and never again, so every screen that
 	// touches it says so plainly rather than leaving a sender to discover it.

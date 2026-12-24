@@ -936,6 +936,7 @@ func (e AccountShopDeliveryFailureReason) Valid() bool {
 const (
 	AccountShopDeliveryStateAwaitingPayment AccountShopDeliveryState = "awaiting_payment"
 	AccountShopDeliveryStateCancelled       AccountShopDeliveryState = "cancelled"
+	AccountShopDeliveryStateConfirming      AccountShopDeliveryState = "confirming"
 	AccountShopDeliveryStateDelayed         AccountShopDeliveryState = "delayed"
 	AccountShopDeliveryStateDelivered       AccountShopDeliveryState = "delivered"
 	AccountShopDeliveryStateFailed          AccountShopDeliveryState = "failed"
@@ -952,6 +953,8 @@ func (e AccountShopDeliveryState) Valid() bool {
 	case AccountShopDeliveryStateAwaitingPayment:
 		return true
 	case AccountShopDeliveryStateCancelled:
+		return true
+	case AccountShopDeliveryStateConfirming:
 		return true
 	case AccountShopDeliveryStateDelayed:
 		return true
@@ -7641,15 +7644,23 @@ type AccountSessionListItemsAuthMethod string
 
 // AccountShopDelivery defines model for AccountShopDelivery.
 type AccountShopDelivery struct {
-	Attempts      int                               `json:"attempts"`
-	DeliveredAt   *time.Time                        `json:"deliveredAt,omitempty"`
+	Attempts    int        `json:"attempts"`
+	DeliveredAt *time.Time `json:"deliveredAt,omitempty"`
+
+	// Estimate Recent confirmed Fragment Stars delivery durations, present only while `confirming` and only when a recent confirmed purchase exists. Carries durations, never another customer's identity.
+	Estimate *struct {
+		LastConfirmedAt  time.Time `json:"lastConfirmedAt"`
+		LastDelaySeconds int64     `json:"lastDelaySeconds"`
+		SampleSize       int       `json:"sampleSize"`
+		TypicalSeconds   int64     `json:"typicalSeconds"`
+	} `json:"estimate,omitempty"`
 	FailureReason *AccountShopDeliveryFailureReason `json:"failureReason,omitempty"`
 	Refund        *struct {
 		AmountMinor int64  `json:"amountMinor"`
 		Currency    string `json:"currency"`
 	} `json:"refund,omitempty"`
 
-	// State `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.
+	// State `confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.
 	State AccountShopDeliveryState `json:"state"`
 
 	// SupportHandoff True only for needs_review and failed.
@@ -7661,7 +7672,7 @@ type AccountShopDelivery struct {
 // AccountShopDeliveryFailureReason defines model for AccountShopDelivery.FailureReason.
 type AccountShopDeliveryFailureReason string
 
-// AccountShopDeliveryState `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.
+// AccountShopDeliveryState `confirming` is a paid purchase the provider accepted whose goods are not yet visible in the provider's history; it becomes `delivered` only when they appear there. `needs_review` is an ambiguous delivery parked for an operator. There is no retry route for it: the gateway honours no idempotency key, so retrying could deliver and charge twice.
 type AccountShopDeliveryState string
 
 // AccountShopOrder defines model for AccountShopOrder.

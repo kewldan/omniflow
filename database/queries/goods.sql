@@ -246,6 +246,91 @@ WHERE status IN ('pending', 'submitted') AND next_attempt_at <= now()
 ORDER BY next_attempt_at
 LIMIT sqlc.arg(page_size);
 
+-- name: ListConfirmingGoodsDeliveries :many
+-- Deliveries the provider has accepted and whose goods are not yet visible in
+-- its history. The recipient and Stars quantity are read from the order so
+-- the confirmation matcher can look for the transaction in history.
+SELECT
+  sqlc.embed(d),
+  g.recipient_username,
+  COALESCE(g.star_quantity, p.star_quantity * g.quantity, 0)::integer AS star_quantity,
+  g.currency
+FROM goods_deliveries d
+JOIN goods_orders g ON g.order_id = d.order_id
+JOIN goods_products p ON p.id = g.product_id
+WHERE d.status = 'confirming' AND d.next_confirmation_at <= now()
+ORDER BY d.next_confirmation_at
+LIMIT sqlc.arg(page_size);
+
+-- name: MarkGoodsDeliveryConfirming :one
+-- The provider accepted the purchase (or the provider's payment settled) and
+-- its history has not shown the transaction yet.
+UPDATE goods_deliveries
+SET status = 'confirming',
+    provider_reference = sqlc.narg(provider_reference),
+    failure_class = NULL,
+    last_error_code = NULL,
+    accepted_at = now(),
+    next_confirmation_at = now() + sqlc.arg(delay)::interval,
+    confirmation_attempts = 0,
+    updated_at = now()
+WHERE order_id = sqlc.arg(order_id) AND status IN ('pending', 'submitted')
+RETURNING *;
+
+-- name: ConfirmGoodsDelivery :one
+-- The transaction appeared in the provider's history: this is the moment the
+-- goods were actually delivered.
+UPDATE goods_deliveries
+SET status = 'delivered',
+    delivered_at = now(),
+    failure_class = NULL,
+    last_error_code = NULL,
+    updated_at = now()
+WHERE order_id = sqlc.arg(order_id) AND status = 'confirming'
+RETURNING *;
+
+-- name: DeferGoodsDeliveryConfirmation :one
+-- The transaction is not in history yet. Keep the delivery in confirming and
+-- check again after `delay`; the attempt counter is for observation, never for
+-- resubmitting a purchase.
+UPDATE goods_deliveries
+SET confirmation_attempts = confirmation_attempts + 1,
+    next_confirmation_at = now() + sqlc.arg(delay)::interval,
+    last_error_code = sqlc.narg(last_error_code),
+    updated_at = now()
+WHERE order_id = sqlc.arg(order_id) AND status = 'confirming'
+RETURNING *;
+
+-- name: ParkUnconfirmedGoodsDelivery :one
+-- A provider-accepted purchase whose goods never appeared in history within
+-- the confirmation window. The money already left, so this waits for a person
+-- rather than being refunded or retried automatically.
+UPDATE goods_deliveries
+SET status = 'needs_review',
+    failure_class = 'ambiguous',
+    last_error_code = sqlc.narg(last_error_code),
+    updated_at = now()
+WHERE order_id = sqlc.arg(order_id) AND status = 'confirming'
+RETURNING *;
+
+-- name: RecentConfirmedStarsDeliveries :many
+-- Confirmed Fragment Stars purchases for the delivery-time estimate. Only
+-- durations are returned; no recipient, customer, or order identifier leaves
+-- this query.
+SELECT accepted_at, delivered_at
+FROM goods_deliveries d
+JOIN goods_orders g ON g.order_id = d.order_id
+JOIN goods_products p ON p.id = g.product_id
+WHERE d.provider_slug = 'fragment_direct'
+  AND p.kind = 'telegram_stars'
+  AND d.status = 'delivered'
+  AND d.accepted_at IS NOT NULL
+  AND d.delivered_at IS NOT NULL
+  AND NOT d.dry_run
+  AND d.delivered_at >= sqlc.arg(since)::timestamptz
+ORDER BY d.delivered_at DESC
+LIMIT sqlc.arg(page_size);
+
 -- name: BeginGoodsDeliveryAttempt :one
 -- Claims the next attempt and pushes the retry deadline out before any provider
 -- call is made, so a worker that dies mid-request does not have the row picked
@@ -396,6 +481,9 @@ SET status = 'pending',
     settlement_cost_nano = NULL,
     settlement_tx_hash = NULL,
     provider_confirmed = NULL,
+    accepted_at = NULL,
+    next_confirmation_at = NULL,
+    confirmation_attempts = 0,
     updated_at = now()
 WHERE order_id = sqlc.arg(order_id) AND status = 'needs_review'
 RETURNING *;

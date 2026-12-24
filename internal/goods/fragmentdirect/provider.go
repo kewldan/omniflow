@@ -206,10 +206,68 @@ func (provider *Provider) ValidateRecipient(ctx context.Context, username string
 	return err
 }
 
-// Poll is not supported: a Fragment purchase is resolved synchronously, and
-// one whose answer was lost is ambiguous rather than pollable.
+// Poll is not supported: a Fragment purchase is resolved through its
+// history rather than by asking for the original request again.
 func (provider *Provider) Poll(context.Context, string) (goods.Delivery, error) {
 	return goods.Delivery{}, goods.ErrUnsupported
+}
+
+// Confirm reads Fragment's Stars history once and says which accepted orders
+// now appear there. A history entry has no request identifier, so it matches
+// an order by recipient, Stars amount, and timestamp: the entry must be for
+// the same username and quantity and not earlier than the purchase was
+// accepted (with a small clock-skew allowance). Each entry is spent on at most
+// one order in a batch.
+func (provider *Provider) Confirm(
+	ctx context.Context, requests []goods.ConfirmationRequest,
+) ([]goods.ConfirmationResult, error) {
+	results := make([]goods.ConfirmationResult, 0, len(requests))
+	if len(requests) == 0 {
+		return results, nil
+	}
+	if provider.config.DryRun {
+		for _, request := range requests {
+			results = append(results, goods.ConfirmationResult{
+				OrderID: request.OrderID, Confirmed: true, ConfirmedAt: provider.clock().UTC(),
+			})
+		}
+		return results, nil
+	}
+	if provider.fragment == nil {
+		return nil, ErrConfiguration
+	}
+	entries, err := provider.fragment.starsHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	used := make([]bool, len(entries))
+	const skew = 5 * time.Minute
+	now := provider.clock().UTC()
+	for _, request := range requests {
+		confirmed := false
+		for index, entry := range entries {
+			if used[index] || entry.Stars != request.Stars ||
+				!strings.EqualFold(entry.Recipient, request.Recipient) {
+				continue
+			}
+			if entry.Date.IsZero() || entry.Date.Before(request.AcceptedAt.Add(-skew)) {
+				continue
+			}
+			if entry.Date.After(now.Add(skew)) {
+				continue
+			}
+			used[index] = true
+			results = append(results, goods.ConfirmationResult{
+				OrderID: request.OrderID, Confirmed: true, ConfirmedAt: entry.Date,
+			})
+			confirmed = true
+			break
+		}
+		if !confirmed {
+			results = append(results, goods.ConfirmationResult{OrderID: request.OrderID})
+		}
+	}
+	return results, nil
 }
 
 // Balance is the wallet balance in nanoton.
@@ -341,7 +399,7 @@ func (provider *Provider) Deliver(ctx context.Context, request goods.DeliveryReq
 	}
 	balance := result.BalanceAfterNano
 	return goods.Delivery{
-		Status: "delivered", Reference: prepared.RequestID,
+		Status: "confirming", Reference: prepared.RequestID,
 		Settlement: &goods.Settlement{
 			ProviderRequestID: prepared.RequestID, Asset: "TON", CostNano: signed.TotalNano,
 			TxHash: result.Hash, ProviderConfirmed: confirmed, BalanceAfterNano: &balance,
@@ -362,7 +420,7 @@ func (provider *Provider) dryRun(ctx context.Context, request goods.DeliveryRequ
 		}
 	}
 	return goods.Delivery{
-		Status: "delivered", Reference: requestID,
+		Status: "confirming", Reference: requestID,
 		Settlement: &goods.Settlement{
 			ProviderRequestID: requestID, Asset: "TON",
 			TxHash: dryRunPrefix + "-tx-" + request.OrderID, ProviderConfirmed: true, DryRun: true,

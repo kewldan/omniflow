@@ -264,6 +264,9 @@ type Querier interface {
 	CompleteWebhookEvent(ctx context.Context, arg CompleteWebhookEventParams) (ProviderWebhookEvent, error)
 	ConfigureAIFeature(ctx context.Context, arg ConfigureAIFeatureParams) (AiFeature, error)
 	ConfirmAdminTOTP(ctx context.Context, adminUserID pgtype.UUID) (AdminUser, error)
+	// The transaction appeared in the provider's history: this is the moment the
+	// goods were actually delivered.
+	ConfirmGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (GoodsDelivery, error)
 	// What the public download address serves. A file behind a switched-off
 	// download, client, or platform is not served, as it is not listed.
 	ConnectDownloadFile(ctx context.Context, id pgtype.UUID) (ConnectDownloadFileRow, error)
@@ -604,6 +607,10 @@ type Querier interface {
 	// has not answered; recording a failure would be a lie and charging again
 	// would risk taking the money twice, so the attempt keeps its number and waits.
 	DeferDunningAttempt(ctx context.Context, arg DeferDunningAttemptParams) (DunningAttempt, error)
+	// The transaction is not in history yet. Keep the delivery in confirming and
+	// check again after `delay`; the attempt counter is for observation, never for
+	// resubmitting a purchase.
+	DeferGoodsDeliveryConfirmation(ctx context.Context, arg DeferGoodsDeliveryConfirmationParams) (GoodsDelivery, error)
 	DeleteAIProvider(ctx context.Context, slug string) error
 	DeleteAIUsageLimit(ctx context.Context, id pgtype.UUID) error
 	DeleteAcquisitionSpend(ctx context.Context, id pgtype.UUID) (int64, error)
@@ -1463,6 +1470,10 @@ type Querier interface {
 	// One row per batch with its counts, so the list answers "how many are still
 	// out there" without a second query per row.
 	ListCodeBatches(ctx context.Context, pageSize int32) ([]ListCodeBatchesRow, error)
+	// Deliveries the provider has accepted and whose goods are not yet visible in
+	// its history. The recipient and Stars quantity are read from the order so
+	// the confirmation matcher can look for the transaction in history.
+	ListConfirmingGoodsDeliveries(ctx context.Context, pageSize int32) ([]ListConfirmingGoodsDeliveriesRow, error)
 	ListConnectClients(ctx context.Context) ([]ConnectClient, error)
 	ListConnectDownloadChecksums(ctx context.Context) ([]string, error)
 	ListConnectDownloads(ctx context.Context) ([]ListConnectDownloadsRow, error)
@@ -1978,6 +1989,9 @@ type Querier interface {
 	// refunded the delivery a moment earlier makes this match nothing — and the
 	// adapter, told the marker did not commit, sends nothing.
 	MarkGoodsDeliveryBroadcasting(ctx context.Context, arg MarkGoodsDeliveryBroadcastingParams) (GoodsDelivery, error)
+	// The provider accepted the purchase (or the provider's payment settled) and
+	// its history has not shown the transaction yet.
+	MarkGoodsDeliveryConfirming(ctx context.Context, arg MarkGoodsDeliveryConfirmingParams) (GoodsDelivery, error)
 	// A customer Bedolaga marked blocked, carried under the bot_blocked policy:
 	// every delivery pass skips a blocked chat, so the first broadcast after the
 	// migration does not go into chats that are closed. The bot clears it the
@@ -2270,6 +2284,10 @@ type Querier interface {
 	// retrying could deliver twice and refunding could give money back for goods
 	// the recipient received.
 	ParkGoodsDelivery(ctx context.Context, arg ParkGoodsDeliveryParams) (GoodsDelivery, error)
+	// A provider-accepted purchase whose goods never appeared in history within
+	// the confirmation window. The money already left, so this waits for a person
+	// rather than being refunded or retried automatically.
+	ParkUnconfirmedGoodsDelivery(ctx context.Context, arg ParkUnconfirmedGoodsDeliveryParams) (GoodsDelivery, error)
 	// Freezes an entitlement's remaining time.
 	//
 	// The guard is in the predicate rather than in Go: only an active or limited
@@ -2398,6 +2416,10 @@ type Querier interface {
 	// A read-only probe used on the hot purchase path. A missing row means
 	// maintenance mode has never been engaged, which is the same as inactive.
 	ReadMaintenanceState(ctx context.Context) (MaintenanceState, error)
+	// Confirmed Fragment Stars purchases for the delivery-time estimate. Only
+	// durations are returned; no recipient, customer, or order identifier leaves
+	// this query.
+	RecentConfirmedStarsDeliveries(ctx context.Context, arg RecentConfirmedStarsDeliveriesParams) ([]RecentConfirmedStarsDeliveriesRow, error)
 	RecordAIDecision(ctx context.Context, arg RecordAIDecisionParams) (AiDecision, error)
 	RecordAIProviderCheck(ctx context.Context, arg RecordAIProviderCheckParams) error
 	// There is no prompt or output parameter, and there is nowhere to put one.

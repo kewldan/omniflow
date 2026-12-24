@@ -209,8 +209,17 @@ and Fragment prepares the TON Connect payment (`getBuyStarsLink`). The wallet's
 balance and sequence number are read from toncenter or tonapi, the payment is
 signed offline, and only then — after a settlement marker is committed, below —
 is it broadcast. Once the wallet is seen to spend, Fragment is told which payment
-settled the request (`confirmReq`). Stars are sold this way only; Premium still
-goes through the gateway.
+settled the request (`confirmReq`). The purchase is not marked delivered yet:
+Fragment can take minutes after new gifts are released to credit the Stars, so
+the delivery waits in `confirming` while a worker checks Fragment's Stars
+history once a minute. It becomes `delivered` only when a matching transaction
+(for the same recipient and amount, not older than the payment) appears there.
+If it does not appear within `APP_FRAGMENT_CONFIRMATION_TIMEOUT` (24 hours by
+default), the delivery is parked for operator review rather than refunded or
+retried. While it waits, the customer screen shows an estimate based on recent
+confirmed purchases — and shows no number when the last confirmed purchase is
+older than six hours. Stars are sold this way only; Premium still goes through
+the gateway.
 
 The protocol is a port of the copy of fragment-api-py 12.1.0 (MIT) the fork
 vendors. Version 13 and later are deliberately not the reference: they divert
@@ -230,7 +239,8 @@ by one question: could the payment have left the wallet?
 | The wallet cannot cover the payment plus 0.01 TON for gas | `provider_balance`: retried, and the operator is alerted |
 | The settlement marker cannot be committed | `retryable`: nothing is sent |
 | Anything after the marker, short of a confirmed payment | `ambiguous`: parked for review |
-| The payment confirmed but `confirmReq` failed | Delivered, flagged "Fragment not told" in the panel |
+| The payment confirmed but `confirmReq` failed | Stays `confirming` until history shows the Stars, flagged "Fragment not told" in the panel |
+| The payment confirmed and Fragment's history never shows the transaction | Parked for review after `APP_FRAGMENT_CONFIRMATION_TIMEOUT`; never refunded or retried automatically |
 
 The marker is the double-spend guard. Immediately before the payment is sent,
 the worker records on the delivery, in a transaction of its own that commits

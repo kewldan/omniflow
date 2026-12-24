@@ -3,6 +3,7 @@ package botapp
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -169,6 +170,16 @@ type ShopOrder struct {
 	Status          string
 	DeliveryStatus  string
 	CreatedAt       time.Time
+	Estimate        *ShopDeliveryEstimate
+}
+
+// ShopDeliveryEstimate is how long recent confirmed Fragment Stars purchases
+// took. Durations only; never another customer's or order's identity.
+type ShopDeliveryEstimate struct {
+	LastDelaySeconds int64
+	LastConfirmedAt  time.Time
+	TypicalSeconds   int64
+	SampleSize       int
 }
 
 // ShopOrders lists the customer's shop history, newest first.
@@ -236,7 +247,59 @@ func (store *PostgresStore) ShopOrderFor(
 		return ShopOrder{}, false, err
 	}
 	order.Quantity = int(quantity)
+	if order.Kind == goods.KindTelegramStars && order.DeliveryStatus == "confirming" {
+		order.Estimate, _ = store.shopDeliveryEstimate(ctx)
+	}
 	return order, true, nil
+}
+
+// shopDeliveryEstimate mirrors accountshop's rule: only recent confirmed
+// Fragment Stars purchases inform the estimate.
+func (store *PostgresStore) shopDeliveryEstimate(ctx context.Context) (*ShopDeliveryEstimate, error) {
+	rows, err := store.pool.Query(ctx, `
+		SELECT accepted_at, delivered_at
+		FROM goods_deliveries d
+		JOIN goods_orders g ON g.order_id = d.order_id
+		JOIN goods_products p ON p.id = g.product_id
+		WHERE d.provider_slug = 'fragment_direct'
+		  AND p.kind = 'telegram_stars'
+		  AND d.status = 'delivered' AND NOT d.dry_run
+		  AND d.accepted_at IS NOT NULL AND d.delivered_at IS NOT NULL
+		  AND d.delivered_at >= now() - interval '24 hours'
+		ORDER BY d.delivered_at DESC
+		LIMIT 20`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type sample struct {
+		accepted, delivered time.Time
+	}
+	var samples []sample
+	for rows.Next() {
+		var item sample
+		if err := rows.Scan(&item.accepted, &item.delivered); err != nil {
+			return nil, err
+		}
+		samples = append(samples, item)
+	}
+	if err := rows.Err(); err != nil || len(samples) == 0 {
+		return nil, err
+	}
+	if time.Since(samples[0].delivered) > 6*time.Hour {
+		return nil, nil
+	}
+	durations := make([]int64, 0, len(samples))
+	for _, item := range samples {
+		durations = append(durations, int64(item.delivered.Sub(item.accepted).Seconds()))
+	}
+	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+	return &ShopDeliveryEstimate{
+		LastDelaySeconds: int64(samples[0].delivered.Sub(samples[0].accepted).Seconds()),
+		LastConfirmedAt:  samples[0].delivered.UTC(),
+		TypicalSeconds:   durations[len(durations)/2],
+		SampleSize:       len(samples),
+	}, nil
 }
 
 // SentGift is one gift the customer bought, as the sender sees it.

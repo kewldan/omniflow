@@ -1098,6 +1098,16 @@ reason.
   reviewed handle — Omniflow stores no Telegram username for a web customer.
 </Note>
 
+**Stars are marked delivered only after Fragment shows them.** Paying does not
+immediately credit Telegram Stars: after new gifts are released Fragment can take
+minutes. The order shows **Paid — Stars are arriving** while Omniflow checks
+Fragment's Stars history once a minute, and turns to **Delivered** only when the
+transaction appears there. While it waits, the screen may say how long recent
+confirmed orders took; when the last confirmed one is older than six hours it
+shows no number, because it would not predict anything about today's queue. If
+the transaction never appears within the confirmation window, the order is parked
+for operator review rather than refunded or sent again.
+
 **An ambiguous delivery parks.** The gateway that fronts Fragment honours no
 idempotency key, so a lost answer is genuinely ambiguous: retrying might deliver
 and charge twice, and refunding might refund goods that arrived. Such a delivery

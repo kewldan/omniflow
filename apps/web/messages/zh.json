@@ -4892,6 +4892,7 @@
       "goodsDeliveryStatus": {
         "pending": "待处理",
         "submitted": "已提交",
+        "confirming": "Stars 到账中",
         "delivered": "已送达",
         "failed": "失败",
         "cancelled": "已取消",
@@ -7038,6 +7039,7 @@
           "queued": "排队中",
           "submitted": "已提交给服务商",
           "polling": "等待确认",
+          "confirming": "已付款——Stars 正在到账",
           "delayed": "已延迟",
           "delivered": "已送达",
           "needs_review": "核查中",
@@ -7051,6 +7053,7 @@
           "queued": "已付款。正在等待首次发货尝试，通常只需几分钟。",
           "submitted": "服务商已收到订单，尚未回复。",
           "polling": "服务商已接收订单，我们正在查询处理结果。订单绝不会被重复提交。",
+          "confirming": "付款已完成，Fragment 正在发放 Stars。通常需要几分钟，但新礼物发布后可能需要更久。到账后我们会通知您。",
           "delayed": "服务商出现临时故障。系统会按计划自动重试，订单预计仍会完成。",
           "delivered": "商品已送达下方用户名。",
           "needs_review": "无法确定商品是否已发送，运营人员正在与服务商核实，核实前不会进行其他操作。",
@@ -7058,7 +7061,9 @@
           "failed": "订单未能完成，款项尚未退回。",
           "cancelled": "订单未付款即已关闭，因此未发送任何内容，也未产生扣款。",
           "unknown": "该订单正在处理中，状态确定后会立即显示在这里。"
-        }
+        },
+        "estimate": "Stars 通常在 {typical} 内到账。上一个订单在 {ago} 前完成，用时 {last}。",
+        "confirmingNote": "Fragment 通常会在几分钟内发放 Stars，但新礼物发布后可能需要更久。到账后我们会通知您。"
       },
       "failure": {
         "retryable": "服务商出现临时故障。",

@@ -353,7 +353,10 @@ type SettlementMarker struct {
 // Delivery is the provider's view of one submission.
 type Delivery struct {
 	Reference string
-	// Status is one of "submitted", "delivered", or "failed".
+	// Status is one of "submitted", "confirming", "delivered", or "failed".
+	// "confirming" is an accepted purchase whose goods the provider has not
+	// yet shown in its own history; it is never retried or refunded as a
+	// failure.
 	Status       string
 	FailureClass string
 	ErrorCode    string
@@ -425,6 +428,37 @@ type Provider interface {
 	Poll(context.Context, string) (Delivery, error)
 	// Balance reports the operator's remaining funds with the provider.
 	Balance(context.Context) (int64, string, error)
+}
+
+// ConfirmationRequest describes a purchase the provider accepted and whose
+// goods are not yet visible in the provider's history.
+type ConfirmationRequest struct {
+	OrderID string
+	// Recipient is the bare username the goods were sent to.
+	Recipient string
+	// Stars is the quantity the order delivers.
+	Stars int
+	// AcceptedAt is when the payment was accepted by the provider.
+	AcceptedAt time.Time
+}
+
+// ConfirmationResult is what history says about one accepted purchase.
+type ConfirmationResult struct {
+	OrderID string
+	// Confirmed is true only when a matching transaction actually appeared in
+	// the provider's history.
+	Confirmed bool
+	// ConfirmedAt is the history entry's own timestamp when the provider
+	// reports one, otherwise zero.
+	ConfirmedAt time.Time
+}
+
+// ConfirmationProvider is implemented by adapters whose purchase is not
+// complete until the goods appear in the provider's own history. The call is
+// given every due order in one batch so history is read once per sweep rather
+// than once per order, and it must never submit a purchase.
+type ConfirmationProvider interface {
+	Confirm(context.Context, []ConfirmationRequest) ([]ConfirmationResult, error)
 }
 
 // ErrRecipientUnknown reports a recipient the provider says does not exist
