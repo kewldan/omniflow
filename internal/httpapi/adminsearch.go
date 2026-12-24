@@ -42,7 +42,7 @@ func (handlers *AdminHandlers) searchRecords(writer http.ResponseWriter, request
 	}
 	results, err := handlers.search.Search(request.Context(), query, visible)
 	if err != nil {
-		handlers.logger.Error("panel search failed", "error", err)
+		logRequestError(handlers.logger, request, "panel search failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "search_unavailable", "Search is unavailable")
 		return
 	}

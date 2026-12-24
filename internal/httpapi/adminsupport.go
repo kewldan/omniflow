@@ -130,7 +130,7 @@ func (handlers *AdminHandlers) downloadTicketAttachment(writer http.ResponseWrit
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("support attachment could not be read", "error", err)
+		logRequestError(handlers.logger, request, "support attachment could not be read", "error", err)
 		writeProblem(
 			writer, request, http.StatusServiceUnavailable, "attachment_storage_unavailable",
 			"Files cannot be read right now",

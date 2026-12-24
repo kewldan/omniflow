@@ -57,7 +57,7 @@ func (handler *RemnawaveWebhookHandler) receive(writer http.ResponseWriter, requ
 	case err != nil:
 		// The panel retries a failed delivery, and the body digest makes the
 		// retry safe, so a storage failure is answered with a retryable status.
-		handler.logger.Error("remnawave webhook could not be recorded", "error", err)
+		logRequestError(handler.logger, request, "remnawave webhook could not be recorded", "error", err)
 		writeProblem(writer, request, http.StatusServiceUnavailable, "webhook_retry", "The event could not be recorded yet")
 		return
 	}

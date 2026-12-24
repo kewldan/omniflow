@@ -105,7 +105,7 @@ func (handlers *AccountHandlers) withdrawalSummary(writer http.ResponseWriter, r
 	principal, _ := CustomerFrom(request.Context())
 	summary, err := handlers.growth.Withdrawals.Summary(request.Context(), principal.Customer.ID)
 	if err != nil {
-		handlers.logger.Error("withdrawal summary failed", "error", err)
+		logRequestError(handlers.logger, request, "withdrawal summary failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "withdrawals_unavailable", "Withdrawals are unavailable")
 		return
 	}
@@ -172,7 +172,7 @@ func (handlers *AccountHandlers) writeWithdrawalError(writer http.ResponseWriter
 			return true
 		}
 	}
-	handlers.logger.Error("withdrawal request failed", "error", err)
+	logRequestError(handlers.logger, request, "withdrawal request failed", "error", err)
 	writeProblem(writer, request, http.StatusInternalServerError, "withdrawal_failed", "The request could not be completed; try again")
 	return true
 }

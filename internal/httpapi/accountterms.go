@@ -29,7 +29,7 @@ func (handlers *AccountHandlers) termsStatus(writer http.ResponseWriter, request
 	policy := handlers.terms.Policy(request.Context())
 	accepted, err := handlers.terms.Accepted(request.Context(), principal.Customer.ID, policy.Version)
 	if err != nil {
-		handlers.logger.Error("terms acceptance lookup failed", "error", err)
+		logRequestError(handlers.logger, request, "terms acceptance lookup failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "terms_unavailable", "The terms could not be read")
 		return
 	}
@@ -37,7 +37,7 @@ func (handlers *AccountHandlers) termsStatus(writer http.ResponseWriter, request
 	if policy.Required && !accepted {
 		found, err := handlers.terms.Documents(request.Context(), accountLocale(request, principal.Customer.Locale))
 		if err != nil {
-			handlers.logger.Error("terms documents could not be read", "error", err)
+			logRequestError(handlers.logger, request, "terms documents could not be read", "error", err)
 			writeProblem(writer, request, http.StatusInternalServerError, "terms_unavailable", "The terms could not be read")
 			return
 		}
@@ -68,7 +68,7 @@ func (handlers *AccountHandlers) acceptTerms(writer http.ResponseWriter, request
 		return
 	}
 	if err := handlers.terms.Accept(request.Context(), principal.Customer.ID, policy.Version, "web_panel", middlewareRequestID(request)); err != nil {
-		handlers.logger.Error("terms acceptance could not be recorded", "error", err)
+		logRequestError(handlers.logger, request, "terms acceptance could not be recorded", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "terms_unavailable", "The acceptance could not be recorded")
 		return
 	}

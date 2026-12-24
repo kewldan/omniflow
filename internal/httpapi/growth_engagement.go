@@ -154,7 +154,7 @@ func (handlers *AccountHandlers) writeEngagement(writer http.ResponseWriter, req
 		}
 	}
 	if err != nil {
-		handlers.logger.Error("engagement request failed", "error", err)
+		logRequestError(handlers.logger, request, "engagement request failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "engagement_failed", "Try again later")
 		return
 	}

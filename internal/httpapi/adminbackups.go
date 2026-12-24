@@ -66,7 +66,7 @@ func (handlers *AdminHandlers) uploadBackup(writer http.ResponseWriter, request 
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("backup upload failed", "error", err)
+		logRequestError(handlers.logger, request, "backup upload failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "backup_upload_failed", "The file could not be stored")
 		return
 	}

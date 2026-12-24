@@ -669,7 +669,7 @@ func (handlers *AccountHandlers) writeReferralError(
 			"Contact channels are not configured on this installation",
 		)
 	default:
-		handlers.logger.Error("customer referral request failed", "error", err)
+		logRequestError(handlers.logger, request, "customer referral request failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "request_failed", "Something went wrong")
 	}
 	return true

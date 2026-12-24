@@ -173,7 +173,7 @@ func (handlers *AccountHandlers) requireCustomerSession(next http.Handler) http.
 			)
 			return
 		case err != nil:
-			handlers.logger.Error("customer session lookup failed", "error", err)
+			logRequestError(handlers.logger, request, "customer session lookup failed", "error", err)
 			writeProblem(
 				writer, request, http.StatusInternalServerError,
 				"session_unavailable", "Session lookup failed",

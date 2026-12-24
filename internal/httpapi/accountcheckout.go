@@ -1223,7 +1223,7 @@ func (handlers *AccountHandlers) redeemCode(writer http.ResponseWriter, request 
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("code redemption failed", "error", err)
+		logRequestError(handlers.logger, request, "code redemption failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "redeem_failed", "The code could not be applied")
 		return
 	}

@@ -125,7 +125,7 @@ func (handlers *AccountHandlers) accountPartner(writer http.ResponseWriter, requ
 	principal, _ := CustomerFrom(request.Context())
 	state, err := handlers.growth.ReferralPlus.PartnerStatus(request.Context(), principal.Customer.ID)
 	if err != nil {
-		handlers.logger.Error("partner status failed", "error", err)
+		logRequestError(handlers.logger, request, "partner status failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "partner_unavailable", "Try again later")
 		return
 	}
@@ -157,7 +157,7 @@ func (handlers *AccountHandlers) applyPartner(writer http.ResponseWriter, reques
 	case errors.Is(err, referralplus.ErrAlreadyPartner):
 		writeProblem(writer, request, http.StatusConflict, "already_partner", "You are already a partner")
 	case err != nil:
-		handlers.logger.Error("partner application failed", "error", err)
+		logRequestError(handlers.logger, request, "partner application failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "partner_unavailable", "Try again later")
 	default:
 		writeJSON(writer, http.StatusCreated, application)

@@ -147,7 +147,7 @@ func (handlers *AdminHandlers) grantCustomerPlan(writer http.ResponseWriter, req
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("panel grant failed", "error", err)
+		logRequestError(handlers.logger, request, "panel grant failed", "error", err)
 		writeProblem(writer, request, http.StatusUnprocessableEntity, "grant_failed", "The grant could not be made")
 		return
 	}

@@ -258,7 +258,7 @@ func (handlers *AccountHandlers) linkTelegram(writer http.ResponseWriter, reques
 	case errors.Is(err, customerauthpg.ErrTelegramAlreadyLinked):
 		writeProblem(writer, request, http.StatusConflict, "telegram_already_linked", "A Telegram account is already linked")
 	case err != nil:
-		handlers.logger.Error("telegram link failed", "error", err)
+		logRequestError(handlers.logger, request, "telegram link failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "link_failed", "It could not be linked")
 	default:
 		writer.WriteHeader(http.StatusNoContent)
@@ -290,7 +290,7 @@ func (handlers *AccountHandlers) overview(writer http.ResponseWriter, request *h
 		request.Context(), principal.Customer.ID, trimmedQuery(request, "locale"),
 	)
 	if err != nil {
-		handlers.logger.Error("customer overview failed", "error", err)
+		logRequestError(handlers.logger, request, "customer overview failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "overview_unavailable", "Unavailable")
 		return
 	}
@@ -634,7 +634,7 @@ func (handlers *AccountHandlers) writeAccountError(
 			"upstream_unavailable", "The service is temporarily unavailable",
 		)
 	default:
-		handlers.logger.Error("customer account request failed", "error", err)
+		logRequestError(handlers.logger, request, "customer account request failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "request_failed", "Something went wrong")
 	}
 	return true

@@ -57,7 +57,7 @@ func (handlers *AdminHandlers) customRoleResult(writer http.ResponseWriter, requ
 	case errors.Is(err, adminauthpg.ErrNotFound):
 		writeProblem(writer, request, http.StatusNotFound, "not_found", "That role was not found")
 	default:
-		handlers.logger.Error("custom role change failed", "error", err)
+		logRequestError(handlers.logger, request, "custom role change failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "custom_role_failed", "The role could not be saved")
 	}
 }

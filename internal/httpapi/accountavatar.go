@@ -19,7 +19,7 @@ func (handlers *AccountHandlers) accountAvatar(writer http.ResponseWriter, reque
 	}
 	telegramID, found, err := handlers.auth.CustomerTelegramID(request.Context(), principal.Customer.ID)
 	if err != nil {
-		handlers.logger.Error("customer telegram id lookup failed", "error", err)
+		logRequestError(handlers.logger, request, "customer telegram id lookup failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "avatar_unavailable", "Unavailable")
 		return
 	}

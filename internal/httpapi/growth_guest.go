@@ -70,7 +70,7 @@ func (handlers *AccountHandlers) startGuestPurchase(writer http.ResponseWriter, 
 	case errors.Is(err, commercepg.ErrMaintenance):
 		writeProblem(writer, request, http.StatusServiceUnavailable, "maintenance", "Purchases are paused for maintenance")
 	case err != nil && started.ID == "":
-		handlers.logger.Error("guest purchase failed", "error", err)
+		logRequestError(handlers.logger, request, "guest purchase failed", "error", err)
 		writeProblem(writer, request, http.StatusUnprocessableEntity, "purchase_failed", "The purchase could not be started")
 	case err != nil:
 		// The order exists but the provider refused the payment; the page can

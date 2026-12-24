@@ -325,7 +325,7 @@ func (handlers *AdminHandlers) operationsError(
 			"invalid_request", "Those details are not valid, or a reason is required",
 		)
 	default:
-		handlers.logger.Error("panel operation failed", "path", request.URL.Path, "error", err)
+		logRequestError(handlers.logger, request, "panel operation failed", "path", request.URL.Path, "error", err)
 		writeProblem(
 			writer, request, http.StatusInternalServerError,
 			"operation_failed", "That operation could not be completed",
@@ -949,7 +949,7 @@ func (handlers *AdminHandlers) exportFinance(writer http.ResponseWriter, request
 	for page := 0; page < maxPages; page++ {
 		rows, next, err := handlers.operations.ExportFinance(request.Context(), filter)
 		if err != nil {
-			handlers.logger.Error("finance export failed", "error", err)
+			logRequestError(handlers.logger, request, "finance export failed", "error", err)
 			return
 		}
 		for _, row := range rows {
@@ -1301,7 +1301,7 @@ func (handlers *AdminHandlers) exportCustomers(writer http.ResponseWriter, reque
 			RequestID: middlewareRequestID(request),
 			Metadata:  map[string]any{"status": query(request, "status")},
 		}); err != nil {
-			handlers.logger.Error("customer export could not be audited", "error", err)
+			logRequestError(handlers.logger, request, "customer export could not be audited", "error", err)
 			writeProblem(writer, request, http.StatusInternalServerError, "export_unavailable", "The export is unavailable")
 			return
 		}
@@ -1323,7 +1323,7 @@ func (handlers *AdminHandlers) exportCustomers(writer http.ResponseWriter, reque
 			request.Context(), status, cursor, panelpg.MaxPageSize,
 		)
 		if err != nil {
-			handlers.logger.Error("customer export failed", "error", err)
+			logRequestError(handlers.logger, request, "customer export failed", "error", err)
 			return
 		}
 		for _, record := range records {

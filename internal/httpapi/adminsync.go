@@ -95,7 +95,7 @@ func (handlers *AdminHandlers) applySubscriptionSync(writer http.ResponseWriter,
 			CorrelationID:  "panel-sync:" + actor.RequestID,
 		})
 		if err != nil {
-			handlers.logger.Error("panel subscription sync failed", "operation", name, "error", err)
+			logRequestError(handlers.logger, request, "panel subscription sync failed", "operation", name, "error", err)
 			writeProblem(
 				writer, request, http.StatusUnprocessableEntity,
 				"operation_rejected", "The sync could not be queued",

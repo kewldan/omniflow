@@ -59,7 +59,7 @@ func (handlers *AccountHandlers) signInMethods(writer http.ResponseWriter, reque
 	}
 	providers, err := handlers.auth.ListEnabledOIDCButtons(request.Context())
 	if err != nil {
-		handlers.logger.Error("customer sign-in providers unavailable", "error", err)
+		logRequestError(handlers.logger, request, "customer sign-in providers unavailable", "error", err)
 		writeProblem(
 			writer, request, http.StatusInternalServerError,
 			"account_unavailable", "Sign-in methods are unavailable",
@@ -168,7 +168,7 @@ func (handlers *AccountHandlers) finishSignIn(
 		)
 		return
 	case err != nil:
-		handlers.logger.Error("customer sign-in failed", "error", err)
+		logRequestError(handlers.logger, request, "customer sign-in failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "sign_in_unavailable", "Sign-in is unavailable")
 		return
 	}
@@ -247,7 +247,7 @@ func (handlers *AccountHandlers) checkMagicLink(writer http.ResponseWriter, requ
 		handlers.redirectToSignIn(writer, request, "link_invalid")
 		return
 	case err != nil:
-		handlers.logger.Error("magic-link check failed", "error", err)
+		logRequestError(handlers.logger, request, "magic-link check failed", "error", err)
 		handlers.redirectToSignIn(writer, request, "sign_in_failed")
 		return
 	}
@@ -320,7 +320,7 @@ func (handlers *AccountHandlers) requestEmailSignIn(writer http.ResponseWriter, 
 	case errors.Is(err, customerauth.ErrMagicLinkThrottled):
 		writeProblem(writer, request, http.StatusTooManyRequests, "rate_limited", "Too many sign-in e-mails were requested; try again later")
 	case err != nil:
-		handlers.logger.Error("sign-in e-mail failed", "error", err)
+		logRequestError(handlers.logger, request, "sign-in e-mail failed", "error", err)
 		writeProblem(writer, request, http.StatusBadGateway, "email_failed", "The sign-in e-mail could not be sent")
 	default:
 		writer.WriteHeader(http.StatusAccepted)
@@ -424,7 +424,7 @@ func (handlers *AccountHandlers) beginOIDCFlow(
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("customer OIDC flow could not start", "slug", slug, "error", err)
+		logRequestError(handlers.logger, request, "customer OIDC flow could not start", "slug", slug, "error", err)
 		writeProblem(writer, request, http.StatusBadGateway, "provider_unavailable", "The provider did not respond")
 		return
 	}

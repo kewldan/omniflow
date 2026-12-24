@@ -27,7 +27,7 @@ func (handlers *AdminHandlers) setPasswordLogin(writer http.ResponseWriter, requ
 			"Sign in with a passkey once before turning password sign-in off")
 		return
 	case err != nil:
-		handlers.logger.Error("password sign-in switch failed", "error", err)
+		logRequestError(handlers.logger, request, "password sign-in switch failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "Unavailable")
 		return
 	}

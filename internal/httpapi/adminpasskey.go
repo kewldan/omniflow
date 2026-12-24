@@ -81,7 +81,7 @@ func (handlers *AdminHandlers) beginPasskeyLogin(writer http.ResponseWriter, req
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("passkey challenge failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey challenge failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "login_unavailable", "Sign-in is unavailable")
 		return
 	}
@@ -131,7 +131,7 @@ func (handlers *AdminHandlers) finishPasskeyLogin(writer http.ResponseWriter, re
 		writeProblem(writer, request, http.StatusUnauthorized, "invalid_credentials", "That passkey was not accepted")
 		return
 	case err != nil:
-		handlers.logger.Error("passkey sign-in failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey sign-in failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "login_unavailable", "Sign-in is unavailable")
 		return
 	}
@@ -152,7 +152,7 @@ func (handlers *AdminHandlers) listPasskeys(writer http.ResponseWriter, request 
 	principal, _ := PrincipalFrom(request.Context())
 	keys, err := handlers.service.Passkeys(request.Context(), principal.Account.ID)
 	if err != nil {
-		handlers.logger.Error("passkey listing failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey listing failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "That could not be read")
 		return
 	}
@@ -168,7 +168,7 @@ func (handlers *AdminHandlers) beginPasskeyRegistration(writer http.ResponseWrit
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("passkey registration challenge failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey registration challenge failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "That could not be started")
 		return
 	}
@@ -212,7 +212,7 @@ func (handlers *AdminHandlers) finishPasskeyRegistration(writer http.ResponseWri
 		writeProblem(writer, request, http.StatusBadRequest, "invalid_request", "That credential was not accepted")
 		return
 	case err != nil:
-		handlers.logger.Error("passkey registration failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey registration failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "That could not be saved")
 		return
 	}
@@ -235,7 +235,7 @@ func (handlers *AdminHandlers) renamePasskey(writer http.ResponseWriter, request
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("passkey rename failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey rename failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "That could not be saved")
 		return
 	}
@@ -257,7 +257,7 @@ func (handlers *AdminHandlers) deletePasskey(writer http.ResponseWriter, request
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("passkey revocation failed", "error", err)
+		logRequestError(handlers.logger, request, "passkey revocation failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "That could not be removed")
 		return
 	}
@@ -283,7 +283,7 @@ func (handlers *AdminHandlers) setPasskeyFlow(
 ) bool {
 	sealed, err := handlers.service.SealFlowState(state)
 	if err != nil {
-		handlers.logger.Error("passkey flow could not be sealed", "error", err)
+		logRequestError(handlers.logger, request, "passkey flow could not be sealed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unavailable", "That could not be started")
 		return false
 	}

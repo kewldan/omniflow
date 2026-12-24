@@ -143,7 +143,7 @@ func (handlers *AdminHandlers) squadAccessError(writer http.ResponseWriter, requ
 	case errors.Is(err, fulfillment.ErrSquadGrantUnavailable):
 		writeProblem(writer, request, http.StatusConflict, "squad_access_unavailable", "The subscription has no running period to add a squad to, or the grant is already over")
 	default:
-		handlers.logger.Error("squad access change failed", "error", err)
+		logRequestError(handlers.logger, request, "squad access change failed", "error", err)
 		writeProblem(writer, request, http.StatusUnprocessableEntity, "operation_rejected", "That change could not be queued")
 	}
 	return true

@@ -80,7 +80,7 @@ func (handlers *AccountHandlers) returnToApp(
 		Challenge: flow.AppChallenge, ExpiresAt: time.Now().Add(appTicketTTL),
 	})
 	if err != nil {
-		handlers.logger.Error("customer app ticket could not be sealed", "slug", flow.Slug, "error", err)
+		logRequestError(handlers.logger, request, "customer app ticket could not be sealed", "slug", flow.Slug, "error", err)
 		redirectToApp(writer, request, "error", "sign_in_failed")
 		return
 	}

@@ -113,7 +113,7 @@ func (handlers *AdminHandlers) enqueueSubscriptionOperation(
 		SquadIDs:              body.SquadIDs,
 	})
 	if err != nil {
-		handlers.logger.Error("panel subscription operation failed",
+		logRequestError(handlers.logger, request, "panel subscription operation failed",
 			"operation", body.Operation, "error", err)
 		writeProblem(
 			writer, request, http.StatusUnprocessableEntity,
@@ -340,7 +340,7 @@ func (handlers *AdminHandlers) pauseTransition(
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("panel subscription pause failed",
+		logRequestError(handlers.logger, request, "panel subscription pause failed",
 			"transition", transition, "error", err)
 		writeProblem(
 			writer, request, http.StatusUnprocessableEntity,

@@ -398,7 +398,7 @@ func (handlers *AccountHandlers) writeSmartSubscriptionError(
 	case errors.Is(err, smartsubpg.ErrPanelUnavailable):
 		writeProblem(writer, request, http.StatusServiceUnavailable, "panel_unavailable", "The server list is temporarily unavailable")
 	default:
-		handlers.logger.Error("smart subscription request failed", "error", err)
+		logRequestError(handlers.logger, request, "smart subscription request failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "operation_failed", "That could not be completed")
 	}
 	return true

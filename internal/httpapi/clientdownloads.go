@@ -86,7 +86,7 @@ func (handler *ClientDownloadHandler) serve(writer http.ResponseWriter, request 
 		return
 	}
 	if err != nil {
-		handler.logger.Error("client download could not be read", "error", err)
+		logRequestError(handler.logger, request, "client download could not be read", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "internal_error", "The download could not be read")
 		return
 	}

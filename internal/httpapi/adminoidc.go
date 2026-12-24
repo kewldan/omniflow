@@ -91,7 +91,7 @@ func (handlers *AdminHandlers) startOIDC(writer http.ResponseWriter, request *ht
 		return
 	}
 	if err != nil {
-		handlers.logger.Error("OIDC flow could not start", "slug", slug, "error", err)
+		logRequestError(handlers.logger, request, "OIDC flow could not start", "slug", slug, "error", err)
 		writeProblem(writer, request, http.StatusBadGateway, "oidc_unavailable", "The identity provider did not respond")
 		return
 	}

@@ -247,7 +247,7 @@ func (handlers *AdminHandlers) analyticsError(writer http.ResponseWriter, reques
 	case errors.Is(err, analytics.ErrNotFound):
 		writeProblem(writer, request, http.StatusNotFound, "not_found", "That record does not exist")
 	default:
-		handlers.logger.Error("analytics request failed", "path", request.URL.Path, "error", err)
+		logRequestError(handlers.logger, request, "analytics request failed", "path", request.URL.Path, "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError,
 			"operation_failed", "That operation could not be completed")
 	}
@@ -283,7 +283,7 @@ func (handlers *AccountHandlers) recordChurnFeedback(writer http.ResponseWriter,
 	case errors.Is(err, analytics.ErrNotFound):
 		writeProblem(writer, request, http.StatusNotFound, "not_found", "That subscription does not exist")
 	default:
-		handlers.logger.Error("churn feedback not recorded", "error", err)
+		logRequestError(handlers.logger, request, "churn feedback not recorded", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError,
 			"operation_failed", "That operation could not be completed")
 	}

@@ -113,7 +113,7 @@ func (handlers *AccountHandlers) writeGame(writer http.ResponseWriter, request *
 		}
 	}
 	if err != nil {
-		handlers.logger.Error("daily game request failed", "error", err)
+		logRequestError(handlers.logger, request, "daily game request failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "game_failed", "Try again later")
 		return
 	}

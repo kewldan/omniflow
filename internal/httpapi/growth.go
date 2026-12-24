@@ -151,7 +151,7 @@ func (handlers *AccountHandlers) emailUnsubscribe(writer http.ResponseWriter, re
 	case errors.Is(err, mailer.ErrBadUnsubscribeToken):
 		writeProblem(writer, request, http.StatusNotFound, "unsubscribe_invalid", "That unsubscribe link is not valid")
 	case err != nil:
-		handlers.logger.Error("unsubscribe failed", "error", err)
+		logRequestError(handlers.logger, request, "unsubscribe failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "unsubscribe_failed", "Try again later")
 	default:
 		writeJSON(writer, http.StatusOK, map[string]any{"unsubscribed": true})

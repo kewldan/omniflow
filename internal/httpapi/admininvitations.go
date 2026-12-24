@@ -191,7 +191,7 @@ func (handlers *AdminHandlers) acceptInvitation(writer http.ResponseWriter, requ
 		writeProblem(writer, request, http.StatusConflict, "email_in_use", "That address already has an account")
 		return
 	case err != nil:
-		handlers.logger.Error("invitation acceptance failed", "error", err)
+		logRequestError(handlers.logger, request, "invitation acceptance failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "invitation_failed", "The account could not be created")
 		return
 	}

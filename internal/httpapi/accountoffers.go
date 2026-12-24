@@ -26,7 +26,7 @@ func (handlers *AccountHandlers) listOffers(writer http.ResponseWriter, request 
 		request.Context(), principal.Customer.ID, accountLocale(request, principal.Customer.Locale),
 	)
 	if err != nil {
-		handlers.logger.Error("offers lookup failed", "error", err)
+		logRequestError(handlers.logger, request, "offers lookup failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "offers_unavailable", "Offers could not be loaded")
 		return
 	}
@@ -58,7 +58,7 @@ func (handlers *AccountHandlers) offerError(writer http.ResponseWriter, request 
 	case errors.Is(err, accountcheckout.ErrOfferNotFound):
 		writeProblem(writer, request, http.StatusNotFound, "offer_not_found", "That offer is no longer available")
 	default:
-		handlers.logger.Error("offer action failed", "error", err)
+		logRequestError(handlers.logger, request, "offer action failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "offer_failed", "The offer could not be updated")
 	}
 	return true

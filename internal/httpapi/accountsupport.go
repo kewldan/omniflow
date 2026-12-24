@@ -726,13 +726,13 @@ func (handlers *AccountHandlers) writeSupportError(
 			"This file was sent through Telegram and can only be opened there",
 		)
 	case errors.Is(err, accountsupport.ErrAttachmentStorage):
-		handlers.logger.Error("support attachment storage failed", "error", err)
+		logRequestError(handlers.logger, request, "support attachment storage failed", "error", err)
 		writeProblem(
 			writer, request, http.StatusServiceUnavailable,
 			"attachment_storage_unavailable", "Files cannot be stored right now",
 		)
 	case errors.Is(err, accountsupport.ErrQueueMissing):
-		handlers.logger.Error("no default support queue is configured")
+		logRequestError(handlers.logger, request, "no default support queue is configured")
 		writeProblem(
 			writer, request, http.StatusServiceUnavailable,
 			"support_unavailable", "Support is not available right now",

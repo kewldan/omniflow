@@ -468,7 +468,7 @@ func (handlers *AdminHandlers) login(writer http.ResponseWriter, request *http.R
 			"Password sign-in is turned off for this account. Sign in with a passkey")
 		return
 	case err != nil:
-		handlers.logger.Error("admin sign-in failed", "error", err)
+		logRequestError(handlers.logger, request, "admin sign-in failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "login_unavailable", "Sign-in is unavailable")
 		return
 	}
@@ -663,7 +663,7 @@ func (handlers *AdminHandlers) requestPasswordReset(writer http.ResponseWriter, 
 	if err := handlers.service.RequestPasswordReset(
 		request.Context(), body.Email, handlers.requestContext(request),
 	); err != nil {
-		handlers.logger.Error("password reset request failed", "error", err)
+		logRequestError(handlers.logger, request, "password reset request failed", "error", err)
 	}
 	// Always the same answer, whether or not the address matched an account.
 	writer.WriteHeader(http.StatusAccepted)
@@ -1015,7 +1015,7 @@ func (handlers *AdminHandlers) exportAudit(writer http.ResponseWriter, request *
 	for page := 0; page < maxPages; page++ {
 		result, err := handlers.service.SearchAudit(request.Context(), filter)
 		if err != nil {
-			handlers.logger.Error("audit export failed", "error", err)
+			logRequestError(handlers.logger, request, "audit export failed", "error", err)
 			return
 		}
 		for _, event := range result.Events {

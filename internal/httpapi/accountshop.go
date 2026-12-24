@@ -494,7 +494,7 @@ func (handlers *AccountHandlers) writeShopError(
 		// The recipient never reaches a log line. A failed purchase is
 		// identified by its product and its cause, which is all an operator
 		// needs to diagnose one.
-		handlers.logger.Error("customer shop request failed", "error", err)
+		logRequestError(handlers.logger, request, "customer shop request failed", "error", err)
 		writeProblem(writer, request, http.StatusInternalServerError, "request_failed", "Something went wrong")
 	}
 	return true
