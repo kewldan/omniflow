@@ -168,3 +168,6 @@ LIMIT sqlc.arg(page_size);
 
 -- name: ListSharedDeviceCustomers :many
 SELECT user_id FROM device_sightings WHERE device_handle = $1;
+
+-- name: CountOpenSharedDevices :one
+SELECT count(*)::bigint FROM shared_devices WHERE status = 'open';

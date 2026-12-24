@@ -694,7 +694,6 @@
     "dashboard": {
       "freshness": "Read {at} · all times {timezone} · window {window}",
       "attention": "Needs action",
-      "open": "Open",
       "noRevenue": "No settled orders in this window.",
       "revenueDefinition": "Three separate figures. Provider money and wallet credit are not added together: wallet credit was already counted as revenue when the balance was funded.",
       "groups": {
@@ -702,121 +701,124 @@
         "subscriptions": "Subscriptions",
         "payments": "Payments",
         "revenue": "Revenue",
-        "support": "Support",
-        "operations": "Operations"
+        "support": "Support"
       },
       "revenue": {
-        "paid": "Paid",
-        "wallet": "Wallet",
+        "paid": "Through providers",
+        "wallet": "Spent from balances",
         "refunded": "Refunded",
-        "orders": "Orders",
-        "title": "Where the money came from",
-        "definition": "{orders, plural, one {# settled order} other {# settled orders}} in this window. The three figures are never added: wallet spend was already counted as revenue when the balance was funded.",
-        "measure": "Measure",
         "amount": "Amount",
         "none": "Nothing settled in this currency.",
-        "paidByDay": "Provider money by day"
+        "paidByDay": "Provider money by day",
+        "currency": "Currency",
+        "date": "Date",
+        "showFigures": "Show figures",
+        "paidByWeek": "Provider money by week"
       },
       "severity": {
-        "alert": "Alert",
-        "warning": "Warning"
+        "alert": "Alert"
       },
       "attentionItems": {
         "stuckPayments": "Stuck payments",
         "failedJobs": "Failed fulfillment jobs",
         "failedWebhooks": "Failed webhooks",
         "openDrifts": "Remnawave drift",
-        "outboxLag": "Outbox lag (seconds)",
+        "outboxLag": "Internal event delay",
         "openAnomalies": "Anomalies to review",
         "openBlocklistMatches": "Blocklist matches to review",
-        "staleTickets": "Stale tickets"
+        "staleTickets": "Stale tickets",
+        "overdueJobs": "Overdue fulfilment jobs",
+        "openSharedDevices": "Shared devices to review",
+        "ticketsWaiting": "Tickets waiting for a reply",
+        "pendingPayouts": "Payout requests",
+        "shopReview": "Shop orders to review",
+        "paymentClaims": "Old payments to review",
+        "applicationErrors": "Application errors"
       },
       "metrics": {
-        "activeCustomers": "Active",
+        "activeCustomers": "On record",
         "suspendedCustomers": "Suspended",
         "deletedCustomers": "Deleted",
-        "newCustomers": "New in window",
         "activeEntitlements": "Active",
         "limitedEntitlements": "Limited",
         "lapsedEntitlements": "Lapsed",
-        "renewalsDue": "Renewals due",
-        "observedTrafficBytes": "Observed traffic",
+        "observedTrafficBytes": "Traffic",
         "paymentsSucceeded": "Succeeded",
         "paymentsInFlight": "In flight",
         "paymentsFailed": "Failed",
         "paymentsStuck": "Stuck",
         "openTickets": "Open",
         "staleTickets": "Stale",
-        "jobsQueued": "Queued",
-        "jobsFailed": "Fulfilment failed",
-        "jobsOverdue": "Overdue",
-        "webhooksUnprocessed": "Callbacks unprocessed",
-        "webhooksFailed": "Callbacks failed",
-        "webhooksUnverified": "Callbacks unverified",
-        "openDrifts": "Open drift",
+        "jobsQueued": "Fulfilment: queued",
+        "jobsFailed": "Fulfilment: failed",
+        "jobsOverdue": "Fulfilment: overdue",
+        "webhooksUnprocessed": "Provider callbacks: unprocessed",
+        "webhooksFailed": "Provider callbacks: failed",
+        "webhooksUnverified": "Provider callbacks: bad signature",
+        "openDrifts": "Differences from Remnawave",
         "missingRemote": "Missing in Remnawave",
-        "outboxUnpublished": "Outbox backlog",
-        "outboxOldestAgeSeconds": "Oldest outbox event"
+        "outboxUnpublished": "Unsent events",
+        "outboxOldestAgeSeconds": "Oldest unsent event"
       },
       "definitions": {
         "customer": {
           "status": {
-            "active": "Customer records that are neither suspended nor deleted. Not the same as having a live subscription.",
-            "suspended": "Customer records an operator has suspended.",
-            "deleted": "Customer records marked deleted under the retention policy."
+            "active": "Every customer who is neither suspended nor deleted, with or without a subscription.",
+            "suspended": "Customers an operator has suspended.",
+            "deleted": "Customers deleted under the retention policy."
           },
           "created": {
-            "window": "Customer records created inside the reporting window."
+            "window": "Customers who joined in the selected period."
           }
         },
         "entitlement": {
-          "active": "Entitlements marked active whose end instant is still in the future.",
-          "limited": "Entitlements in the limited state, typically past a traffic or device cap.",
-          "lapsed": "Entitlements still marked active or limited whose end instant has passed.",
+          "active": "Live subscriptions whose end date is still ahead.",
+          "limited": "Subscriptions limited after passing a traffic or device cap.",
+          "lapsed": "Subscriptions past their end date that were not renewed.",
           "renewal": {
-            "window": "Active entitlements ending inside the reporting window."
+            "window": "Active subscriptions that end in the days ahead. The forecast is as long as the selected period."
           }
         },
         "traffic": {
-          "observed": "The traffic counter Omniflow last observed from Remnawave. Remnawave is authoritative; this is a snapshot, not a total."
+          "observed": "The traffic counter last received from Remnawave. A snapshot, not a total for the period."
         },
         "payment": {
           "succeeded": {
-            "window": "Payment intents that settled inside the reporting window."
+            "window": "Payments that went through in the selected period."
           },
-          "inflight": "Payment intents currently pending, awaiting action, or processing.",
+          "inflight": "Payments still waiting to be paid or processed.",
           "failed": {
-            "window": "Payment intents that failed inside the reporting window."
+            "window": "Payments that failed in the selected period."
           },
-          "stuck": "Payment intents in flight and untouched for longer than any supported provider should take."
+          "stuck": "Unfinished payments with no change for over two hours. Providers normally need less."
         },
         "support": {
           "open": "Support tickets in the open state.",
           "stale": "Open tickets with no message for a day or more."
         },
         "job": {
-          "queued": "Fulfillment operations pending or retrying.",
-          "failed": "Fulfillment operations that exhausted their retries.",
-          "overdue": "Queued fulfillment operations whose next attempt was due some time ago."
+          "queued": "Access deliveries waiting to run or to be retried.",
+          "failed": "Access deliveries that ran out of attempts.",
+          "overdue": "Access deliveries that should have run by now and are still waiting."
         },
         "webhook": {
           "unprocessed": {
-            "window": "Provider callbacks received but not yet processed."
+            "window": "Payment provider callbacks received but not yet processed."
           },
           "failed": {
-            "window": "Provider callbacks whose processing failed."
+            "window": "Payment provider callbacks that could not be processed."
           },
           "unverified": {
-            "window": "Provider callbacks whose signature did not verify."
+            "window": "Payment provider callbacks whose signature did not verify."
           }
         },
         "drift": {
           "open": "Unresolved differences between Omniflow and Remnawave.",
-          "missing_remote": "Entitlements whose Remnawave user no longer exists."
+          "missing_remote": "Subscriptions whose Remnawave user no longer exists."
         },
         "outbox": {
-          "unpublished": "Domain events the publisher has not yet drained.",
-          "oldest_age": "Age of the oldest unpublished event. A large backlog of fresh events is healthy; one old event is not."
+          "unpublished": "Internal events not yet passed on to the rest of the system.",
+          "oldest_age": "How long the oldest event has waited. Many fresh events are normal; one old event is not."
         }
       },
       "incidents": "Recent incidents",
@@ -829,23 +831,6 @@
         "remnawave": "Remnawave unavailable",
         "database": "database unavailable",
         "valkey": "Valkey unavailable"
-      },
-      "charts": {
-        "total": "Total",
-        "measure": "Measure",
-        "count": "Count",
-        "share": "Share",
-        "queue": "Queue",
-        "empty": "Nothing counted in this window.",
-        "customerMix": "Customer records",
-        "customerMixDescription": "Every customer record by the state it is in. A record is not the same as a live subscription.",
-        "subscriptionMix": "Entitlements",
-        "subscriptionMixDescription": "Entitlements by lifecycle state. Renewals due are inside the active share and are not drawn twice.",
-        "paymentMix": "Payment intents",
-        "paymentMixDescription": "Intents in the window by outcome. Stuck intents are inside the in-flight share.",
-        "backlog": "Backlog",
-        "backlogDescription": "What is waiting, largest first. These are separate queues, so the lengths compare but never add.",
-        "backlogEmpty": "Every queue is empty."
       },
       "trend": {
         "versusPrevious": "compared with the previous {days} days",
@@ -868,8 +853,7 @@
       },
       "wallets": {
         "title": "Customer balances now",
-        "description": "Money customers have paid in and not yet spent. It is owed as service, so it is not part of the period's revenue.",
-        "holders": "{count, plural, one {# customer} other {# customers}} with a balance"
+        "description": "Money customers have paid in and not yet spent. It is owed as service, so it is not part of the period's revenue."
       },
       "smart": {
         "title": "Smart subscription",
@@ -878,6 +862,20 @@
         "summary": "Customized {customized} · own server {pinned} · whitelist mode {whitelist}",
         "offHint": "Customers get the panel's subscription as is.",
         "open": "Open"
+      },
+      "calm": "All quiet: nothing is waiting for an operator.",
+      "headline": {
+        "label": "Key figures",
+        "revenue": "Revenue",
+        "activeSubscriptions": "Active subscriptions",
+        "newCustomers": "New customers",
+        "renewalsDue": "Renewals due",
+        "orders": "{count, plural, one {# paid order} other {# paid orders}}",
+        "lapsed": "{count, plural, one {# expired without renewal} other {# expired without renewal}}"
+      },
+      "queues": {
+        "name": "Queue",
+        "waiting": "Count"
       }
     },
     "customers": {
@@ -1907,11 +1905,12 @@
       "title": "System",
       "description": "Fulfillment jobs, provider callbacks, Remnawave drift, and the outbox backlog.",
       "tabs": {
+        "health": "Health",
         "jobs": "Failed jobs",
         "webhooks": "Webhooks",
         "drift": "Drift",
         "outbox": "Outbox",
-        "health": "Health"
+        "queues": "Queues"
       },
       "columns": {
         "createdAt": "Created",

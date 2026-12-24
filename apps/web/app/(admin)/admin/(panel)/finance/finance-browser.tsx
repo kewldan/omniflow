@@ -31,6 +31,7 @@ import {
 } from "@/lib/operations";
 import { PAYMENT_PROVIDERS } from "@/lib/payment-providers";
 import { useSession } from "@/lib/session";
+import { useLinkedTab } from "@/lib/use-linked-tab";
 import { usePreferences } from "@/lib/use-preferences";
 import { useUrlFilters } from "@/lib/use-url-filters";
 
@@ -80,6 +81,8 @@ type DunningAttempt = {
   createdAt: string;
 };
 
+const TABS = ["orders", "stuck", "charges", "bedolaga"] as const;
+
 /**
  * Finance: order search, the reconciliation queue, and the failed-charge review.
  *
@@ -89,7 +92,7 @@ type DunningAttempt = {
  */
 export function FinanceBrowser() {
   const translate = useTranslations("admin.finance");
-  const [tab, setTab] = useState("orders");
+  const [tab, setTab] = useLinkedTab(TABS, "orders");
 
   return (
     <div className="flex flex-col gap-5">

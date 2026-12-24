@@ -10,8 +10,8 @@ healthy. Advertising measurement connects an advertisement to the order it produ
 reporting shows which node is filling up and who uses the most. Anomaly detection points at
 customers worth a second look. Scheduled summaries bring the main figures to your Telegram chat.
 
-<Frame caption="The operator dashboard: customers, revenue, and trials over 30 days with the change against the previous 30.">
-  <img src="/screenshots/admin-dashboard.png" alt="The operator dashboard: customers, revenue, and trials over 30 days with the change against the previous 30." />
+<Frame caption="The operator dashboard: revenue, subscriptions, new customers, and renewals over 30 days, with what needs action beside the revenue chart.">
+  <img src="/screenshots/admin-dashboard.png" alt="The operator dashboard: revenue, subscriptions, new customers, and renewals over 30 days, with what needs action beside the revenue chart." />
 </Frame>
 
 <Frame caption="Sales: trials claimed and converted, and revenue by kind of sale.">
@@ -33,26 +33,26 @@ end of this page, with how to switch it off.
 
 ## The dashboard
 
-`/admin` is the operations overview: customers, entitlements, payments in flight, support and
-fulfillment queues, and a revenue chart per currency. The period switch above it covers a day, a
-week, 30 days (the default), 90 days, or a year, and every windowed tile is compared with the
-period of the same length before it. Every tile states what it counts — "active
-customers" means customer records that are neither suspended nor deleted, not people with a live
-subscription — and every tile with a list behind it opens that list.
+`/admin` answers three questions in order. At the top: revenue, active subscriptions, new
+customers, and renewals due. Under them, revenue by day (by week over a year) beside the **needs
+action** list. Then the detail for subscriptions, payments, customers, and support. The period
+switch covers a day, a week, 30 days (the default), 90 days, or a year, and figures counted over
+the period are compared with the one of the same length before it. The ⓘ beside a number says what
+it counts, and a number with a list behind it opens that list. Internal queues are under
+**System → Queues**.
 
 An operator with `finance.read` also sees **Customer balances now**: what customers hold on their
 wallets at this moment, per currency, with how many customers hold a positive balance. It is a
 balance, not a figure over the window, and it is not revenue: that money was counted when it was
 topped up and is still owed as service.
 
-Tiles that count over the window — new customers, succeeded and failed payments, provider money —
-also show the change against the previous thirty days, a small line of the same thirty days by day,
-and a short note when the shape is worth mentioning ("Last 7 days: 40% above the usual pace").
+Revenue, new customers, and succeeded and failed payments show the change against the previous
+period. The figures at the top also carry a small line of the period by day and a short note when the shape is worth mentioning ("Last 7 days: 40% above the usual pace").
 Green and red mean good and bad for that measure, so more failed payments is red. Renewals due
-shows the next thirty days as bars instead. See
+shows the days ahead as bars instead. See
 [the dashboard reference](/operations/admin-operations#dashboard) for how each is counted.
 
-The **needs action** list is built from the same figures as the tiles and links to the screen
+The **needs action** list is built from the same figures and the counts beside the menu, and links to the screen
 that resolves each item. Times are UTC.
 
 ## Sales and payment health

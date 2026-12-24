@@ -694,7 +694,6 @@
     "dashboard": {
       "freshness": "读取于 {at} · 时间均为 {timezone} · 时间窗口 {window}",
       "attention": "需要处理",
-      "open": "打开",
       "noRevenue": "此时间窗口内没有已结算订单。",
       "revenueDefinition": "三个独立数值。支付渠道收款与钱包抵扣不会相加：钱包抵扣在余额充值时已计入收入。",
       "groups": {
@@ -702,106 +701,109 @@
         "subscriptions": "订阅",
         "payments": "支付",
         "revenue": "收入",
-        "support": "客服",
-        "operations": "运维"
+        "support": "客服"
       },
       "revenue": {
-        "paid": "已支付",
-        "wallet": "钱包",
+        "paid": "通过支付渠道",
+        "wallet": "余额消费",
         "refunded": "已退款",
-        "orders": "订单",
-        "title": "资金来源",
-        "definition": "此时间窗口内共 {orders, plural, one {# 笔已结算订单} other {# 笔已结算订单}}。这三个数值从不相加：钱包消费在余额充值时已计入收入。",
-        "measure": "指标",
         "amount": "金额",
         "none": "此币种下没有结算记录。",
-        "paidByDay": "每日支付渠道收款"
+        "paidByDay": "每日支付渠道收款",
+        "currency": "货币",
+        "date": "日期",
+        "showFigures": "显示数据",
+        "paidByWeek": "每周支付渠道收款"
       },
       "severity": {
-        "alert": "警报",
-        "warning": "警告"
+        "alert": "警报"
       },
       "attentionItems": {
         "stuckPayments": "卡住的支付",
         "failedJobs": "失败的履约任务",
         "failedWebhooks": "失败的 webhook",
         "openDrifts": "Remnawave 数据偏差",
-        "outboxLag": "Outbox 延迟（秒）",
+        "outboxLag": "内部事件延迟",
         "openAnomalies": "待审核的异常",
         "openBlocklistMatches": "待审核的黑名单匹配",
-        "staleTickets": "长时间未处理的工单"
+        "staleTickets": "长时间未处理的工单",
+        "overdueJobs": "逾期的履约任务",
+        "openSharedDevices": "待审核的共享设备",
+        "ticketsWaiting": "等待回复的工单",
+        "pendingPayouts": "提现申请",
+        "shopReview": "待审核的商店订单",
+        "paymentClaims": "待审核的旧支付",
+        "applicationErrors": "应用错误"
       },
       "metrics": {
-        "activeCustomers": "活跃",
+        "activeCustomers": "用户总数",
         "suspendedCustomers": "已停用",
         "deletedCustomers": "已删除",
-        "newCustomers": "窗口内新增",
         "activeEntitlements": "活跃",
         "limitedEntitlements": "受限",
         "lapsedEntitlements": "已过期",
-        "renewalsDue": "待续费",
-        "observedTrafficBytes": "观测流量",
+        "observedTrafficBytes": "流量",
         "paymentsSucceeded": "成功",
         "paymentsInFlight": "处理中",
         "paymentsFailed": "失败",
         "paymentsStuck": "卡住",
         "openTickets": "未关闭",
         "staleTickets": "长时间未处理",
-        "jobsQueued": "排队中",
-        "jobsFailed": "履约失败",
-        "jobsOverdue": "已逾期",
-        "webhooksUnprocessed": "未处理的回调",
-        "webhooksFailed": "失败的回调",
-        "webhooksUnverified": "未验证的回调",
-        "openDrifts": "未解决的偏差",
+        "jobsQueued": "履约：排队中",
+        "jobsFailed": "履约：失败",
+        "jobsOverdue": "履约：逾期",
+        "webhooksUnprocessed": "支付渠道回调：未处理",
+        "webhooksFailed": "支付渠道回调：失败",
+        "webhooksUnverified": "支付渠道回调：签名无效",
+        "openDrifts": "与 Remnawave 的差异",
         "missingRemote": "Remnawave 中缺失",
-        "outboxUnpublished": "Outbox 积压",
-        "outboxOldestAgeSeconds": "最早的 Outbox 事件"
+        "outboxUnpublished": "未发送的事件",
+        "outboxOldestAgeSeconds": "最早的未发送事件"
       },
       "definitions": {
         "customer": {
           "status": {
-            "active": "既未停用也未删除的用户记录。这不等同于拥有生效中的订阅。",
-            "suspended": "被运营人员停用的用户记录。",
-            "deleted": "依据数据保留策略标记为已删除的用户记录。"
+            "active": "除已停用和已删除外的全部用户，无论是否有订阅。",
+            "suspended": "被运营人员停用的用户。",
+            "deleted": "依据数据保留策略删除的用户。"
           },
           "created": {
-            "window": "在统计窗口内创建的用户记录。"
+            "window": "所选时间段内新加入的用户。"
           }
         },
         "entitlement": {
-          "active": "标记为活跃且到期时间仍在未来的权益。",
-          "limited": "处于受限状态的权益，通常是超出了流量或设备上限。",
-          "lapsed": "仍标记为活跃或受限但到期时间已过的权益。",
+          "active": "尚未到期的有效订阅。",
+          "limited": "超出流量或设备上限后受限的订阅。",
+          "lapsed": "已到期且未续费的订阅。",
           "renewal": {
-            "window": "在统计窗口内到期的活跃权益。"
+            "window": "即将到期的活跃订阅。预测天数与所选时间段相同。"
           }
         },
         "traffic": {
-          "observed": "Omniflow 最近一次从 Remnawave 观测到的流量计数。以 Remnawave 为准；此为快照，而非总量。"
+          "observed": "最近一次从 Remnawave 获取的流量计数。这是快照，不是该时间段的总量。"
         },
         "payment": {
           "succeeded": {
-            "window": "在统计窗口内完成结算的支付意图。"
+            "window": "所选时间段内成功的支付。"
           },
-          "inflight": "当前处于待处理、等待操作或处理中的支付意图。",
+          "inflight": "仍在等待付款或处理的支付。",
           "failed": {
-            "window": "在统计窗口内失败的支付意图。"
+            "window": "所选时间段内失败的支付。"
           },
-          "stuck": "处理中且未更新时间超过任何受支持支付渠道正常耗时的支付意图。"
+          "stuck": "超过两小时没有变化的未完成支付。支付渠道通常不需要这么久。"
         },
         "support": {
           "open": "处于未关闭状态的工单。",
           "stale": "一天或更长时间没有新消息的未关闭工单。"
         },
         "job": {
-          "queued": "待处理或正在重试的履约操作。",
-          "failed": "已用尽重试次数的履约操作。",
-          "overdue": "下一次尝试早已到期的排队履约操作。"
+          "queued": "等待执行或重试的开通任务。",
+          "failed": "已用尽重试次数的开通任务。",
+          "overdue": "早应执行但仍在等待的开通任务。"
         },
         "webhook": {
           "unprocessed": {
-            "window": "已接收但尚未处理的支付渠道回调。"
+            "window": "已收到但尚未处理的支付渠道回调。"
           },
           "failed": {
             "window": "处理失败的支付渠道回调。"
@@ -812,11 +814,11 @@
         },
         "drift": {
           "open": "Omniflow 与 Remnawave 之间尚未解决的差异。",
-          "missing_remote": "对应 Remnawave 用户已不存在的权益。"
+          "missing_remote": "对应的 Remnawave 用户已不存在的订阅。"
         },
         "outbox": {
-          "unpublished": "发布器尚未处理完的领域事件。",
-          "oldest_age": "最早一条未发布事件的存在时长。大量新事件积压是正常的；但有一条陈旧事件则不正常。"
+          "unpublished": "尚未发送给系统其他部分的内部事件。",
+          "oldest_age": "最早的事件已等待多久。大量新事件属正常，有一条旧事件则不正常。"
         }
       },
       "incidents": "近期事件",
@@ -829,23 +831,6 @@
         "remnawave": "Remnawave 不可用",
         "database": "数据库不可用",
         "valkey": "Valkey 不可用"
-      },
-      "charts": {
-        "total": "总计",
-        "measure": "指标",
-        "count": "数量",
-        "share": "占比",
-        "queue": "队列",
-        "empty": "此时间窗口内没有统计数据。",
-        "customerMix": "用户记录",
-        "customerMixDescription": "按所处状态统计的全部用户记录。记录不等同于生效中的订阅。",
-        "subscriptionMix": "权益",
-        "subscriptionMixDescription": "按生命周期状态统计的权益。待续费部分包含在活跃占比中，不会重复绘制。",
-        "paymentMix": "支付意图",
-        "paymentMixDescription": "窗口内按结果统计的支付意图。卡住的支付意图包含在处理中占比内。",
-        "backlog": "积压",
-        "backlogDescription": "等待处理的内容，按数量从多到少排列。这些是相互独立的队列，长度可比较但不可相加。",
-        "backlogEmpty": "所有队列均为空。"
       },
       "trend": {
         "versusPrevious": "与前 {days} 天相比",
@@ -868,8 +853,7 @@
       },
       "wallets": {
         "title": "客户当前余额",
-        "description": "客户已充值但尚未消费的金额。这是以服务形式欠客户的钱，因此不计入本期收入。",
-        "holders": "{count} 位客户有余额"
+        "description": "客户已充值但尚未消费的金额。这是以服务形式欠客户的钱，因此不计入本期收入。"
       },
       "smart": {
         "title": "Smart subscription",
@@ -878,6 +862,20 @@
         "summary": "Customized {customized} · own server {pinned} · whitelist mode {whitelist}",
         "offHint": "Customers get the panel's subscription as is.",
         "open": "Open"
+      },
+      "calm": "一切正常：没有等待运营人员处理的事项。",
+      "headline": {
+        "label": "关键指标",
+        "revenue": "收入",
+        "activeSubscriptions": "活跃订阅",
+        "newCustomers": "新用户",
+        "renewalsDue": "即将续费",
+        "orders": "{count, plural, other {# 笔已支付订单}}",
+        "lapsed": "{count, plural, other {# 个已到期未续费}}"
+      },
+      "queues": {
+        "name": "队列",
+        "waiting": "数量"
       }
     },
     "customers": {
@@ -1902,11 +1900,12 @@
       "title": "系统",
       "description": "履约任务、支付渠道回调、Remnawave 偏差和 outbox 积压。",
       "tabs": {
+        "health": "健康状态",
         "jobs": "失败任务",
         "webhooks": "Webhook",
         "drift": "偏差",
         "outbox": "Outbox",
-        "health": "健康状态"
+        "queues": "队列"
       },
       "columns": {
         "createdAt": "创建时间",

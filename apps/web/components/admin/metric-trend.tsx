@@ -5,6 +5,7 @@ import { cn } from "@omniflow/ui/lib/utils";
 import { Sparkline } from "@omniflow/ui/sparkline";
 import { useFormatter, useTranslations } from "next-intl";
 
+import { chartBuckets } from "@/lib/dashboard";
 import { noteDelta, relativeChange, trendNote } from "@/lib/metric-trends";
 import type { SeriesPoint } from "@/lib/operations";
 
@@ -99,7 +100,8 @@ export function MetricSparkline({
     <Sparkline
       className={className}
       label={label}
-      values={values}
+      // The words stay daily; only the drawing goes by week over a long period.
+      values={chartBuckets(series).points.map((point) => point.value)}
       variant={kind === "upcoming" ? "bars" : "line"}
     />
   );

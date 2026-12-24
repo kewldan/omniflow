@@ -49,11 +49,17 @@ cancelling a shop delivery, issuing a refund, and previewing a bulk action.
 
 ## Dashboard
 
-Every tile publishes the definition of what it counted. This is not decoration:
+The page reads top to bottom as an owner asks: how is business (revenue, active
+subscriptions, new customers, renewals due), what needs somebody, and then the
+detail by subscriptions, payments, customers, and support. In the detail lists a
+zero is left out unless it is the first line.
+
+Every number carries an ⓘ that says exactly what it counted. This is not decoration:
 the failure mode of an operations dashboard is not a wrong number, it is a right
-number somebody read as meaning something else. "Active customers" counts
-customer records that are neither suspended nor deleted — it is not the number
-of people with a live subscription, and the tile says so.
+number somebody read as meaning something else. "On record" counts
+customers who are neither suspended nor deleted — it is not the number of people
+with a live subscription, which is why "Active subscriptions" is the one at the
+top.
 
 Three properties are worth knowing.
 
@@ -66,38 +72,29 @@ credit spent, and money returned are reported separately. Wallet credit was
 already counted as revenue when the balance was funded, so adding it to provider
 money counts it twice.
 
-They are drawn as three bars side by side, one chart per currency, and both
-choices carry that rule. Bars are grouped rather than stacked because a stack is
-a picture of a total, and these three have no total. Currencies get a chart each
-because a shared axis asserts that a hundred of one is comparable to a hundred
-of the other. The exact figures sit in a table under every chart — a chart is
-not a substitute for a number somebody has to act on, and one of the three
-series colours sits below the contrast floor on the light surface, so nothing is
-ever readable by colour alone.
+The chart draws provider money only, a bar per day or per week over a year, and
+the other figures stand under it on their own: a second series beside it would
+invite adding the two. Currencies are switched rather than drawn together,
+because a shared axis asserts that a hundred of one is comparable to a hundred of
+the other. "Show figures" under the chart opens the same data as a table.
 
 **Traffic is observed, not authoritative.** Remnawave owns traffic. Omniflow
-holds the counter it last observed, and the tile is labelled accordingly.
+holds the counter it last observed, and the ⓘ beside it says so.
 
-**Shape sits under the counts.** Under each group is the same data as a picture:
-customer records, entitlements, and payment intents as rings, and the operations
-queues as one bar chart sorted by size. Only compositions are drawn as rings, and
-a measure that is a subset of another is deliberately left out — stale tickets
-sit inside open ones and stuck payments inside those in flight, so a slice for
-either would assert a whole that does not exist. The queues are a bar chart
-rather than a ring for the same reason in reverse: they are unrelated piles that
-happen to be measured at one moment, and adding them produces a number nothing
-is. Every chart carries its figures as a table beneath it.
+**Internal queues are on the System page.** Fulfilment, provider callbacks,
+Remnawave drift, and the outbox are listed under **System → Queues**. The
+dashboard names one only when it needs somebody.
 
-**Movement sits in the tiles.** A windowed tile — new customers, succeeded and
-failed payments — carries three more things under its number:
+**Movement sits beside the number.** Revenue and new customers at the top carry
+three more things; succeeded and failed payments further down carry the first:
 
-- A **change chip** against the previous thirty days. It is a percentage when the
+- A **change chip** against the previous period of the same length. It is a percentage when the
   previous window had something to be a percentage of, and the absolute change
   ("+63") when it was empty, because growth from nothing has no percentage. The
   colour is the verdict, not the direction: more sales is green, more failed
   payments is red, and an up-arrow in red is not a contradiction.
-- A **sparkline** of the same window cut into thirty 24-hour buckets, counted
-  back from the moment the dashboard was read rather than from midnight, so the
+- A **sparkline** of the same period cut into 24-hour buckets (drawn by week over
+  a year), counted back from the moment the dashboard was read rather than from midnight, so the
   newest bucket is never a half-finished day that reads as a collapse. The
   buckets add up to the number beside them.
 - At most one **trend note**, and only when there is something to say: the last
@@ -105,20 +102,20 @@ failed payments — carries three more things under its number:
   or the last seven days ran at least 25% above or below the rest of the window.
   A steady series gets no note rather than a filler one.
 
-Renewals due looks forward instead: one bar per day for the next thirty days,
-with a note saying how many fall due in the next seven and which day is busiest.
-Under each revenue chart, provider money gets the same chip and a line by day;
-wallet spend and refunds do not, because they move for reasons a
+Renewals due looks forward instead: one bar per day for as many days as the
+selected period, with a note saying how many fall due in the next seven and which day is busiest.
+Revenue is compared for provider money only: wallet spend and refunds are not, because they move for reasons a
 period-over-period arrow would misrepresent.
 
-Point-in-time totals — active customers, active entitlements, open tickets, the
-queues — have no sparkline. Their history is not recorded, and reconstructing it
+Point-in-time totals — customers on record, active subscriptions, open tickets —
+have no sparkline. Their history is not recorded, and reconstructing it
 from today's rows would draw a past that never existed.
 
-The "needs action" list is derived from the same figures the tiles show, so an
-alert can never contradict the tile beside it. Each entry deep-links into the
+The "needs action" list is derived from the same figures the dashboard shows and
+the counts beside the menu entries, so it says all is quiet only when the menu
+agrees. Alerts come first. Each entry deep-links into the
 ordinary surface that resolves it rather than offering a shortcut that bypasses
-the usual confirmation and audit. Every tile with a list behind it is a link to
+the usual confirmation and audit. Every number with a list behind it is a link to
 that list, so a number that looks wrong can be opened rather than searched for.
 
 ## Customers

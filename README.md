@@ -40,7 +40,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/admin-dashboard.png" width="900" alt="Operator dashboard: 1,850 customers and 802 new in the last 30 days, with the change against the previous 30 days and a daily trend line">
+  <img src="docs/screenshots/admin-dashboard.png" width="900" alt="Operator dashboard: revenue, active subscriptions, new customers, and renewals due, with a daily revenue chart beside what needs action">
 </p>
 
 > [!NOTE]

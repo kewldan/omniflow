@@ -335,6 +335,7 @@ type Querier interface {
 	CountNotificationDeliveries(ctx context.Context, arg CountNotificationDeliveriesParams) (int64, error)
 	CountOpenAnomalySignals(ctx context.Context) (int64, error)
 	CountOpenBlocklistMatches(ctx context.Context) (int64, error)
+	CountOpenSharedDevices(ctx context.Context) (int64, error)
 	// Orders still waiting for money against a subscription. Closing it under
 	// them would leave a payment with nowhere to land.
 	CountOpenSubscriptionOrders(ctx context.Context, subscriptionID pgtype.UUID) (int32, error)

@@ -46,9 +46,27 @@ func TestDashboardSeriesAddUpToTheirTiles(t *testing.T) {
 	seedIntent(ctx, t, harness, orderID, "manual", "succeeded", 1000, now.Add(-3*time.Hour))
 	seedIntent(ctx, t, harness, orderID, "manual", "failed", 1000, now.Add(-50*time.Hour))
 
+	// One shared device waits for review and one is settled; only the first is
+	// something to act on.
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO shared_devices (device_handle, accounts, status, last_seen_at, review_reason, reviewed_at, reviewed_accounts)
+		VALUES ('open-device', 3, 'open', now(), NULL, NULL, NULL),
+		       ('settled-device', 3, 'legitimate', now(), 'one family', now(), 3)`); err != nil {
+		t.Fatalf("seed shared devices: %v", err)
+	}
+
 	dashboard, err := operations.Dashboard(ctx, panelpg.DashboardWindow(30))
 	if err != nil {
 		t.Fatalf("dashboard: %v", err)
+	}
+
+	shared := int64(0)
+	for _, item := range dashboard.Attention {
+		if item.Key == "openSharedDevices" {
+			shared = item.Count
+		}
+	}
+	if shared != 1 {
+		t.Errorf("needs action lists %d shared devices, want 1", shared)
 	}
 
 	metrics := map[string]panelpg.Metric{}

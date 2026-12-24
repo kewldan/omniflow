@@ -300,6 +300,11 @@ func (service *Service) Dashboard(ctx context.Context, dashboardWindow time.Dura
 		return Dashboard{}, err
 	}
 
+	openDevices, err := queries.CountOpenSharedDevices(ctx)
+	if err != nil {
+		return Dashboard{}, err
+	}
+
 	now := service.now()
 	byBucket := make(map[int]dbgen.DashboardDailyActivityRow, len(activity))
 	for _, row := range activity {
@@ -398,20 +403,35 @@ func (service *Service) Dashboard(ctx context.Context, dashboardWindow time.Dura
 		dashboard.Revenue = append(dashboard.Revenue, entry)
 	}
 
-	dashboard.Attention = attentionFrom(payments.Stuck, jobs.Failed, webhooks.Failed,
-		drifts.OpenDrifts, outbox.OldestAgeSeconds, openSignals, openFlags, support.StaleTickets)
+	dashboard.Attention = attentionFrom(attentionCounts{
+		stuckPayments:  payments.Stuck,
+		failedJobs:     jobs.Failed,
+		overdueJobs:    jobs.Overdue,
+		failedWebhooks: webhooks.Failed,
+		openDrifts:     drifts.OpenDrifts,
+		outboxAge:      outbox.OldestAgeSeconds,
+		openSignals:    openSignals,
+		openFlags:      openFlags,
+		openDevices:    openDevices,
+		staleTickets:   support.StaleTickets,
+	})
 	return dashboard, nil
+}
+
+// attentionCounts are the measured numbers the "needs action" list reads.
+type attentionCounts struct {
+	stuckPayments, failedJobs, overdueJobs, failedWebhooks, openDrifts, outboxAge int64
+	openSignals, openFlags, openDevices, staleTickets                             int64
 }
 
 // attentionFrom turns the measured numbers into the "needs action" list.
 //
 // A condition appears only when its count is non-zero, so an installation with
 // nothing wrong shows an empty list rather than a row of zeroes an operator
-// learns to skip past.
-func attentionFrom(
-	stuckPayments, failedJobs, failedWebhooks, openDrifts, outboxAge, openSignals, openFlags, staleTickets int64,
-) []AttentionItem {
-	items := make([]AttentionItem, 0, 7)
+// learns to skip past. Every link names a page and one of its tabs: the panel
+// has no route per queue.
+func attentionFrom(counts attentionCounts) []AttentionItem {
+	items := make([]AttentionItem, 0, 10)
 	add := func(key, severity string, count int64, href string) {
 		if count > 0 {
 			items = append(items, AttentionItem{Key: key, Severity: severity, Count: count, Href: href})
@@ -419,18 +439,20 @@ func attentionFrom(
 	}
 
 	// Money first: a stuck payment is a customer who has paid and is waiting.
-	add("stuckPayments", "alert", stuckPayments, "/admin/finance?state=pending")
-	add("failedJobs", "alert", failedJobs, "/admin/system/jobs?status=failed")
-	add("failedWebhooks", "warning", failedWebhooks, "/admin/system/webhooks?status=failed")
-	add("openDrifts", "warning", openDrifts, "/admin/system/drift")
-	if outboxAge > int64(outboxLagAlert.Seconds()) {
+	add("stuckPayments", "alert", counts.stuckPayments, "/admin/finance?tab=stuck")
+	add("failedJobs", "alert", counts.failedJobs, "/admin/system?tab=jobs")
+	add("overdueJobs", "alert", counts.overdueJobs, "/admin/system?tab=queues")
+	add("failedWebhooks", "warning", counts.failedWebhooks, "/admin/system?tab=webhooks")
+	add("openDrifts", "warning", counts.openDrifts, "/admin/system?tab=drift")
+	if counts.outboxAge > int64(outboxLagAlert.Seconds()) {
 		items = append(items, AttentionItem{
-			Key: "outboxLag", Severity: "alert", Count: outboxAge, Href: "/admin/system/jobs",
+			Key: "outboxLag", Severity: "alert", Count: counts.outboxAge, Href: "/admin/system?tab=outbox",
 		})
 	}
-	add("openAnomalies", "warning", openSignals, "/admin/risk/anomalies?status=open")
-	add("openBlocklistMatches", "warning", openFlags, "/admin/risk/matches?status=open")
-	add("staleTickets", "warning", staleTickets, "/admin/support?status=open")
+	add("openAnomalies", "warning", counts.openSignals, "/admin/risk?tab=anomalies")
+	add("openBlocklistMatches", "warning", counts.openFlags, "/admin/risk?tab=matches")
+	add("openSharedDevices", "warning", counts.openDevices, "/admin/risk?tab=devices")
+	add("staleTickets", "warning", counts.staleTickets, "/admin/support?status=open")
 	return items
 }
 

@@ -26,6 +26,7 @@ import {
   useOperatorAction,
 } from "@/lib/operations";
 import { useSession } from "@/lib/session";
+import { useLinkedTab } from "@/lib/use-linked-tab";
 import { CheckNow } from "./check-now";
 import { NoSources, RuleEditor, SourceEditor } from "./rule-editor";
 import { SharedDevices } from "./shared-devices";
@@ -42,6 +43,8 @@ type BlocklistSource = {
   lastRefreshAt?: string;
 };
 
+const TABS = ["matches", "anomalies", "devices", "sources", "rules"] as const;
+
 /**
  * Risk review.
  *
@@ -54,7 +57,7 @@ type BlocklistSource = {
  */
 export function RiskReview() {
   const translate = useTranslations("admin.risk");
-  const [tab, setTab] = useState("matches");
+  const [tab, setTab] = useLinkedTab(TABS, "matches");
   const { mutate } = useSWRConfig();
 
   return (

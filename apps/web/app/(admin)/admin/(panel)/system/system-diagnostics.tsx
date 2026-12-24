@@ -7,7 +7,6 @@ import { Skeleton } from "@omniflow/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@omniflow/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@omniflow/ui/tabs";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 import useSWR from "swr";
 
 import { CustomerChip } from "@/components/admin/customer-chip";
@@ -25,7 +24,11 @@ import {
   type WebhookEvent,
 } from "@/lib/operations";
 import { useSession } from "@/lib/session";
+import { useLinkedTab } from "@/lib/use-linked-tab";
 import { HealthPanel } from "./health-panel";
+import { Queues } from "./queues";
+
+const TABS = ["health", "queues", "jobs", "webhooks", "drift", "outbox"] as const;
 
 type OutboxEntry = { id: string; topic: string; occurredAt: string; ageSeconds: number };
 
@@ -47,7 +50,7 @@ type Drift = {
  */
 export function SystemDiagnostics() {
   const translate = useTranslations("admin.system");
-  const [tab, setTab] = useState("health");
+  const [tab, setTab] = useLinkedTab(TABS, "health");
 
   return (
     <div className="flex flex-col gap-5">
@@ -55,6 +58,7 @@ export function SystemDiagnostics() {
       <Tabs onValueChange={setTab} value={tab}>
         <TabsList>
           <TabsTrigger value="health">{translate("tabs.health")}</TabsTrigger>
+          <TabsTrigger value="queues">{translate("tabs.queues")}</TabsTrigger>
           <TabsTrigger value="jobs">{translate("tabs.jobs")}</TabsTrigger>
           <TabsTrigger value="webhooks">{translate("tabs.webhooks")}</TabsTrigger>
           <TabsTrigger value="drift">{translate("tabs.drift")}</TabsTrigger>
@@ -62,6 +66,9 @@ export function SystemDiagnostics() {
         </TabsList>
         <TabsContent value="health">
           <HealthPanel active={tab === "health"} />
+        </TabsContent>
+        <TabsContent value="queues">
+          <Queues active={tab === "queues"} />
         </TabsContent>
         <TabsContent value="jobs">
           <Jobs active={tab === "jobs"} />

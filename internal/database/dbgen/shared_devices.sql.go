@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countOpenSharedDevices = `-- name: CountOpenSharedDevices :one
+SELECT count(*)::bigint FROM shared_devices WHERE status = 'open'
+`
+
+func (q *Queries) CountOpenSharedDevices(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenSharedDevices)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const dropUnsharedDevices = `-- name: DropUnsharedDevices :execrows
 DELETE FROM shared_devices d
 WHERE (SELECT count(*) FROM device_sightings s WHERE s.device_handle = d.device_handle) < 2
