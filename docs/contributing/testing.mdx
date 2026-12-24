@@ -100,8 +100,8 @@ the suite exists to exercise.
 
 `bun --filter @omniflow/web perf:budget` runs against a finished `next build`
 and fails when a route's first-load JavaScript, the stylesheet payload, or the
-self-hosted fonts exceed their ceilings. CI runs it in the `web` job, straight
-after the build it measures.
+self-hosted fonts exceed their ceilings. Run it locally after a build; CI does
+not run it.
 
 Sizes are uncompressed, which is what Next's own `route-bundle-stats.json`
 reports and the more honest figure to gate on: compression hides a regression

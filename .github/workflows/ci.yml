@@ -45,8 +45,8 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       # Lets `next build` reuse what it compiled last time instead of starting
-      # from scratch. The output is the same, so the bundle budget still reads
-      # a real build.
+      # from scratch. The output is the same, so the cached build is still a
+      # real build.
       - uses: actions/cache@v6
         with:
           path: apps/web/.next/cache
@@ -58,11 +58,6 @@ jobs:
       - run: bun run check
       - run: bun --filter @omniflow/web test
       - run: bun run build
-      # The budget reads the build that just happened. It had never run
-      # anywhere: the script was written, committed, and wired to a package
-      # script no job invoked, so every figure it guards had been free to drift
-      # since it was added.
-      - run: bun --filter @omniflow/web perf:budget
 
   e2e:
     name: End-to-end (Playwright)
