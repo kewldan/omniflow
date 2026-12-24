@@ -174,11 +174,25 @@ func retryableDelivery(code string) bool {
 	return retryable
 }
 
+// messageNotModified reports Telegram's answer when an edit left the message
+// exactly as it was. The customer already sees the intended screen.
+func messageNotModified(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "message is not modified")
+}
+
+// harmlessTelegramError reports a Telegram refusal caused by the chat state
+// rather than a bot malfunction: the customer blocked the bot, deleted their
+// account or never started it, or an edit changed nothing. These are expected
+// answers, not errors for the operator journal or failed update counters.
+func harmlessTelegramError(err error) bool {
+	return err != nil && (messageNotModified(err) || chatClosed(err))
+}
+
 // Edit replaces the content of an existing message, tolerating Telegram's
 // "message is not modified" response, which is not an error for the customer.
 func (sender *Sender) Edit(ctx context.Context, chatID int64, messageID int, view View) error {
 	_, err := sender.client.EditMessageText(ctx, editParams(chatID, messageID, view))
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "message is not modified") {
+	if messageNotModified(err) {
 		return nil
 	}
 	return err

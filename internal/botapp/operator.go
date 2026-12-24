@@ -58,7 +58,7 @@ func (app *App) HandleOps(ctx context.Context, client *telegram.Bot, update *mod
 		return
 	}
 	view := app.operatorPanel(ctx)
-	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil {
+	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil && !harmlessTelegramError(err) {
 		app.logError(ctx, "operator panel delivery failed", "error", err)
 	}
 }

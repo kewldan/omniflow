@@ -397,7 +397,7 @@ func (app *App) HandleStart(ctx context.Context, client *telegram.Bot, update *m
 		// before the menu.
 		app.sendWelcome(ctx, client, message.Chat.ID, message.From, locale)
 	}
-	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil {
+	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil && !harmlessTelegramError(err) {
 		app.withCorrelation(update).Error("telegram view send failed", "view", routeHome, "error", err)
 	}
 	if !app.termsBlocked(ctx, message.From) {
@@ -448,7 +448,7 @@ func (app *App) handleStartCoupon(ctx context.Context, client *telegram.Bot, upd
 		return
 	}
 	view := app.SubmitGiftCode(ctx, session, code)
-	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil {
+	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil && !harmlessTelegramError(err) {
 		app.withCorrelation(update).Error("telegram view send failed", "view", "coupon", "error", err)
 	}
 }
@@ -547,7 +547,7 @@ func (app *App) handleStartPayment(ctx context.Context, client *telegram.Bot, up
 		}
 	}
 	view := app.orderScreen(ctx, session, order.ID)
-	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil {
+	if _, err := client.SendMessage(ctx, sendParams(message.Chat.ID, view)); err != nil && !harmlessTelegramError(err) {
 		logger.Error("telegram view send failed", "view", "order", "error", err)
 	}
 }
@@ -1083,7 +1083,7 @@ func (app *App) HandleCallback(ctx context.Context, client *telegram.Bot, update
 		app.logger.Debug("telegram loading state edit failed", "error", err)
 	}
 	view := app.loadView(ctx, query.From.ID, locale, route)
-	if _, err := client.EditMessageText(ctx, editParams(message.Chat.ID, message.ID, view)); err != nil {
+	if _, err := client.EditMessageText(ctx, editParams(message.Chat.ID, message.ID, view)); err != nil && !harmlessTelegramError(err) {
 		app.withCorrelation(update).Error("telegram view edit failed", "view", route, "error", err)
 	}
 }
@@ -1185,7 +1185,7 @@ func (app *App) handleAction(ctx context.Context, client *telegram.Bot, query *m
 		app.logError(ctx, "telegram action failed", "action", parts[0], "error", err)
 		view = actionErrorView(locale)
 	}
-	if _, editErr := client.EditMessageText(ctx, editParams(chatID, messageID, view)); editErr != nil {
+	if _, editErr := client.EditMessageText(ctx, editParams(chatID, messageID, view)); editErr != nil && !harmlessTelegramError(editErr) {
 		app.logError(ctx, "telegram action view edit failed", "error", editErr)
 	}
 }
