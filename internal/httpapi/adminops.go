@@ -1731,6 +1731,7 @@ func (handlers *AdminHandlers) searchSharedDevices(writer http.ResponseWriter, r
 		Status:      query(request, "status"),
 		CustomerID:  query(request, "customerId"),
 		MinAccounts: queryInt(request, "minAccounts"),
+		Doubtful:    query(request, "attention") == "true",
 		Cursor:      query(request, "cursor"),
 		PageSize:    queryInt(request, "pageSize"),
 	})

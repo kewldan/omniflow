@@ -3905,6 +3905,66 @@ func (e PanelSearchResultsHints) Valid() bool {
 	}
 }
 
+// Defines values for PanelSharedDeviceSignalCode.
+const (
+	PanelSharedDeviceSignalCodeAccounts        PanelSharedDeviceSignalCode = "accounts"
+	PanelSharedDeviceSignalCodeBannedBefore    PanelSharedDeviceSignalCode = "banned_before"
+	PanelSharedDeviceSignalCodeBannedElsewhere PanelSharedDeviceSignalCode = "banned_elsewhere"
+	PanelSharedDeviceSignalCodeBlocklisted     PanelSharedDeviceSignalCode = "blocklisted"
+	PanelSharedDeviceSignalCodeChargebacks     PanelSharedDeviceSignalCode = "chargebacks"
+	PanelSharedDeviceSignalCodeEverybodyPays   PanelSharedDeviceSignalCode = "everybody_pays"
+	PanelSharedDeviceSignalCodeInvites         PanelSharedDeviceSignalCode = "invites"
+	PanelSharedDeviceSignalCodeLegitimate      PanelSharedDeviceSignalCode = "legitimate"
+	PanelSharedDeviceSignalCodeNobodyPaid      PanelSharedDeviceSignalCode = "nobody_paid"
+	PanelSharedDeviceSignalCodePayers          PanelSharedDeviceSignalCode = "payers"
+	PanelSharedDeviceSignalCodeRejectedInvites PanelSharedDeviceSignalCode = "rejected_invites"
+	PanelSharedDeviceSignalCodeRelay           PanelSharedDeviceSignalCode = "relay"
+	PanelSharedDeviceSignalCodeSameDevices     PanelSharedDeviceSignalCode = "same_devices"
+	PanelSharedDeviceSignalCodeSuspended       PanelSharedDeviceSignalCode = "suspended"
+	PanelSharedDeviceSignalCodeTrials          PanelSharedDeviceSignalCode = "trials"
+	PanelSharedDeviceSignalCodeUsedTogether    PanelSharedDeviceSignalCode = "used_together"
+)
+
+// Valid indicates whether the value is a known member of the PanelSharedDeviceSignalCode enum.
+func (e PanelSharedDeviceSignalCode) Valid() bool {
+	switch e {
+	case PanelSharedDeviceSignalCodeAccounts:
+		return true
+	case PanelSharedDeviceSignalCodeBannedBefore:
+		return true
+	case PanelSharedDeviceSignalCodeBannedElsewhere:
+		return true
+	case PanelSharedDeviceSignalCodeBlocklisted:
+		return true
+	case PanelSharedDeviceSignalCodeChargebacks:
+		return true
+	case PanelSharedDeviceSignalCodeEverybodyPays:
+		return true
+	case PanelSharedDeviceSignalCodeInvites:
+		return true
+	case PanelSharedDeviceSignalCodeLegitimate:
+		return true
+	case PanelSharedDeviceSignalCodeNobodyPaid:
+		return true
+	case PanelSharedDeviceSignalCodePayers:
+		return true
+	case PanelSharedDeviceSignalCodeRejectedInvites:
+		return true
+	case PanelSharedDeviceSignalCodeRelay:
+		return true
+	case PanelSharedDeviceSignalCodeSameDevices:
+		return true
+	case PanelSharedDeviceSignalCodeSuspended:
+		return true
+	case PanelSharedDeviceSignalCodeTrials:
+		return true
+	case PanelSharedDeviceSignalCodeUsedTogether:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PanelSharedDeviceStatus.
 const (
 	PanelSharedDeviceStatusConfirmed  PanelSharedDeviceStatus = "confirmed"
@@ -11477,18 +11537,27 @@ type PanelSharedDevice struct {
 	DetectedAt time.Time                  `json:"detectedAt"`
 
 	// Handle Digest of the hardware ID; the same handle the customer's device list uses.
-	Handle        string    `json:"handle"`
-	LastSeenAt    time.Time `json:"lastSeenAt"`
-	Platform      *string   `json:"platform,omitempty"`
-	ReferralPairs int       `json:"referralPairs"`
-	ReviewReason  *string   `json:"reviewReason,omitempty"`
+	Handle     string    `json:"handle"`
+	LastSeenAt time.Time `json:"lastSeenAt"`
+
+	// NeedsAttention The device is open and its trust factor is under 50.
+	NeedsAttention bool    `json:"needsAttention"`
+	Platform       *string `json:"platform,omitempty"`
+	ReferralPairs  int     `json:"referralPairs"`
+	ReviewReason   *string `json:"reviewReason,omitempty"`
 
 	// ReviewedAccounts How many accounts the latest verdict covered; fewer than `accounts` on a reopened device.
-	ReviewedAccounts *int                    `json:"reviewedAccounts,omitempty"`
-	ReviewedAt       *time.Time              `json:"reviewedAt,omitempty"`
-	ReviewedBy       *openapi_types.UUID     `json:"reviewedBy,omitempty"`
-	Status           PanelSharedDeviceStatus `json:"status"`
-	TrialAccounts    int                     `json:"trialAccounts"`
+	ReviewedAccounts *int                `json:"reviewedAccounts,omitempty"`
+	ReviewedAt       *time.Time          `json:"reviewedAt,omitempty"`
+	ReviewedBy       *openapi_types.UUID `json:"reviewedBy,omitempty"`
+
+	// Signals What the trust factor is made of, heaviest first.
+	Signals       []PanelSharedDeviceSignal `json:"signals"`
+	Status        PanelSharedDeviceStatus   `json:"status"`
+	TrialAccounts int                       `json:"trialAccounts"`
+
+	// Trust Trust factor: 100 is nothing against the device, 0 is one person with several accounts by every sign.
+	Trust int `json:"trust"`
 }
 
 // PanelSharedDeviceAccount defines model for PanelSharedDeviceAccount.
@@ -11507,6 +11576,18 @@ type PanelSharedDevicePage struct {
 	Items      *[]PanelSharedDevice `json:"items"`
 	NextCursor *string              `json:"nextCursor,omitempty"`
 }
+
+// PanelSharedDeviceSignal defines model for PanelSharedDeviceSignal.
+type PanelSharedDeviceSignal struct {
+	Code  PanelSharedDeviceSignalCode `json:"code"`
+	Count int                         `json:"count"`
+
+	// Points What the signal adds to the trust factor; negative when it takes away.
+	Points int `json:"points"`
+}
+
+// PanelSharedDeviceSignalCode defines model for PanelSharedDeviceSignal.Code.
+type PanelSharedDeviceSignalCode string
 
 // PanelSharedDeviceStatus defines model for PanelSharedDeviceStatus.
 type PanelSharedDeviceStatus string
@@ -15226,6 +15307,9 @@ type SearchPanelSharedDevicesParams struct {
 
 	// MinAccounts Only devices with at least this many customers.
 	MinAccounts *int `form:"minAccounts,omitempty" json:"minAccounts,omitempty"`
+
+	// Attention Only devices whose trust factor is under 50, the ones an operator should look at.
+	Attention *bool `form:"attention,omitempty" json:"attention,omitempty"`
 }
 
 // BanPanelSharedDeviceJSONBody defines parameters for BanPanelSharedDevice.
@@ -35866,6 +35950,19 @@ func (siw *ServerInterfaceWrapper) SearchPanelSharedDevices(w http.ResponseWrite
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minAccounts"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minAccounts", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "attention" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attention", r.URL.Query(), &params.Attention, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attention"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attention", Err: err})
 		}
 		return
 	}

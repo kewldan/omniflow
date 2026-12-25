@@ -5408,11 +5408,14 @@ CREATE TABLE public.shared_devices (
     review_reason text,
     reviewed_by uuid,
     reviewed_at timestamp with time zone,
+    trust_score integer DEFAULT 100 NOT NULL,
+    trust_signals jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT shared_devices_accounts_check CHECK ((accounts >= 2)),
     CONSTRAINT shared_devices_counts_check CHECK (((trial_accounts >= 0) AND (referral_pairs >= 0))),
     CONSTRAINT shared_devices_reason_check CHECK (((review_reason IS NULL) OR ((char_length(review_reason) >= 1) AND (char_length(review_reason) <= 400)))),
     CONSTRAINT shared_devices_review_check CHECK (((status = 'open'::text) OR ((review_reason IS NOT NULL) AND (reviewed_at IS NOT NULL) AND (reviewed_accounts IS NOT NULL)))),
-    CONSTRAINT shared_devices_status_check CHECK ((status = ANY (ARRAY['open'::text, 'legitimate'::text, 'confirmed'::text])))
+    CONSTRAINT shared_devices_status_check CHECK ((status = ANY (ARRAY['open'::text, 'legitimate'::text, 'confirmed'::text]))),
+    CONSTRAINT shared_devices_trust_check CHECK (((trust_score >= 0) AND (trust_score <= 100)))
 );
 
 
@@ -10207,7 +10210,7 @@ CREATE INDEX self_employed_receipts_due_idx ON public.self_employed_receipts USI
 -- Name: shared_devices_queue; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX shared_devices_queue ON public.shared_devices USING btree (status, last_seen_at DESC, device_handle);
+CREATE INDEX shared_devices_queue ON public.shared_devices USING btree (status, trust_score, last_seen_at DESC, device_handle DESC);
 
 
 --

@@ -332,6 +332,7 @@ type Querier interface {
 	CountCannedResponseUse(ctx context.Context, responseID pgtype.UUID) error
 	CountCustomerLegacyRecords(ctx context.Context, userID pgtype.UUID) ([]CountCustomerLegacyRecordsRow, error)
 	CountDormantCustomers(ctx context.Context) (int64, error)
+	CountDoubtfulSharedDevices(ctx context.Context, trustBelow int32) (int64, error)
 	CountDunningAttemptsForCycle(ctx context.Context, cycleKey string) (int64, error)
 	CountGiftsByStatus(ctx context.Context) ([]CountGiftsByStatusRow, error)
 	// ---------------------------------------------------------------------------
@@ -342,7 +343,6 @@ type Querier interface {
 	CountNotificationDeliveries(ctx context.Context, arg CountNotificationDeliveriesParams) (int64, error)
 	CountOpenAnomalySignals(ctx context.Context) (int64, error)
 	CountOpenBlocklistMatches(ctx context.Context) (int64, error)
-	CountOpenSharedDevices(ctx context.Context) (int64, error)
 	// Orders still waiting for money against a subscription. Closing it under
 	// them would leave a payment with nowhere to land.
 	CountOpenSubscriptionOrders(ctx context.Context, subscriptionID pgtype.UUID) (int32, error)
@@ -1548,6 +1548,8 @@ type Querier interface {
 	// Dormant customers whose dormancy has lasted the configured number of days
 	// and who are still untouched: no activity since they were marked.
 	ListDormantForDeletion(ctx context.Context, arg ListDormantForDeletionParams) ([]pgtype.UUID, error)
+	// Open devices an operator should look at: the trust factor is under the bar.
+	ListDoubtfulSharedDeviceHandles(ctx context.Context, trustBelow int32) ([]string, error)
 	ListDueBlocklistSources(ctx context.Context, pageSize int32) ([]BlocklistSource, error)
 	ListDueCampaigns(ctx context.Context, pageSize int32) ([]Campaign, error)
 	ListDueDunningAttempts(ctx context.Context, pageSize int32) ([]DunningAttempt, error)
@@ -1699,7 +1701,6 @@ type Querier interface {
 	// A renewal must not be charged again while one of these is outstanding: the
 	// provider may still settle it, and a second charge would take the money twice.
 	ListOpenIntentsForOrder(ctx context.Context, orderID pgtype.UUID) ([]PaymentIntent, error)
-	ListOpenSharedDeviceHandles(ctx context.Context) ([]string, error)
 	// Every cost whose span touches the window.
 	ListOperatingCosts(ctx context.Context, arg ListOperatingCostsParams) ([]ListOperatingCostsRow, error)
 	ListOperatorTopics(ctx context.Context) ([]OperatorTopic, error)
@@ -1822,6 +1823,8 @@ type Querier interface {
 	// took a trial, and who invited whom on the same device.
 	ListSharedDeviceAccounts(ctx context.Context, handles []string) ([]ListSharedDeviceAccountsRow, error)
 	ListSharedDeviceCustomers(ctx context.Context, deviceHandle string) ([]pgtype.UUID, error)
+	// Everything the trust factor weighs, one row per customer on a shared device.
+	ListSharedDeviceFacts(ctx context.Context) ([]ListSharedDeviceFactsRow, error)
 	ListSquadGrantsForSubscription(ctx context.Context, subscriptionID pgtype.UUID) ([]SquadAccessGrant, error)
 	// Operations that should have run by now and have not: a settlement whose
 	// process could not insert the job, or a job the queue discarded after its
@@ -2862,6 +2865,7 @@ type Querier interface {
 	// ---------------------------------------------------------------------------
 	// The review queue: pairs a person may need to look at, newest first.
 	SearchReferralAttributions(ctx context.Context, arg SearchReferralAttributionsParams) ([]SearchReferralAttributionsRow, error)
+	// Least trusted first, then the most recently used.
 	SearchSharedDevices(ctx context.Context, arg SearchSharedDevicesParams) ([]SharedDevice, error)
 	// ---------------------------------------------------------------------------
 	// Ticket queue view
@@ -2963,6 +2967,9 @@ type Querier interface {
 	SetProviderRecurring(ctx context.Context, arg SetProviderRecurringParams) (PaymentProviderSetting, error)
 	SetReferralReviewState(ctx context.Context, arg SetReferralReviewStateParams) (ReferralAttribution, error)
 	SetRemnawaveCloseMode(ctx context.Context, remnawaveCloseMode string) (SubscriptionPolicy, error)
+	// Stores what the scan computed; a device whose score did not move is left
+	// alone.
+	SetSharedDeviceTrust(ctx context.Context, arg SetSharedDeviceTrustParams) (int64, error)
 	SetSupportTicketPriority(ctx context.Context, arg SetSupportTicketPriorityParams) (SupportTicket, error)
 	// Resolution and reopening are recorded rather than inferred.
 	//

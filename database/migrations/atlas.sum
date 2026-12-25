@@ -1,4 +1,4 @@
-h1:lwByroNKZSyo2LjmFqNzLuaHZaqXTH9KUNezzRa5dN8=
+h1:sWZnfXFE15KsvArGNoorsDR1vNZr5GWxw4+WtKbzRzU=
 20261120000000_baseline.sql h1:xcYk9mdv44B3O0TRxq3RP+hXxJ2VeeOilGnwKO251mQ=
 20261120010000_river_schema_v8.sql h1:AfdQpxaviEf8asJ5gyLmMVZr+zMYaWEw+o/vE8CMj7A=
 20261120020000_customer_email_signin.sql h1:PrCKaTaDm5ggof8aqRooMbqOXEHML5fwq1TF877zQa8=
@@ -110,3 +110,4 @@ h1:lwByroNKZSyo2LjmFqNzLuaHZaqXTH9KUNezzRa5dN8=
 20261130020000_server_notification_kind.sql h1:faDMWaRypstj7FkjZxrlCt3WZTccCyN5/zPR/SyQne0=
 20261207100000_drop_quiet_reconciles.sql h1:oUpy0eY6YtFl8Sc+oRU4shVIc/YO7UkUTC2YeZiee4g=
 20261224100000_goods_delivery_confirmation.sql h1:m9rdr2TohgHDEFiihsbLlS+GtlIZQJ7Nv1WmVqVVJ6Y=
+20261225100000_shared_device_trust.sql h1:AbsdzoHAga6fXkDegnGSzjQ751DdO5wnB2AuA+OS++4=

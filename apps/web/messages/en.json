@@ -1865,10 +1865,11 @@
         "failed": "The check could not be run."
       },
       "sharedDevices": {
-        "explainer": "Devices that connected through subscriptions of two or more customers. A family on one tablet looks the same as a second account, so decide by looking: \"Legitimate\" stops the device refusing trials and holding referrals, \"Ban\" suspends the accounts you pick.",
+        "explainer": "Devices that connected through subscriptions of two or more customers. Two accounts on one phone are usually a family, so each device has a trust factor from everything known about its accounts, and only those under 50 ask for a decision. \"Legitimate\" stops the device refusing trials and holding referrals, \"Ban\" suspends the accounts you pick.",
         "statusFilter": "Status",
         "status": {
-          "open": "Waiting for review",
+          "attention": "Need attention",
+          "open": "All waiting for review",
           "legitimate": "Legitimate",
           "confirmed": "Banned"
         },
@@ -1876,18 +1877,11 @@
         "emptyDescription": "No device has connected through more than one customer here. The worker checks every few hours.",
         "failed": "Shared devices could not be loaded",
         "accounts": "{count, plural, one {# account} other {# accounts}} on one device",
-        "trials": "{count, plural, one {# trial} other {# trials}}",
-        "referrals": "{count, plural, one {# invite on the device} other {# invites on the device}}",
         "trial": "Took a trial",
         "invited": "Invited from this device",
         "reopened": "Reopened: the earlier verdict covered {accounts} accounts — \"{reason}\"",
         "verdict": "Verdict: \"{reason}\"",
         "legitimate": "Legitimate",
-        "sizeFilter": "Accounts on the device",
-        "size": {
-          "2": "Any number of accounts",
-          "3": "More than 2 accounts"
-        },
         "bannedFor": "Banned: {reason}",
         "ban": {
           "open": "Ban",
@@ -1895,6 +1889,28 @@
           "description": "The chosen accounts are suspended with this reason. The first account seen on the device is left out to begin with; change that if the evidence says otherwise.",
           "firstSeen": "first on the device",
           "done": "{count, plural, one {# account banned} other {# accounts banned}}"
+        },
+        "trust": "Trust {score} of 100",
+        "why": "What the trust factor is made of",
+        "emptyAttention": "Nothing needs attention",
+        "emptyAttentionDescription": "Every shared device has a trust factor of 50 or more. They are listed under \"All waiting for review\".",
+        "signal": {
+          "accounts": "{count, plural, one {# account} other {# accounts}}",
+          "trials": "{count, plural, one {# trial} other {# trials}}",
+          "invites": "{count, plural, one {# invite between them} other {# invites between them}}",
+          "nobody_paid": "Nobody paid",
+          "relay": "One began when another ended",
+          "same_devices": "{count, plural, one {Together on # more device} other {Together on # more devices}}",
+          "suspended": "{count, plural, one {# account suspended} other {# accounts suspended}}",
+          "banned_before": "Banned here before",
+          "banned_elsewhere": "{count, plural, one {# account from a banned device} other {# accounts from banned devices}}",
+          "blocklisted": "On a blocklist",
+          "chargebacks": "Chargeback",
+          "rejected_invites": "Rejected invite",
+          "payers": "One of them pays",
+          "everybody_pays": "Everybody pays",
+          "used_together": "Used at the same time",
+          "legitimate": "Cleared on another device"
         }
       },
       "allowTitle": "Allow this customer",

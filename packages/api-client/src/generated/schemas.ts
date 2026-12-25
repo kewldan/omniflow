@@ -9933,7 +9933,7 @@ export const ReviewPanelAnomalyResponse = zod.object({
 });
 
 /**
- * Requires risk.read. Devices that connected through subscriptions of two or more customers, found by the worker's `shared_device_scan` from the HWID list Remnawave keeps. A device is named only by its handle, a digest of the hardware ID; the hardware ID is never stored. Each item lists the customers on the device, which of them took a trial, and who invited whom on it. With `customerId`, only devices that customer is on.
+ * Requires risk.read. Devices that connected through subscriptions of two or more customers, found by the worker's `shared_device_scan` from the HWID list Remnawave keeps. A device is named only by its handle, a digest of the hardware ID; the hardware ID is never stored. Each item lists the customers on the device, which of them took a trial, and who invited whom on it, plus a trust factor from 0 to 100 and the signals it is made of. The least trusted devices come first. With `customerId`, only devices that customer is on.
  */
 export const searchPanelSharedDevicesQueryPageSizeDefault = 100;
 export const searchPanelSharedDevicesQueryPageSizeMax = 500;
@@ -9954,6 +9954,10 @@ export const SearchPanelSharedDevicesQueryParams = zod.object({
     .min(searchPanelSharedDevicesQueryMinAccountsMin)
     .optional()
     .describe("Only devices with at least this many customers."),
+  attention: zod
+    .boolean()
+    .optional()
+    .describe("Only devices whose trust factor is under 50, the ones an operator should look at."),
 });
 
 export const searchPanelSharedDevicesResponseItemsItemAccountsMin = 2;
@@ -9961,6 +9965,9 @@ export const searchPanelSharedDevicesResponseItemsItemAccountsMin = 2;
 export const searchPanelSharedDevicesResponseItemsItemTrialAccountsMin = 0;
 
 export const searchPanelSharedDevicesResponseItemsItemReferralPairsMin = 0;
+
+export const searchPanelSharedDevicesResponseItemsItemTrustMin = 0;
+export const searchPanelSharedDevicesResponseItemsItemTrustMax = 100;
 
 export const SearchPanelSharedDevicesResponse = zod.object({
   items: zod
@@ -9973,6 +9980,44 @@ export const SearchPanelSharedDevicesResponse = zod.object({
         accounts: zod.int().min(searchPanelSharedDevicesResponseItemsItemAccountsMin),
         trialAccounts: zod.int().min(searchPanelSharedDevicesResponseItemsItemTrialAccountsMin),
         referralPairs: zod.int().min(searchPanelSharedDevicesResponseItemsItemReferralPairsMin),
+        trust: zod
+          .int()
+          .min(searchPanelSharedDevicesResponseItemsItemTrustMin)
+          .max(searchPanelSharedDevicesResponseItemsItemTrustMax)
+          .describe(
+            "Trust factor: 100 is nothing against the device, 0 is one person with several accounts by every sign.",
+          ),
+        signals: zod
+          .array(
+            zod.object({
+              code: zod.enum([
+                "accounts",
+                "trials",
+                "invites",
+                "nobody_paid",
+                "relay",
+                "same_devices",
+                "suspended",
+                "banned_before",
+                "banned_elsewhere",
+                "blocklisted",
+                "chargebacks",
+                "rejected_invites",
+                "payers",
+                "everybody_pays",
+                "used_together",
+                "legitimate",
+              ]),
+              count: zod.int(),
+              points: zod
+                .int()
+                .describe("What the signal adds to the trust factor; negative when it takes away."),
+            }),
+          )
+          .describe("What the trust factor is made of, heaviest first."),
+        needsAttention: zod
+          .boolean()
+          .describe("The device is open and its trust factor is under 50."),
         status: zod.enum(["open", "legitimate", "confirmed"]),
         detectedAt: zod.iso.datetime({ offset: true }),
         lastSeenAt: zod.iso.datetime({ offset: true }),
@@ -10030,6 +10075,9 @@ export const reviewPanelSharedDeviceResponseTrialAccountsMin = 0;
 
 export const reviewPanelSharedDeviceResponseReferralPairsMin = 0;
 
+export const reviewPanelSharedDeviceResponseTrustMin = 0;
+export const reviewPanelSharedDeviceResponseTrustMax = 100;
+
 export const ReviewPanelSharedDeviceResponse = zod.object({
   handle: zod
     .string()
@@ -10038,6 +10086,42 @@ export const ReviewPanelSharedDeviceResponse = zod.object({
   accounts: zod.int().min(reviewPanelSharedDeviceResponseAccountsMin),
   trialAccounts: zod.int().min(reviewPanelSharedDeviceResponseTrialAccountsMin),
   referralPairs: zod.int().min(reviewPanelSharedDeviceResponseReferralPairsMin),
+  trust: zod
+    .int()
+    .min(reviewPanelSharedDeviceResponseTrustMin)
+    .max(reviewPanelSharedDeviceResponseTrustMax)
+    .describe(
+      "Trust factor: 100 is nothing against the device, 0 is one person with several accounts by every sign.",
+    ),
+  signals: zod
+    .array(
+      zod.object({
+        code: zod.enum([
+          "accounts",
+          "trials",
+          "invites",
+          "nobody_paid",
+          "relay",
+          "same_devices",
+          "suspended",
+          "banned_before",
+          "banned_elsewhere",
+          "blocklisted",
+          "chargebacks",
+          "rejected_invites",
+          "payers",
+          "everybody_pays",
+          "used_together",
+          "legitimate",
+        ]),
+        count: zod.int(),
+        points: zod
+          .int()
+          .describe("What the signal adds to the trust factor; negative when it takes away."),
+      }),
+    )
+    .describe("What the trust factor is made of, heaviest first."),
+  needsAttention: zod.boolean().describe("The device is open and its trust factor is under 50."),
   status: zod.enum(["open", "legitimate", "confirmed"]),
   detectedAt: zod.iso.datetime({ offset: true }),
   lastSeenAt: zod.iso.datetime({ offset: true }),
@@ -10096,6 +10180,9 @@ export const banPanelSharedDeviceResponseDeviceTrialAccountsMin = 0;
 
 export const banPanelSharedDeviceResponseDeviceReferralPairsMin = 0;
 
+export const banPanelSharedDeviceResponseDeviceTrustMin = 0;
+export const banPanelSharedDeviceResponseDeviceTrustMax = 100;
+
 export const BanPanelSharedDeviceResponse = zod.object({
   device: zod.object({
     handle: zod
@@ -10105,6 +10192,42 @@ export const BanPanelSharedDeviceResponse = zod.object({
     accounts: zod.int().min(banPanelSharedDeviceResponseDeviceAccountsMin),
     trialAccounts: zod.int().min(banPanelSharedDeviceResponseDeviceTrialAccountsMin),
     referralPairs: zod.int().min(banPanelSharedDeviceResponseDeviceReferralPairsMin),
+    trust: zod
+      .int()
+      .min(banPanelSharedDeviceResponseDeviceTrustMin)
+      .max(banPanelSharedDeviceResponseDeviceTrustMax)
+      .describe(
+        "Trust factor: 100 is nothing against the device, 0 is one person with several accounts by every sign.",
+      ),
+    signals: zod
+      .array(
+        zod.object({
+          code: zod.enum([
+            "accounts",
+            "trials",
+            "invites",
+            "nobody_paid",
+            "relay",
+            "same_devices",
+            "suspended",
+            "banned_before",
+            "banned_elsewhere",
+            "blocklisted",
+            "chargebacks",
+            "rejected_invites",
+            "payers",
+            "everybody_pays",
+            "used_together",
+            "legitimate",
+          ]),
+          count: zod.int(),
+          points: zod
+            .int()
+            .describe("What the signal adds to the trust factor; negative when it takes away."),
+        }),
+      )
+      .describe("What the trust factor is made of, heaviest first."),
+    needsAttention: zod.boolean().describe("The device is open and its trust factor is under 50."),
     status: zod.enum(["open", "legitimate", "confirmed"]),
     detectedAt: zod.iso.datetime({ offset: true }),
     lastSeenAt: zod.iso.datetime({ offset: true }),

@@ -1860,10 +1860,11 @@
         "failed": "无法执行检查。"
       },
       "sharedDevices": {
-        "explainer": "两个或更多客户的订阅曾通过同一设备连接。一家人共用一台平板与小号看起来一样，因此由人来判断：“合理”会让该设备不再拒绝试用、不再暂扣推荐奖励，“封禁”会封禁所选账号。",
+        "explainer": "两个或更多客户的订阅曾通过同一设备连接。同一手机上的两个账号多半是一家人，因此系统会根据账号的全部已知信息为每台设备计算信任分，只有低于 50 的才需要处理。“合理”会让该设备不再拒绝试用、不再暂扣推荐奖励，“封禁”会封禁所选账号。",
         "statusFilter": "状态",
         "status": {
-          "open": "待审核",
+          "attention": "需要关注",
+          "open": "全部待审核",
           "legitimate": "合理",
           "confirmed": "已封禁"
         },
@@ -1871,18 +1872,11 @@
         "emptyDescription": "没有设备通过多个客户的订阅连接。后台每隔几小时检查一次。",
         "failed": "无法加载共用设备",
         "accounts": "同一设备上有 {count} 个账号",
-        "trials": "{count} 次试用",
-        "referrals": "设备上有 {count} 次邀请",
         "trial": "已试用",
         "invited": "由此设备邀请",
         "reopened": "已重新打开：之前的判定涉及 {accounts} 个账号 — “{reason}”",
         "verdict": "判定：“{reason}”",
         "legitimate": "合理",
-        "sizeFilter": "设备上的账号数",
-        "size": {
-          "2": "任意账号数",
-          "3": "超过 2 个账号"
-        },
         "bannedFor": "已封禁：{reason}",
         "ban": {
           "open": "封禁",
@@ -1890,6 +1884,28 @@
           "description": "所选账号将以此理由被封禁。设备上最早出现的账号默认不勾选；如证据不同请自行调整。",
           "firstSeen": "设备上的第一个",
           "done": "已封禁 {count} 个账号"
+        },
+        "trust": "信任分 {score}/100",
+        "why": "信任分的构成",
+        "emptyAttention": "没有需要关注的设备",
+        "emptyAttentionDescription": "所有共用设备的信任分都在 50 或以上，可在“全部待审核”中查看。",
+        "signal": {
+          "accounts": "{count} 个账号",
+          "trials": "{count} 次试用",
+          "invites": "彼此邀请 {count} 次",
+          "nobody_paid": "无人付费",
+          "relay": "一个用完，另一个才注册",
+          "same_devices": "还共用另外 {count} 台设备",
+          "suspended": "{count} 个账号已封禁",
+          "banned_before": "此设备曾被封禁",
+          "banned_elsewhere": "{count} 个账号来自被封禁的设备",
+          "blocklisted": "在黑名单中",
+          "chargebacks": "有拒付",
+          "rejected_invites": "邀请曾被拒绝",
+          "payers": "其中一人付费",
+          "everybody_pays": "全部付费",
+          "used_together": "同时使用",
+          "legitimate": "已在其他设备上认定合理"
         }
       },
       "allowTitle": "放行该客户",

@@ -4894,6 +4894,35 @@ export const PanelSharedDeviceStatus = {
   confirmed: "confirmed",
 } as const;
 
+export type PanelSharedDeviceSignalCode =
+  (typeof PanelSharedDeviceSignalCode)[keyof typeof PanelSharedDeviceSignalCode];
+
+export const PanelSharedDeviceSignalCode = {
+  accounts: "accounts",
+  trials: "trials",
+  invites: "invites",
+  nobody_paid: "nobody_paid",
+  relay: "relay",
+  same_devices: "same_devices",
+  suspended: "suspended",
+  banned_before: "banned_before",
+  banned_elsewhere: "banned_elsewhere",
+  blocklisted: "blocklisted",
+  chargebacks: "chargebacks",
+  rejected_invites: "rejected_invites",
+  payers: "payers",
+  everybody_pays: "everybody_pays",
+  used_together: "used_together",
+  legitimate: "legitimate",
+} as const;
+
+export interface PanelSharedDeviceSignal {
+  code: PanelSharedDeviceSignalCode;
+  count: number;
+  /** What the signal adds to the trust factor; negative when it takes away. */
+  points: number;
+}
+
 export interface PanelSharedDeviceAccount {
   customerId: string;
   firstSeenAt: string;
@@ -4913,6 +4942,16 @@ export interface PanelSharedDevice {
   trialAccounts: number;
   /** @minimum 0 */
   referralPairs: number;
+  /**
+   * Trust factor: 100 is nothing against the device, 0 is one person with several accounts by every sign.
+   * @minimum 0
+   * @maximum 100
+   */
+  trust: number;
+  /** What the trust factor is made of, heaviest first. */
+  signals: PanelSharedDeviceSignal[];
+  /** The device is open and its trust factor is under 50. */
+  needsAttention: boolean;
   status: PanelSharedDeviceStatus;
   detectedAt: string;
   lastSeenAt: string;
@@ -8919,6 +8958,8 @@ export type SearchPanelSharedDevicesParams = {
    * @minimum 2
    */
   minAccounts?: number;
+  /** Only devices whose trust factor is under 50, the ones an operator should look at. */
+  attention?: boolean;
 };
 
 export type ReviewPanelSharedDeviceBodyStatus =
@@ -31777,7 +31818,7 @@ export const getSearchPanelSharedDevicesUrl = (params?: SearchPanelSharedDevices
 };
 
 /**
- * Requires risk.read. Devices that connected through subscriptions of two or more customers, found by the worker's `shared_device_scan` from the HWID list Remnawave keeps. A device is named only by its handle, a digest of the hardware ID; the hardware ID is never stored. Each item lists the customers on the device, which of them took a trial, and who invited whom on it. With `customerId`, only devices that customer is on.
+ * Requires risk.read. Devices that connected through subscriptions of two or more customers, found by the worker's `shared_device_scan` from the HWID list Remnawave keeps. A device is named only by its handle, a digest of the hardware ID; the hardware ID is never stored. Each item lists the customers on the device, which of them took a trial, and who invited whom on it, plus a trust factor from 0 to 100 and the signals it is made of. The least trusted devices come first. With `customerId`, only devices that customer is on.
  */
 export const searchPanelSharedDevices = async (
   params?: SearchPanelSharedDevicesParams,

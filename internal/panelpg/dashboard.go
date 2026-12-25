@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/omniflow/omniflow/internal/database/dbgen"
+	"github.com/omniflow/omniflow/internal/devicetrust"
 )
 
 // Metric is one dashboard number together with everything needed to read it
@@ -300,7 +301,7 @@ func (service *Service) Dashboard(ctx context.Context, dashboardWindow time.Dura
 		return Dashboard{}, err
 	}
 
-	openDevices, err := queries.CountOpenSharedDevices(ctx)
+	openDevices, err := queries.CountDoubtfulSharedDevices(ctx, devicetrust.AttentionBelow)
 	if err != nil {
 		return Dashboard{}, err
 	}

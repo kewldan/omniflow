@@ -2828,6 +2828,8 @@ type SharedDevice struct {
 	ReviewReason     pgtype.Text        `json:"review_reason"`
 	ReviewedBy       pgtype.UUID        `json:"reviewed_by"`
 	ReviewedAt       pgtype.Timestamptz `json:"reviewed_at"`
+	TrustScore       int32              `json:"trust_score"`
+	TrustSignals     []byte             `json:"trust_signals"`
 }
 
 type SmartSubscriptionIcon struct {

@@ -82,6 +82,41 @@ SET accounts = EXCLUDED.accounts,
       ELSE shared_devices.status
     END;
 
+-- name: ListSharedDeviceFacts :many
+-- Everything the trust factor weighs, one row per customer on a shared device.
+SELECT d.device_handle, d.status, d.review_reason, s.user_id,
+  u.status AS user_status, u.created_at AS registered_at, s.first_seen_at, s.last_seen_at,
+  EXISTS (SELECT 1 FROM trial_claims c WHERE c.user_id = s.user_id) AS trial_claimed,
+  EXISTS (SELECT 1 FROM orders o
+    WHERE o.user_id = s.user_id AND o.paid_minor > o.refunded_minor) AS paid,
+  EXISTS (SELECT 1 FROM blocklist_matches m
+    WHERE m.user_id = s.user_id AND m.status <> 'allowed') AS blocklisted,
+  EXISTS (SELECT 1 FROM refunds r
+    JOIN payment_intents i ON i.id = r.payment_intent_id
+    JOIN orders o ON o.id = i.order_id
+    WHERE o.user_id = s.user_id AND r.status = 'succeeded'
+      AND r.idempotency_key LIKE 'provider_chargeback:%') AS charged_back,
+  a.referrer_user_id AS invited_by,
+  COALESCE(a.review_state = 'rejected', false)::boolean AS invite_rejected
+FROM shared_devices d
+JOIN device_sightings s ON s.device_handle = d.device_handle
+JOIN users u ON u.id = s.user_id
+LEFT JOIN referral_attributions a ON a.referred_user_id = s.user_id
+ORDER BY d.device_handle, s.first_seen_at, s.user_id;
+
+-- name: SetSharedDeviceTrust :execrows
+-- Stores what the scan computed; a device whose score did not move is left
+-- alone.
+UPDATE shared_devices d
+SET trust_score = scored.score, trust_signals = scored.signals::jsonb
+FROM (
+  SELECT unnest(sqlc.arg(handles)::text[]) AS handle,
+    unnest(sqlc.arg(scores)::integer[]) AS score,
+    unnest(sqlc.arg(signals)::text[]) AS signals
+) AS scored
+WHERE d.device_handle = scored.handle
+  AND (d.trust_score, d.trust_signals) IS DISTINCT FROM (scored.score, scored.signals::jsonb);
+
 -- name: DropUnsharedDevices :execrows
 -- A device left with fewer than two customers, because sightings were pruned
 -- or an account was deleted, is no longer shared.
@@ -111,17 +146,21 @@ ON CONFLICT (referred_user_id, code) DO NOTHING
 RETURNING referred_user_id;
 
 -- name: SearchSharedDevices :many
+-- Least trusted first, then the most recently used.
 SELECT * FROM shared_devices d
 WHERE (
-    sqlc.narg(cursor_last_seen_at)::timestamptz IS NULL
-    OR (d.last_seen_at, d.device_handle) < (sqlc.narg(cursor_last_seen_at)::timestamptz, sqlc.narg(cursor_handle)::text)
+    sqlc.narg(cursor_trust)::integer IS NULL
+    OR d.trust_score > sqlc.narg(cursor_trust)::integer
+    OR (d.trust_score = sqlc.narg(cursor_trust)::integer
+      AND (d.last_seen_at, d.device_handle) < (sqlc.narg(cursor_last_seen_at)::timestamptz, sqlc.narg(cursor_handle)::text))
   )
+  AND (sqlc.narg(trust_below)::integer IS NULL OR d.trust_score < sqlc.narg(trust_below))
   AND (sqlc.narg(status)::text IS NULL OR d.status = sqlc.narg(status))
   AND (sqlc.narg(min_accounts)::integer IS NULL OR d.accounts >= sqlc.narg(min_accounts))
   AND (sqlc.narg(user_id)::uuid IS NULL OR EXISTS (
     SELECT 1 FROM device_sightings s
     WHERE s.device_handle = d.device_handle AND s.user_id = sqlc.narg(user_id)))
-ORDER BY d.last_seen_at DESC, d.device_handle DESC
+ORDER BY d.trust_score, d.last_seen_at DESC, d.device_handle DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: ListSharedDeviceAccounts :many
@@ -152,8 +191,10 @@ SET status = sqlc.arg(status),
 WHERE device_handle = sqlc.arg(device_handle) AND status = 'open'
 RETURNING *;
 
--- name: ListOpenSharedDeviceHandles :many
-SELECT device_handle FROM shared_devices WHERE status = 'open';
+-- name: ListDoubtfulSharedDeviceHandles :many
+-- Open devices an operator should look at: the trust factor is under the bar.
+SELECT device_handle FROM shared_devices
+WHERE status = 'open' AND trust_score < sqlc.arg(trust_below);
 
 -- name: SetSuspensionEnd :exec
 -- When a suspension ends; null is a ban with no end.
@@ -169,5 +210,6 @@ LIMIT sqlc.arg(page_size);
 -- name: ListSharedDeviceCustomers :many
 SELECT user_id FROM device_sightings WHERE device_handle = $1;
 
--- name: CountOpenSharedDevices :one
-SELECT count(*)::bigint FROM shared_devices WHERE status = 'open';
+-- name: CountDoubtfulSharedDevices :one
+SELECT count(*)::bigint FROM shared_devices
+WHERE status = 'open' AND trust_score < sqlc.arg(trust_below);

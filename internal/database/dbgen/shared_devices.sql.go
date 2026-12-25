@@ -11,12 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countOpenSharedDevices = `-- name: CountOpenSharedDevices :one
-SELECT count(*)::bigint FROM shared_devices WHERE status = 'open'
+const countDoubtfulSharedDevices = `-- name: CountDoubtfulSharedDevices :one
+SELECT count(*)::bigint FROM shared_devices
+WHERE status = 'open' AND trust_score < $1
 `
 
-func (q *Queries) CountOpenSharedDevices(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countOpenSharedDevices)
+func (q *Queries) CountDoubtfulSharedDevices(ctx context.Context, trustBelow int32) (int64, error) {
+	row := q.db.QueryRow(ctx, countDoubtfulSharedDevices, trustBelow)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -81,7 +82,7 @@ func (q *Queries) FlagSharedDeviceReferrals(ctx context.Context) ([]pgtype.UUID,
 }
 
 const getSharedDevice = `-- name: GetSharedDevice :one
-SELECT device_handle, accounts, trial_accounts, referral_pairs, platform, detected_at, last_seen_at, status, reviewed_accounts, review_reason, reviewed_by, reviewed_at FROM shared_devices WHERE device_handle = $1
+SELECT device_handle, accounts, trial_accounts, referral_pairs, platform, detected_at, last_seen_at, status, reviewed_accounts, review_reason, reviewed_by, reviewed_at, trust_score, trust_signals FROM shared_devices WHERE device_handle = $1
 `
 
 func (q *Queries) GetSharedDevice(ctx context.Context, deviceHandle string) (SharedDevice, error) {
@@ -100,6 +101,8 @@ func (q *Queries) GetSharedDevice(ctx context.Context, deviceHandle string) (Sha
 		&i.ReviewReason,
 		&i.ReviewedBy,
 		&i.ReviewedAt,
+		&i.TrustScore,
+		&i.TrustSignals,
 	)
 	return i, err
 }
@@ -132,6 +135,32 @@ func (q *Queries) ListCustomersWithTelegramIDs(ctx context.Context, telegramIds 
 	return items, nil
 }
 
+const listDoubtfulSharedDeviceHandles = `-- name: ListDoubtfulSharedDeviceHandles :many
+SELECT device_handle FROM shared_devices
+WHERE status = 'open' AND trust_score < $1
+`
+
+// Open devices an operator should look at: the trust factor is under the bar.
+func (q *Queries) ListDoubtfulSharedDeviceHandles(ctx context.Context, trustBelow int32) ([]string, error) {
+	rows, err := q.db.Query(ctx, listDoubtfulSharedDeviceHandles, trustBelow)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var device_handle string
+		if err := rows.Scan(&device_handle); err != nil {
+			return nil, err
+		}
+		items = append(items, device_handle)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpiredSuspensions = `-- name: ListExpiredSuspensions :many
 SELECT id FROM users
 WHERE status = 'suspended' AND suspension_ends_at IS NOT NULL AND suspension_ends_at <= $1
@@ -157,30 +186,6 @@ func (q *Queries) ListExpiredSuspensions(ctx context.Context, arg ListExpiredSus
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listOpenSharedDeviceHandles = `-- name: ListOpenSharedDeviceHandles :many
-SELECT device_handle FROM shared_devices WHERE status = 'open'
-`
-
-func (q *Queries) ListOpenSharedDeviceHandles(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, listOpenSharedDeviceHandles)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var device_handle string
-		if err := rows.Scan(&device_handle); err != nil {
-			return nil, err
-		}
-		items = append(items, device_handle)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -255,6 +260,81 @@ func (q *Queries) ListSharedDeviceCustomers(ctx context.Context, deviceHandle st
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedDeviceFacts = `-- name: ListSharedDeviceFacts :many
+SELECT d.device_handle, d.status, d.review_reason, s.user_id,
+  u.status AS user_status, u.created_at AS registered_at, s.first_seen_at, s.last_seen_at,
+  EXISTS (SELECT 1 FROM trial_claims c WHERE c.user_id = s.user_id) AS trial_claimed,
+  EXISTS (SELECT 1 FROM orders o
+    WHERE o.user_id = s.user_id AND o.paid_minor > o.refunded_minor) AS paid,
+  EXISTS (SELECT 1 FROM blocklist_matches m
+    WHERE m.user_id = s.user_id AND m.status <> 'allowed') AS blocklisted,
+  EXISTS (SELECT 1 FROM refunds r
+    JOIN payment_intents i ON i.id = r.payment_intent_id
+    JOIN orders o ON o.id = i.order_id
+    WHERE o.user_id = s.user_id AND r.status = 'succeeded'
+      AND r.idempotency_key LIKE 'provider_chargeback:%') AS charged_back,
+  a.referrer_user_id AS invited_by,
+  COALESCE(a.review_state = 'rejected', false)::boolean AS invite_rejected
+FROM shared_devices d
+JOIN device_sightings s ON s.device_handle = d.device_handle
+JOIN users u ON u.id = s.user_id
+LEFT JOIN referral_attributions a ON a.referred_user_id = s.user_id
+ORDER BY d.device_handle, s.first_seen_at, s.user_id
+`
+
+type ListSharedDeviceFactsRow struct {
+	DeviceHandle   string             `json:"device_handle"`
+	Status         string             `json:"status"`
+	ReviewReason   pgtype.Text        `json:"review_reason"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	UserStatus     string             `json:"user_status"`
+	RegisteredAt   pgtype.Timestamptz `json:"registered_at"`
+	FirstSeenAt    pgtype.Timestamptz `json:"first_seen_at"`
+	LastSeenAt     pgtype.Timestamptz `json:"last_seen_at"`
+	TrialClaimed   bool               `json:"trial_claimed"`
+	Paid           bool               `json:"paid"`
+	Blocklisted    bool               `json:"blocklisted"`
+	ChargedBack    bool               `json:"charged_back"`
+	InvitedBy      pgtype.UUID        `json:"invited_by"`
+	InviteRejected bool               `json:"invite_rejected"`
+}
+
+// Everything the trust factor weighs, one row per customer on a shared device.
+func (q *Queries) ListSharedDeviceFacts(ctx context.Context) ([]ListSharedDeviceFactsRow, error) {
+	rows, err := q.db.Query(ctx, listSharedDeviceFacts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedDeviceFactsRow{}
+	for rows.Next() {
+		var i ListSharedDeviceFactsRow
+		if err := rows.Scan(
+			&i.DeviceHandle,
+			&i.Status,
+			&i.ReviewReason,
+			&i.UserID,
+			&i.UserStatus,
+			&i.RegisteredAt,
+			&i.FirstSeenAt,
+			&i.LastSeenAt,
+			&i.TrialClaimed,
+			&i.Paid,
+			&i.Blocklisted,
+			&i.ChargedBack,
+			&i.InvitedBy,
+			&i.InviteRejected,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -377,7 +457,7 @@ SET status = $1,
     reviewed_by = $3,
     reviewed_at = now()
 WHERE device_handle = $4 AND status = 'open'
-RETURNING device_handle, accounts, trial_accounts, referral_pairs, platform, detected_at, last_seen_at, status, reviewed_accounts, review_reason, reviewed_by, reviewed_at
+RETURNING device_handle, accounts, trial_accounts, referral_pairs, platform, detected_at, last_seen_at, status, reviewed_accounts, review_reason, reviewed_by, reviewed_at, trust_score, trust_signals
 `
 
 type ReviewSharedDeviceParams struct {
@@ -410,38 +490,48 @@ func (q *Queries) ReviewSharedDevice(ctx context.Context, arg ReviewSharedDevice
 		&i.ReviewReason,
 		&i.ReviewedBy,
 		&i.ReviewedAt,
+		&i.TrustScore,
+		&i.TrustSignals,
 	)
 	return i, err
 }
 
 const searchSharedDevices = `-- name: SearchSharedDevices :many
-SELECT device_handle, accounts, trial_accounts, referral_pairs, platform, detected_at, last_seen_at, status, reviewed_accounts, review_reason, reviewed_by, reviewed_at FROM shared_devices d
+SELECT device_handle, accounts, trial_accounts, referral_pairs, platform, detected_at, last_seen_at, status, reviewed_accounts, review_reason, reviewed_by, reviewed_at, trust_score, trust_signals FROM shared_devices d
 WHERE (
-    $1::timestamptz IS NULL
-    OR (d.last_seen_at, d.device_handle) < ($1::timestamptz, $2::text)
+    $1::integer IS NULL
+    OR d.trust_score > $1::integer
+    OR (d.trust_score = $1::integer
+      AND (d.last_seen_at, d.device_handle) < ($2::timestamptz, $3::text))
   )
-  AND ($3::text IS NULL OR d.status = $3)
-  AND ($4::integer IS NULL OR d.accounts >= $4)
-  AND ($5::uuid IS NULL OR EXISTS (
+  AND ($4::integer IS NULL OR d.trust_score < $4)
+  AND ($5::text IS NULL OR d.status = $5)
+  AND ($6::integer IS NULL OR d.accounts >= $6)
+  AND ($7::uuid IS NULL OR EXISTS (
     SELECT 1 FROM device_sightings s
-    WHERE s.device_handle = d.device_handle AND s.user_id = $5))
-ORDER BY d.last_seen_at DESC, d.device_handle DESC
-LIMIT $6
+    WHERE s.device_handle = d.device_handle AND s.user_id = $7))
+ORDER BY d.trust_score, d.last_seen_at DESC, d.device_handle DESC
+LIMIT $8
 `
 
 type SearchSharedDevicesParams struct {
+	CursorTrust      pgtype.Int4        `json:"cursor_trust"`
 	CursorLastSeenAt pgtype.Timestamptz `json:"cursor_last_seen_at"`
 	CursorHandle     pgtype.Text        `json:"cursor_handle"`
+	TrustBelow       pgtype.Int4        `json:"trust_below"`
 	Status           pgtype.Text        `json:"status"`
 	MinAccounts      pgtype.Int4        `json:"min_accounts"`
 	UserID           pgtype.UUID        `json:"user_id"`
 	PageSize         int32              `json:"page_size"`
 }
 
+// Least trusted first, then the most recently used.
 func (q *Queries) SearchSharedDevices(ctx context.Context, arg SearchSharedDevicesParams) ([]SharedDevice, error) {
 	rows, err := q.db.Query(ctx, searchSharedDevices,
+		arg.CursorTrust,
 		arg.CursorLastSeenAt,
 		arg.CursorHandle,
+		arg.TrustBelow,
 		arg.Status,
 		arg.MinAccounts,
 		arg.UserID,
@@ -467,6 +557,8 @@ func (q *Queries) SearchSharedDevices(ctx context.Context, arg SearchSharedDevic
 			&i.ReviewReason,
 			&i.ReviewedBy,
 			&i.ReviewedAt,
+			&i.TrustScore,
+			&i.TrustSignals,
 		); err != nil {
 			return nil, err
 		}
@@ -476,6 +568,34 @@ func (q *Queries) SearchSharedDevices(ctx context.Context, arg SearchSharedDevic
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSharedDeviceTrust = `-- name: SetSharedDeviceTrust :execrows
+UPDATE shared_devices d
+SET trust_score = scored.score, trust_signals = scored.signals::jsonb
+FROM (
+  SELECT unnest($1::text[]) AS handle,
+    unnest($2::integer[]) AS score,
+    unnest($3::text[]) AS signals
+) AS scored
+WHERE d.device_handle = scored.handle
+  AND (d.trust_score, d.trust_signals) IS DISTINCT FROM (scored.score, scored.signals::jsonb)
+`
+
+type SetSharedDeviceTrustParams struct {
+	Handles []string `json:"handles"`
+	Scores  []int32  `json:"scores"`
+	Signals []string `json:"signals"`
+}
+
+// Stores what the scan computed; a device whose score did not move is left
+// alone.
+func (q *Queries) SetSharedDeviceTrust(ctx context.Context, arg SetSharedDeviceTrustParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSharedDeviceTrust, arg.Handles, arg.Scores, arg.Signals)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setSuspensionEnd = `-- name: SetSuspensionEnd :exec

@@ -46,11 +46,12 @@ func TestDashboardSeriesAddUpToTheirTiles(t *testing.T) {
 	seedIntent(ctx, t, harness, orderID, "manual", "succeeded", 1000, now.Add(-3*time.Hour))
 	seedIntent(ctx, t, harness, orderID, "manual", "failed", 1000, now.Add(-50*time.Hour))
 
-	// One shared device waits for review and one is settled; only the first is
+	// One shared device needs a look, one is trusted, and one is settled; only the first is
 	// something to act on.
-	if _, err := harness.pool.Exec(ctx, `INSERT INTO shared_devices (device_handle, accounts, status, last_seen_at, review_reason, reviewed_at, reviewed_accounts)
-		VALUES ('open-device', 3, 'open', now(), NULL, NULL, NULL),
-		       ('settled-device', 3, 'legitimate', now(), 'one family', now(), 3)`); err != nil {
+	if _, err := harness.pool.Exec(ctx, `INSERT INTO shared_devices (device_handle, accounts, trust_score, status, last_seen_at, review_reason, reviewed_at, reviewed_accounts)
+		VALUES ('open-device', 3, 30, 'open', now(), NULL, NULL, NULL),
+		       ('trusted-device', 2, 80, 'open', now(), NULL, NULL, NULL),
+		       ('settled-device', 3, 30, 'legitimate', now(), 'one family', now(), 3)`); err != nil {
 		t.Fatalf("seed shared devices: %v", err)
 	}
 

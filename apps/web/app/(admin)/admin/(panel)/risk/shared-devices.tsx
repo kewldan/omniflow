@@ -1,10 +1,6 @@
 "use client";
 
-import type {
-  PanelSharedDevice,
-  PanelSharedDevicePage,
-  PanelSharedDeviceStatus,
-} from "@omniflow/api-client/generated";
+import type { PanelSharedDevice, PanelSharedDevicePage } from "@omniflow/api-client/generated";
 import { Badge } from "@omniflow/ui/badge";
 import { Button } from "@omniflow/ui/button";
 import { Card } from "@omniflow/ui/card";
@@ -22,15 +18,22 @@ import { useOperatorAction } from "@/lib/operations";
 import { useSession } from "@/lib/session";
 import { BanDeviceDialog } from "./ban-device-dialog";
 
-const STATUSES: PanelSharedDeviceStatus[] = ["open", "legitimate", "confirmed"];
-/** "Any number of accounts" or "more than two". */
-const SIZES = ["2", "3"] as const;
+/** What the queue shows; "attention" is the open devices with a low trust factor. */
+const VIEWS = {
+  attention: "status=open&attention=true",
+  confirmed: "status=confirmed",
+  legitimate: "status=legitimate",
+  open: "status=open",
+} as const;
+type View = keyof typeof VIEWS;
+const VIEW_ORDER: View[] = ["attention", "open", "legitimate", "confirmed"];
 
 /**
  * Devices that connected through two or more customers' subscriptions.
  *
  * A family on one tablet and a customer with a second account look the same
- * from here, so the verdict is a person's. "Legitimate" stops the device
+ * from here, so each device carries a trust factor built by the worker's scan,
+ * the queue opens on the ones it doubts, and the verdict is a person's. "Legitimate" stops the device
  * refusing trials and holding referrals; "Ban" opens a dialog that suspends
  * the chosen accounts, for how long and why, and can disable their
  * subscriptions.
@@ -38,14 +41,11 @@ const SIZES = ["2", "3"] as const;
 export function SharedDevices({ active }: { active: boolean }) {
   const translate = useTranslations("admin.risk.sharedDevices");
   const { can } = useSession();
-  const [status, setStatus] = useState<PanelSharedDeviceStatus>("open");
-  const [size, setSize] = useState<string>("2");
+  const [view, setView] = useState<View>("attention");
   const [banning, setBanning] = useState<PanelSharedDevice | null>(null);
   const { run, pending, error } = useOperatorAction();
 
-  const key = active
-    ? `/v1/panel/risk/shared-devices?status=${status}${size === "2" ? "" : `&minAccounts=${size}`}`
-    : null;
+  const key = active ? `/v1/panel/risk/shared-devices?${VIEWS[view]}` : null;
   const {
     data,
     error: loadError,
@@ -65,42 +65,25 @@ export function SharedDevices({ active }: { active: boolean }) {
   }
 
   const items = data?.items ?? [];
-  const open = can("risk.write") && status === "open";
+  const open = can("risk.write") && (view === "attention" || view === "open");
   const canBan = open && can("customers.write");
 
   return (
     <div className="flex flex-col gap-3">
       <Card className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
         <p className="flex-1 text-muted-foreground text-sm">{translate("explainer")}</p>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Select onValueChange={setSize} value={size}>
-            <SelectTrigger aria-label={translate("sizeFilter")} className="sm:w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SIZES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {translate(`size.${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            onValueChange={(value) => setStatus(value as PanelSharedDeviceStatus)}
-            value={status}
-          >
-            <SelectTrigger aria-label={translate("statusFilter")} className="sm:w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUSES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {translate(`status.${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Select onValueChange={(value) => setView(value as View)} value={view}>
+          <SelectTrigger aria-label={translate("statusFilter")} className="lg:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {VIEW_ORDER.map((value) => (
+              <SelectItem key={value} value={value}>
+                {translate(`status.${value}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Card>
 
       {error && <p className="text-danger-foreground text-xs">{error.message}</p>}
@@ -111,8 +94,10 @@ export function SharedDevices({ active }: { active: boolean }) {
         <StateNotice description={loadError.message} title={translate("failed")} variant="danger" />
       ) : items.length === 0 ? (
         <StateNotice
-          description={translate("emptyDescription")}
-          title={translate("empty")}
+          description={translate(
+            view === "attention" ? "emptyAttentionDescription" : "emptyDescription",
+          )}
+          title={translate(view === "attention" ? "emptyAttention" : "empty")}
           variant="empty"
         />
       ) : (
@@ -143,6 +128,13 @@ export function SharedDevices({ active }: { active: boolean }) {
       />
     </div>
   );
+}
+
+function trustVariant(device: PanelSharedDevice): "danger" | "warning" | "success" {
+  if (device.trust < 50) {
+    return "danger";
+  }
+  return device.trust < 75 ? "warning" : "success";
 }
 
 function DeviceCard({
@@ -183,14 +175,9 @@ function DeviceCard({
           </span>
         </div>
         <div className="flex flex-wrap justify-end gap-1">
-          {device.trialAccounts > 1 && (
-            <Badge variant="danger">{translate("trials", { count: device.trialAccounts })}</Badge>
-          )}
-          {device.referralPairs > 0 && (
-            <Badge variant="warning">
-              {translate("referrals", { count: device.referralPairs })}
-            </Badge>
-          )}
+          <Badge variant={trustVariant(device)}>
+            {translate("trust", { score: device.trust })}
+          </Badge>
           {device.status !== "open" && (
             <Badge variant={device.status === "confirmed" ? "danger" : "success"}>
               {translate(`status.${device.status}`)}
@@ -198,6 +185,28 @@ function DeviceCard({
           )}
         </div>
       </div>
+
+      {device.signals.length > 0 && (
+        <ul aria-label={translate("why")} className="flex flex-wrap gap-1">
+          {device.signals.map((signal) => (
+            <li key={signal.code}>
+              <Badge variant="outline">
+                {translate(`signal.${signal.code}`, { count: signal.count })}
+                <span
+                  className={
+                    signal.points < 0
+                      ? "text-destructive-tint-foreground tabular-nums"
+                      : "text-success-tint-foreground tabular-nums"
+                  }
+                  dir="ltr"
+                >
+                  {signal.points < 0 ? `−${-signal.points}` : `+${signal.points}`}
+                </span>
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <ul className="flex flex-col gap-2">
         {device.customers.map((account) => (

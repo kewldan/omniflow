@@ -34,6 +34,8 @@ func TestSharedDeviceScanFindsSecondAccounts(t *testing.T) {
 	harness.exec(ctx, t, `INSERT INTO identities (user_id, provider, provider_subject, verified_at, status)
 		VALUES ($1::uuid, 'telegram', '777', now(), 'active')`, operatorCustomer)
 
+	harness.exec(ctx, t, `UPDATE users SET created_at = now() - interval '30 days'`)
+
 	// The owner took the trial and then invited the second account.
 	order := seedPaidOrder(ctx, t, harness, owner, "shared-device-trial")
 	planID := harness.planIDOf(ctx, t, harness.catalog(ctx, t, "shared-device-trial", 10000))
@@ -59,7 +61,7 @@ func TestSharedDeviceScanFindsSecondAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if result.NewlyOpen != 1 || result.ReferralsHeld != 1 || result.Sightings != 3 {
+	if result.NewlyOpen != 0 || result.ReferralsHeld != 1 || result.Sightings != 3 {
 		t.Fatalf("result = %+v", result)
 	}
 	page, err := operations.SearchSharedDevices(ctx, panelpg.SharedDeviceFilter{Status: "open"})
@@ -68,7 +70,7 @@ func TestSharedDeviceScanFindsSecondAccounts(t *testing.T) {
 	}
 	device := page.Items[0]
 	if device.Handle != "phoneHandle01" || device.Accounts != 2 || device.TrialAccounts != 1 ||
-		device.ReferralPairs != 1 || device.Platform != "iOS" || len(device.Customers) != 2 {
+		device.ReferralPairs != 1 || device.Trust != 95 || device.NeedsAttention || device.Platform != "iOS" || len(device.Customers) != 2 {
 		t.Fatalf("device = %+v", device)
 	}
 	for _, account := range device.Customers {
@@ -78,6 +80,14 @@ func TestSharedDeviceScanFindsSecondAccounts(t *testing.T) {
 		if account.CustomerID == operatorCustomer {
 			t.Fatal("the operator's customer account was listed")
 		}
+	}
+	// Two accounts and one invite are not worth an operator's time: the device
+	// is in the list, and in nobody's count.
+	if doubtful, err := operations.SearchSharedDevices(ctx, panelpg.SharedDeviceFilter{Status: "open", Doubtful: true}); err != nil || len(doubtful.Items) != 0 {
+		t.Fatalf("needing attention = %+v (%v)", doubtful, err)
+	}
+	if counts, err := operations.NavigationCounts(ctx, []string{"risk"}, ""); err != nil || counts["risk"] != 0 {
+		t.Fatalf("menu count = %+v (%v), want 0", counts, err)
 	}
 	if mine, err := operations.SearchSharedDevices(ctx, panelpg.SharedDeviceFilter{CustomerID: operatorCustomer}); err != nil || len(mine.Items) != 0 {
 		t.Fatalf("operator filter = %+v (%v)", mine, err)
@@ -100,8 +110,8 @@ func TestSharedDeviceScanFindsSecondAccounts(t *testing.T) {
 		t.Fatalf("rescan = %+v (%v)", result, err)
 	}
 	if count := harness.text(ctx, t, `SELECT count(*)::text FROM operator_notifications
-		WHERE kind = 'monitoring' AND dedupe_key LIKE 'shared_devices:%'`); count != "1" {
-		t.Fatalf("notifications = %s, want 1", count)
+		WHERE kind = 'monitoring' AND dedupe_key LIKE 'shared_devices:%'`); count != "0" {
+		t.Fatalf("notifications = %s, want 0", count)
 	}
 
 	// "Legitimate" needs no reason and lifts the trial refusal.
@@ -137,6 +147,19 @@ func TestSharedDeviceScanFindsSecondAccounts(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Accounts != 3 ||
 		page.Items[0].ReviewedAccounts != 2 || page.Items[0].ReviewReason == "" {
 		t.Fatalf("reopened = %+v (%v)", page, err)
+	}
+
+	// Three accounts are: the device is counted, announced, and says why.
+	if device = page.Items[0]; !device.NeedsAttention || device.Trust != 30 ||
+		len(device.Signals) != 2 || device.Signals[0].Code != "accounts" || device.Signals[1].Code != "invites" {
+		t.Fatalf("three accounts = %+v", device)
+	}
+	if counts, err := operations.NavigationCounts(ctx, []string{"risk"}, ""); err != nil || counts["risk"] != 1 {
+		t.Fatalf("menu count = %+v (%v), want 1", counts, err)
+	}
+	if count := harness.text(ctx, t, `SELECT count(*)::text FROM operator_notifications
+		WHERE kind = 'monitoring' AND dedupe_key LIKE 'shared_devices:%'`); count != "1" {
+		t.Fatalf("notifications = %s, want 1", count)
 	}
 
 	// The filter for bigger clusters keeps it; a higher bar leaves it out.

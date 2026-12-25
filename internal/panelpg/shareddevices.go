@@ -2,13 +2,16 @@ package panelpg
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/omniflow/omniflow/internal/database/dbgen"
+	"github.com/omniflow/omniflow/internal/devicetrust"
 )
 
 // Shared-device verdicts.
@@ -22,18 +25,23 @@ const (
 //
 // The device is named only by its handle, the digest the customer's own device
 // list uses; the hardware ID is never stored. What an operator weighs is on
-// the row: how many accounts, how many of them took a trial, and whether one
-// invited another.
+// the row: how many accounts, how many of them took a trial, whether one
+// invited another, and the trust factor the scan made of all it knows.
 type SharedDevice struct {
-	Handle        string                `json:"handle"`
-	Platform      string                `json:"platform,omitempty"`
-	Accounts      int32                 `json:"accounts"`
-	TrialAccounts int32                 `json:"trialAccounts"`
-	ReferralPairs int32                 `json:"referralPairs"`
-	Status        string                `json:"status"`
-	DetectedAt    time.Time             `json:"detectedAt"`
-	LastSeenAt    time.Time             `json:"lastSeenAt"`
-	Customers     []SharedDeviceAccount `json:"customers"`
+	Handle        string `json:"handle"`
+	Platform      string `json:"platform,omitempty"`
+	Accounts      int32  `json:"accounts"`
+	TrialAccounts int32  `json:"trialAccounts"`
+	ReferralPairs int32  `json:"referralPairs"`
+	// Trust is the trust factor, 0 to 100; Signals is what it is made of,
+	// heaviest first.
+	Trust          int32                 `json:"trust"`
+	Signals        []devicetrust.Signal  `json:"signals"`
+	NeedsAttention bool                  `json:"needsAttention"`
+	Status         string                `json:"status"`
+	DetectedAt     time.Time             `json:"detectedAt"`
+	LastSeenAt     time.Time             `json:"lastSeenAt"`
+	Customers      []SharedDeviceAccount `json:"customers"`
 	// The latest verdict. On a reopened device it is the earlier one, kept so
 	// the operator sees what was decided for fewer accounts.
 	ReviewedAccounts int32      `json:"reviewedAccounts,omitempty"`
@@ -59,8 +67,10 @@ type SharedDeviceFilter struct {
 	CustomerID string
 	// MinAccounts keeps only devices with at least this many customers.
 	MinAccounts int32
-	Cursor      string
-	PageSize    int32
+	// Doubtful keeps only devices whose trust factor asks for a person.
+	Doubtful bool
+	Cursor   string
+	PageSize int32
 }
 
 // SharedDevicePage is one page of the queue.
@@ -69,7 +79,7 @@ type SharedDevicePage struct {
 	NextCursor string         `json:"nextCursor,omitempty"`
 }
 
-// SearchSharedDevices reads the shared-device queue, newest activity first.
+// SearchSharedDevices reads the shared-device queue, least trusted first.
 func (service *Service) SearchSharedDevices(
 	ctx context.Context, filter SharedDeviceFilter,
 ) (SharedDevicePage, error) {
@@ -93,7 +103,11 @@ func (service *Service) SearchSharedDevices(
 	if filter.MinAccounts > 2 {
 		params.MinAccounts = pgtype.Int4{Int32: filter.MinAccounts, Valid: true}
 	}
-	if at, handle, ok := decodeHandleCursor(filter.Cursor); ok {
+	if filter.Doubtful {
+		params.TrustBelow = pgtype.Int4{Int32: devicetrust.AttentionBelow, Valid: true}
+	}
+	if trust, at, handle, ok := decodeDeviceCursor(filter.Cursor); ok {
+		params.CursorTrust = pgtype.Int4{Int32: trust, Valid: true}
 		params.CursorLastSeenAt = timestamp(at)
 		params.CursorHandle = pgtype.Text{String: handle, Valid: true}
 	}
@@ -105,7 +119,7 @@ func (service *Service) SearchSharedDevices(
 	page := SharedDevicePage{Items: make([]SharedDevice, 0, min(len(rows), int(size)))}
 	if len(rows) > int(size) {
 		last := rows[size-1]
-		page.NextCursor = timeValue(last.LastSeenAt).UTC().Format(time.RFC3339Nano) + "|" + last.DeviceHandle
+		page.NextCursor = strconv.Itoa(int(last.TrustScore)) + "|" + timeValue(last.LastSeenAt).UTC().Format(time.RFC3339Nano) + "|" + last.DeviceHandle
 		rows = rows[:size]
 	}
 	handles := make([]string, 0, len(rows))
@@ -412,12 +426,18 @@ func (service *Service) LiftExpiredBans(ctx context.Context, now time.Time) (int
 }
 
 func sharedDeviceFrom(row dbgen.SharedDevice) SharedDevice {
+	signals := []devicetrust.Signal{}
+	// The scan wrote this; one that does not read back shows no reasons.
+	_ = json.Unmarshal(row.TrustSignals, &signals)
 	return SharedDevice{
 		Handle:           row.DeviceHandle,
 		Platform:         textValue(row.Platform),
 		Accounts:         row.Accounts,
 		TrialAccounts:    row.TrialAccounts,
 		ReferralPairs:    row.ReferralPairs,
+		Trust:            row.TrustScore,
+		Signals:          signals,
+		NeedsAttention:   row.Status == SharedDeviceOpen && row.TrustScore < devicetrust.AttentionBelow,
 		Status:           row.Status,
 		DetectedAt:       timeValue(row.DetectedAt),
 		LastSeenAt:       timeValue(row.LastSeenAt),
@@ -428,18 +448,22 @@ func sharedDeviceFrom(row dbgen.SharedDevice) SharedDevice {
 	}
 }
 
-// decodeHandleCursor reads "<last seen>|<handle>". An unreadable cursor is
-// the first page, as everywhere else in the panel.
-func decodeHandleCursor(value string) (time.Time, string, bool) {
-	at, handle, found := strings.Cut(strings.TrimSpace(value), "|")
-	if !found || !validHandle(handle) {
-		return time.Time{}, "", false
+// decodeDeviceCursor reads "<trust>|<last seen>|<handle>". An unreadable
+// cursor is the first page, as everywhere else in the panel.
+func decodeDeviceCursor(value string) (int32, time.Time, string, bool) {
+	parts := strings.Split(strings.TrimSpace(value), "|")
+	if len(parts) != 3 || !validHandle(parts[2]) {
+		return 0, time.Time{}, "", false
 	}
-	parsed, err := time.Parse(time.RFC3339Nano, at)
+	trust, err := strconv.ParseInt(parts[0], 10, 32)
 	if err != nil {
-		return time.Time{}, "", false
+		return 0, time.Time{}, "", false
 	}
-	return parsed, handle, true
+	at, err := time.Parse(time.RFC3339Nano, parts[1])
+	if err != nil {
+		return 0, time.Time{}, "", false
+	}
+	return int32(trust), at, parts[2], true
 }
 
 // validHandle accepts what commerce.DeviceHandle produces: unpadded

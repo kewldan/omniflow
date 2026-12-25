@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omniflow/omniflow/internal/database/dbgen"
+	"github.com/omniflow/omniflow/internal/devicetrust"
 	"github.com/omniflow/omniflow/internal/remnawave"
 )
 
@@ -28,8 +29,9 @@ import (
 // when the invited customer is on the inviter's device.
 //
 // It never suspends anybody. A family on one tablet looks exactly like a
-// customer with a second account, so what the pass produces is a row a person
-// reads and a verdict they record.
+// customer with a second account, so what the pass produces is a row with a
+// trust factor. Only a low one is counted and announced for a person to read;
+// the verdict is theirs.
 
 // DeviceLister is the panel read the scan needs.
 type DeviceLister interface {
@@ -66,9 +68,10 @@ func NewDeviceScanner(pool *pgxpool.Pool, panel DeviceLister, operatorTelegramID
 
 // DeviceScanResult is what one scan saw and changed.
 type DeviceScanResult struct {
-	Devices         int
-	Sightings       int
-	Shared          int64
+	Devices   int
+	Sightings int
+	Shared    int64
+	// NewlyOpen counts devices that began to need an operator in this scan.
 	NewlyOpen       int
 	ReferralsHeld   int
 	PrunedSightings int64
@@ -116,7 +119,7 @@ func (scanner *DeviceScanner) Scan(ctx context.Context, now time.Time) (DeviceSc
 	var opened []string
 	err = pgx.BeginFunc(ctx, scanner.pool, func(tx pgx.Tx) error {
 		queries := dbgen.New(tx)
-		before, txErr := queries.ListOpenSharedDeviceHandles(ctx)
+		before, txErr := queries.ListDoubtfulSharedDeviceHandles(ctx, devicetrust.AttentionBelow)
 		if txErr != nil {
 			return txErr
 		}
@@ -146,6 +149,9 @@ func (scanner *DeviceScanner) Scan(ctx context.Context, now time.Time) (DeviceSc
 		if _, txErr = queries.DropUnsharedDevices(ctx); txErr != nil {
 			return txErr
 		}
+		if txErr = scoreDevices(ctx, queries); txErr != nil {
+			return txErr
+		}
 		held, txErr := queries.FlagSharedDeviceReferrals(ctx)
 		if txErr != nil {
 			return txErr
@@ -158,7 +164,7 @@ func (scanner *DeviceScanner) Scan(ctx context.Context, now time.Time) (DeviceSc
 			}
 		}
 		result.ReferralsHeld = len(held)
-		after, txErr := queries.ListOpenSharedDeviceHandles(ctx)
+		after, txErr := queries.ListDoubtfulSharedDeviceHandles(ctx, devicetrust.AttentionBelow)
 		if txErr != nil {
 			return txErr
 		}
@@ -261,8 +267,8 @@ func (scanner *DeviceScanner) resolve(
 	return sightings, nil
 }
 
-// announce tells the operator group about devices that entered the queue in
-// this scan. It names how many, never whom: the chat is not where a customer
+// announce tells the operator group about devices that began to need a person
+// in this scan. It names how many, never whom: the chat is not where a customer
 // is looked up.
 func (scanner *DeviceScanner) announce(ctx context.Context, queries *dbgen.Queries, opened []string, open int) error {
 	if len(opened) == 0 {
@@ -287,7 +293,7 @@ func (scanner *DeviceScanner) announce(ctx context.Context, queries *dbgen.Queri
 	return err
 }
 
-// newlyOpen is what is open now and was not before, sorted.
+// newlyOpen is what needs a person now and did not before, sorted.
 func newlyOpen(before, after []string) []string {
 	previous := make(map[string]bool, len(before))
 	for _, handle := range before {
