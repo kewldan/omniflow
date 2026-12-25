@@ -60,7 +60,6 @@ func (worker *Worker) confirmProvider(
 		return worker.deferOrParkConfirmations(ctx, rows, "history_unsupported", time.Hour)
 	}
 	requests := make([]goods.ConfirmationRequest, 0, len(rows))
-	byID := make(map[string]dbgen.ListConfirmingGoodsDeliveriesRow, len(rows))
 	for _, row := range rows {
 		orderID := uuidString(row.GoodsDelivery.OrderID)
 		accepted := confirmationAcceptedAt(row.GoodsDelivery)
@@ -68,7 +67,6 @@ func (worker *Worker) confirmProvider(
 			OrderID: orderID, Recipient: row.RecipientUsername,
 			Stars: int(row.StarQuantity), AcceptedAt: accepted,
 		})
-		byID[orderID] = row
 	}
 	results, err := confirmer.Confirm(ctx, requests)
 	if err != nil {
@@ -81,43 +79,31 @@ func (worker *Worker) confirmProvider(
 	if timeout <= 0 {
 		timeout = DefaultConfirmationTimeout
 	}
+	// An order the provider left out of its answer is as unconfirmed as one it
+	// reports missing, and waits no longer than one.
+	confirmed := make(map[string]goods.ConfirmationResult, len(results))
 	for _, result := range results {
-		row, found := byID[result.OrderID]
-		if !found {
-			continue
-		}
 		if result.Confirmed {
+			confirmed[result.OrderID] = result
+		}
+	}
+	for _, row := range rows {
+		orderID := uuidString(row.GoodsDelivery.OrderID)
+		if result, found := confirmed[orderID]; found {
 			if err := worker.confirmOne(ctx, row, result); err != nil {
-				worker.logger.Error("confirm digital goods delivery failed",
-					"orderId", result.OrderID, "error", err)
+				worker.logger.Error("confirm digital goods delivery failed", "orderId", orderID, "error", err)
 			}
 			continue
 		}
 		accepted := confirmationAcceptedAt(row.GoodsDelivery)
 		if !accepted.IsZero() && worker.clock().Sub(accepted) >= timeout {
 			if err := worker.parkUnconfirmed(ctx, row); err != nil {
-				worker.logger.Error("park unconfirmed digital goods delivery failed",
-					"orderId", result.OrderID, "error", err)
+				worker.logger.Error("park unconfirmed digital goods delivery failed", "orderId", orderID, "error", err)
 			}
 			continue
 		}
 		if err := worker.deferConfirmation(ctx, row.GoodsDelivery.OrderID, "not_in_history", ConfirmationInterval); err != nil {
-			worker.logger.Error("defer digital goods confirmation failed",
-				"orderId", result.OrderID, "error", err)
-		}
-	}
-	// Requests are matched by provider response; a provider that omitted an
-	// order is treated as "not yet visible" rather than confirmed.
-	seen := make(map[string]bool, len(results))
-	for _, result := range results {
-		seen[result.OrderID] = true
-	}
-	for _, row := range rows {
-		if seen[uuidString(row.GoodsDelivery.OrderID)] {
-			continue
-		}
-		if err := worker.deferConfirmation(ctx, row.GoodsDelivery.OrderID, "not_in_history", ConfirmationInterval); err != nil {
-			worker.logger.Error("defer digital goods confirmation failed", "orderId", uuidString(row.GoodsDelivery.OrderID), "error", err)
+			worker.logger.Error("defer digital goods confirmation failed", "orderId", orderID, "error", err)
 		}
 	}
 	return nil

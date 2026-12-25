@@ -604,6 +604,8 @@ func runConfirmation(
 	ctx context.Context, t *testing.T, harness *harness, provider goods.Provider, options goodsdelivery.Options,
 ) {
 	t.Helper()
+	// The first look waits a little after the purchase; the tests do not.
+	harness.exec(ctx, t, `UPDATE goods_deliveries SET next_confirmation_at = now() WHERE status = 'confirming'`)
 	worker := goodsdelivery.NewWorker(harness.pool, stubRegistry{provider: provider},
 		slog.New(slog.DiscardHandler)).WithOptions(options)
 	if err := worker.ConfirmDue(ctx); err != nil {
