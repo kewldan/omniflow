@@ -22,6 +22,7 @@ import (
 	"github.com/omniflow/omniflow/internal/panelpg"
 	"github.com/omniflow/omniflow/internal/panelsearchpg"
 	"github.com/omniflow/omniflow/internal/payments"
+	"github.com/omniflow/omniflow/internal/paymentservice"
 	"github.com/omniflow/omniflow/internal/platform"
 	"github.com/omniflow/omniflow/internal/rbac"
 	"github.com/omniflow/omniflow/internal/remnawave"
@@ -41,6 +42,7 @@ type AdminHandlers struct {
 	imports      *importservice.Service
 	commerce     *commercepg.Store
 	backups      *backup.Service
+	payments     *paymentservice.Service
 	service      *adminauthpg.Service
 	limiter      *platform.RateLimiter
 	logger       *slog.Logger
@@ -175,6 +177,9 @@ type AdminOptions struct {
 	Commerce *commercepg.Store
 	// Backups accepts uploaded backup files; the worker does the rest.
 	Backups *backup.Service
+	// Payments carries out refunds and re-polls an operator asks for. A nil
+	// value answers those routes with 503.
+	Payments *paymentservice.Service
 }
 
 // versionOrUnknown renders an unset build version as something an operator will
@@ -233,6 +238,7 @@ func NewAdminHandlers(options AdminOptions) *AdminHandlers {
 		imports:          options.Imports,
 		commerce:         options.Commerce,
 		backups:          options.Backups,
+		payments:         options.Payments,
 		// The __Host- prefix binds the cookie to this exact origin, so a sibling
 		// subdomain cannot set or overwrite the operator's session. It applies
 		// only when the cookie is Secure, because a browser rejects a __Host-

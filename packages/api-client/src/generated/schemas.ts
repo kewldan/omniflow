@@ -3048,7 +3048,7 @@ export const ListPanelCustomerRiskResponse = zod.object({
 });
 
 /**
- * Requires customers.write and a reason. Suspension does not disable a Remnawave user directly: the fulfillment pipeline observes customer state, and bypassing it would leave the two disagreeing.
+ * Requires customers.write and a reason. Suspension closes the bot, the customer panel, and purchases; a VPN already issued keeps working unless `annulSubscriptions` is set, which needs subscriptions.write and queues a `disable` for every running subscription. Reactivation does not turn them back on.
  */
 export const SetPanelCustomerStatusParams = zod.object({
   customerID: zod.uuid(),
@@ -3069,8 +3069,11 @@ export const SetPanelCustomerStatusHeader = zod.object({
     ),
 });
 
+export const setPanelCustomerStatusBodyAnnulSubscriptionsDefault = false;
+
 export const SetPanelCustomerStatusBody = zod.object({
   status: zod.enum(["active", "suspended"]),
+  annulSubscriptions: zod.boolean().default(setPanelCustomerStatusBodyAnnulSubscriptionsDefault),
 });
 
 export const SetPanelCustomerStatusResponse = zod
@@ -4881,13 +4884,16 @@ export const GetPanelOrderDetailResponse = zod.object({
 });
 
 /**
- * Requires finance.write and a reason. The refund itself is executed by the payment service against the provider's own capabilities; this records the decision and its rationale.
+ * Requires finance.write and a reason. Returns money through the provider of the settled payment that still holds the amount, reverses the ledger, and takes back what the money bought. 202 means the refund is recorded but the provider has not confirmed it; Omniflow asks again by itself, so it must not be repeated under a new key.
  */
 export const RecordPanelRefundParams = zod.object({
   orderID: zod.uuid(),
 });
 
 export const recordPanelRefundHeaderXOperatorReasonMax = 400;
+
+export const recordPanelRefundHeaderIdempotencyKeyMin = 8;
+export const recordPanelRefundHeaderIdempotencyKeyMax = 128;
 
 export const RecordPanelRefundHeader = zod.object({
   "X-CSRF-Token": zod
@@ -4900,18 +4906,24 @@ export const RecordPanelRefundHeader = zod.object({
     .describe(
       "Why the change is being made. Carried as a header because almost every operations mutation needs one; the API refuses a change that requires a reason and did not get one. A header can hold only Latin-1, so a client sending any other script percent-encodes the reason and adds `X-Operator-Reason-Encoding: percent`; the API decodes it, and keeps a value that does not decode as sent.",
     ),
+  "Idempotency-Key": zod
+    .string()
+    .min(recordPanelRefundHeaderIdempotencyKeyMin)
+    .max(recordPanelRefundHeaderIdempotencyKeyMax),
 });
 
 export const RecordPanelRefundBody = zod.object({
-  refundId: zod.string().optional(),
   amountMinor: zod.int(),
   currency: zod.string(),
 });
 
-export const RecordPanelRefundResponse = zod.void();
+export const RecordPanelRefundResponse = zod.object({
+  id: zod.uuid().optional(),
+  status: zod.string(),
+});
 
 /**
- * Requires finance.write. Re-polling is performed by the idempotent payment service; the panel never decides how a payment settles.
+ * Requires finance.write. Asks the provider about the payment through the idempotent payment service, which settles it if the money has arrived and records a refund the provider reports.
  */
 export const ReconcilePanelPaymentParams = zod.object({
   paymentIntentID: zod.uuid(),
@@ -4923,11 +4935,9 @@ export const ReconcilePanelPaymentHeader = zod.object({
     .describe("Echoes the token from the current session. Required on every unsafe method."),
 });
 
-export const ReconcilePanelPaymentBody = zod.object({
-  outcome: zod.string().optional(),
+export const ReconcilePanelPaymentResponse = zod.object({
+  status: zod.string(),
 });
-
-export const ReconcilePanelPaymentResponse = zod.void();
 
 /**
  * Requires finance.read. Intents in flight longer than any supported provider should take.

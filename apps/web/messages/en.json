@@ -992,7 +992,7 @@
         "limitsHint": "Leave a field empty to keep it as it is.",
         "confirm": "Apply",
         "suspendTitle": "Suspend this customer?",
-        "suspendDescription": "Their access ends through the fulfillment pipeline. The reason is recorded in the audit log.",
+        "suspendDescription": "The customer can no longer use the bot, the web panel, or buy anything. The reason is recorded in the audit log.",
         "reactivateTitle": "Reactivate this customer?",
         "reactivateDescription": "Their access returns through the fulfillment pipeline. The reason is recorded in the audit log."
       },
@@ -1423,6 +1423,7 @@
         "reconcile": "Re-poll provider",
         "refundTitle": "Issue a refund",
         "refundable": "Up to {amount} is still refundable.",
+        "refundHint": "The provider returns the money. For a manual payment, send it yourself first.",
         "refundAmount": "Amount",
         "minorUnitsHint": "The amount is an integer in the currency's minor unit. The payment service executes the refund against whatever the provider actually supports.",
         "issueRefund": "Issue refund"
@@ -4713,7 +4714,7 @@
         "noMessage": "Do not notify",
         "message": "Own message (replaces the template)",
         "submit": "Suspend",
-        "confirm": "Suspend {count} customers? Their access ends through the fulfillment pipeline.",
+        "confirm": "Suspend {count} customers? They can no longer use the bot, the web panel, or buy anything.",
         "summary": "{suspended} suspended, {missing} not found",
         "templates": {
           "torrent": "Torrents",

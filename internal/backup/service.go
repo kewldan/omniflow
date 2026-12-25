@@ -287,17 +287,62 @@ func (service *Service) Restore(ctx context.Context, backupID, operatorID, reaso
 		return dbgen.BackupRestore{}, err
 	}
 	restoreErr := service.runRestore(ctx, path)
-	status, errorCode := "completed", pgtype.Text{}
 	if restoreErr != nil {
-		status, errorCode = "failed", classify(restoreErr)
+		errorCode := classify(restoreErr)
 		service.logger.Error("restore failed", "backup", record.FileName, "error", restoreErr)
+		failed, recordErr := queries.CompleteBackupRestore(ctx, dbgen.CompleteBackupRestoreParams{RestoreID: restore.ID, Status: "failed", ErrorCode: errorCode})
+		if recordErr != nil {
+			return dbgen.BackupRestore{}, errors.Join(restoreErr, recordErr)
+		}
+		service.announce(ctx, record, "restore_failed", errorCode.String, 0)
+		return failed, restoreErr
 	}
-	completed, err := queries.CompleteBackupRestore(ctx, dbgen.CompleteBackupRestoreParams{RestoreID: restore.ID, Status: status, ErrorCode: errorCode})
+	completed, err := service.settleRestoredDatabase(context.WithoutCancel(ctx), record, restore)
 	if err != nil {
-		return dbgen.BackupRestore{}, err
+		// The data is back; only the note about it is missing. Reporting a
+		// failure here would invite the operator to restore again.
+		service.logger.Error("restore succeeded but could not be recorded", "backup", record.FileName, "error", err)
+		completed = restore
+		completed.Status = "completed"
 	}
-	service.announce(ctx, record, "restore_"+status, errorCode.String, 0)
-	return completed, restoreErr
+	service.announce(ctx, record, "restore_completed", "", 0)
+	return completed, nil
+}
+
+// settleRestoredDatabase corrects what the restored database believes about
+// backups. The dump was taken while its own backup was running, and it knows
+// nothing of the restore that has just replaced everything.
+func (service *Service) settleRestoredDatabase(
+	ctx context.Context, record dbgen.Backup, restore dbgen.BackupRestore,
+) (dbgen.BackupRestore, error) {
+	// Every table was dropped and created again, so statements prepared on the
+	// open connections no longer match anything.
+	service.pool.Reset()
+	var completed dbgen.BackupRestore
+	err := pgx.BeginFunc(ctx, service.pool, func(tx pgx.Tx) error {
+		queries := dbgen.New(tx)
+		if err := queries.RestoreBackupRecord(ctx, dbgen.RestoreBackupRecordParams{
+			ID: record.ID, Kind: record.Kind, FileName: record.FileName, SizeBytes: record.SizeBytes,
+			Sha256: record.Sha256, Encrypted: record.Encrypted, VerifiedAt: record.VerifiedAt,
+			RequestedBy: record.RequestedBy, StartedAt: record.StartedAt, CompletedAt: record.CompletedAt,
+			RetainUntil: record.RetainUntil,
+		}); err != nil {
+			return err
+		}
+		if err := queries.CancelInterruptedBackups(ctx); err != nil {
+			return err
+		}
+		if err := queries.CancelInterruptedBackupRequests(ctx); err != nil {
+			return err
+		}
+		var err error
+		completed, err = queries.RestoreBackupRestoreRecord(ctx, dbgen.RestoreBackupRestoreRecordParams{
+			ID: restore.ID, BackupID: restore.BackupID, OperatorID: restore.OperatorID,
+			Reason: restore.Reason, RequestedAt: restore.RequestedAt,
+		})
+		return err
+	})
+	return completed, err
 }
 
 func (service *Service) runRestore(ctx context.Context, path string) error {
@@ -306,11 +351,13 @@ func (service *Service) runRestore(ctx context.Context, path string) error {
 		return err
 	}
 	defer file.Close()
-	command := exec.CommandContext(ctx, service.config.PgRestorePath, "--clean", "--if-exists", "--no-owner", "--no-privileges", "--single-transaction")
 	environment, err := connectionEnvironment(service.config.DatabaseURL)
 	if err != nil {
 		return err
 	}
+	// pg_restore connects only when it is given --dbname; PGDATABASE alone
+	// leaves it asking for a script file and exiting.
+	command := exec.CommandContext(ctx, service.config.PgRestorePath, "--dbname="+databaseName(service.config.DatabaseURL), "--clean", "--if-exists", "--no-owner", "--no-privileges", "--single-transaction")
 	command.Env = environment
 	stdin, err := command.StdinPipe()
 	if err != nil {
@@ -412,6 +459,15 @@ func connectionEnvironment(databaseURL string) ([]string, error) {
 		environment = append(environment, "PGSSLMODE="+mode)
 	}
 	return environment, nil
+}
+
+// databaseName is the database a connection URL names.
+func databaseName(databaseURL string) string {
+	parsed, err := url.Parse(databaseURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(parsed.Path, "/")
 }
 
 // classify reduces a failure to a stable code. Underlying command output is

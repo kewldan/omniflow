@@ -1964,6 +1964,19 @@ func (q *Queries) GetReservedRefundAmount(ctx context.Context, paymentIntentID p
 	return amount_minor, err
 }
 
+const getSucceededRefundAmount = `-- name: GetSucceededRefundAmount :one
+SELECT COALESCE(sum(amount_minor), 0)::bigint AS amount_minor
+FROM refunds
+WHERE payment_intent_id = $1 AND status = 'succeeded'
+`
+
+func (q *Queries) GetSucceededRefundAmount(ctx context.Context, paymentIntentID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, getSucceededRefundAmount, paymentIntentID)
+	var amount_minor int64
+	err := row.Scan(&amount_minor)
+	return amount_minor, err
+}
+
 const getTrialPlanVersionForReward = `-- name: GetTrialPlanVersionForReward :one
 SELECT v.id, pr.currency
 FROM plans p
@@ -3004,6 +3017,45 @@ func (q *Queries) ListPaymentIntentsForReconciliation(ctx context.Context, limit
 	return items, nil
 }
 
+const listPendingRefundsForIntent = `-- name: ListPendingRefundsForIntent :many
+SELECT id, payment_intent_id, status, amount_minor, currency, provider_reference, reason, idempotency_key, receipt_metadata, created_at, updated_at FROM refunds
+WHERE payment_intent_id = $1 AND status = 'pending'
+ORDER BY created_at, id
+`
+
+// Refunds of one payment still waiting to be confirmed, oldest first.
+func (q *Queries) ListPendingRefundsForIntent(ctx context.Context, paymentIntentID pgtype.UUID) ([]Refund, error) {
+	rows, err := q.db.Query(ctx, listPendingRefundsForIntent, paymentIntentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Refund{}
+	for rows.Next() {
+		var i Refund
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaymentIntentID,
+			&i.Status,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.ProviderReference,
+			&i.Reason,
+			&i.IdempotencyKey,
+			&i.ReceiptMetadata,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPersonalOfferCodes = `-- name: ListPersonalOfferCodes :many
 SELECT c.normalized_code
 FROM personal_offers o
@@ -3169,6 +3221,143 @@ LIMIT $1
 // older one is left to the operator it was reported to.
 func (q *Queries) ListUnansweredRefunds(ctx context.Context, limit int32) ([]Refund, error) {
 	rows, err := q.db.Query(ctx, listUnansweredRefunds, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Refund{}
+	for rows.Next() {
+		var i Refund
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaymentIntentID,
+			&i.Status,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.ProviderReference,
+			&i.Reason,
+			&i.IdempotencyKey,
+			&i.ReceiptMetadata,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnconfirmedRefunds = `-- name: ListUnconfirmedRefunds :many
+SELECT r.id, r.payment_intent_id, r.status, r.amount_minor, r.currency, r.provider_reference, r.reason, r.idempotency_key, r.receipt_metadata, r.created_at, r.updated_at FROM refunds r
+JOIN payment_intents i ON i.id = r.payment_intent_id
+WHERE r.status = 'pending' AND r.provider_reference IS NOT NULL
+  AND i.provider = ANY ($1::text[])
+  AND r.updated_at < now() - interval '10 minutes'
+  AND r.created_at > now() - interval '30 days'
+ORDER BY r.updated_at
+LIMIT $2
+`
+
+type ListUnconfirmedRefundsParams struct {
+	Providers []string `json:"providers"`
+	PageSize  int32    `json:"page_size"`
+}
+
+// Refunds a provider accepted and named but had not completed when it
+// answered. Each is asked about every ten minutes for thirty days.
+func (q *Queries) ListUnconfirmedRefunds(ctx context.Context, arg ListUnconfirmedRefundsParams) ([]Refund, error) {
+	rows, err := q.db.Query(ctx, listUnconfirmedRefunds, arg.Providers, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Refund{}
+	for rows.Next() {
+		var i Refund
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaymentIntentID,
+			&i.Status,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.ProviderReference,
+			&i.Reason,
+			&i.IdempotencyKey,
+			&i.ReceiptMetadata,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnpostedRefunds = `-- name: ListUnpostedRefunds :many
+SELECT r.id, r.payment_intent_id, r.status, r.amount_minor, r.currency, r.provider_reference, r.reason, r.idempotency_key, r.receipt_metadata, r.created_at, r.updated_at FROM refunds r
+WHERE r.status = 'succeeded' AND r.updated_at < now() - interval '1 minute'
+  AND NOT EXISTS (
+    SELECT 1 FROM ledger_transactions t
+    WHERE t.reference_type = 'refund' AND t.reference_id = r.id::text AND t.type = 'refund'
+  )
+ORDER BY r.created_at
+LIMIT $1
+`
+
+// Succeeded refunds with no ledger movement: the process stopped, or the
+// posting failed, between writing the refund and taking back what it bought.
+func (q *Queries) ListUnpostedRefunds(ctx context.Context, limit int32) ([]Refund, error) {
+	rows, err := q.db.Query(ctx, listUnpostedRefunds, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Refund{}
+	for rows.Next() {
+		var i Refund
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaymentIntentID,
+			&i.Status,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.ProviderReference,
+			&i.Reason,
+			&i.IdempotencyKey,
+			&i.ReceiptMetadata,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnpostedRefundsForIntent = `-- name: ListUnpostedRefundsForIntent :many
+SELECT r.id, r.payment_intent_id, r.status, r.amount_minor, r.currency, r.provider_reference, r.reason, r.idempotency_key, r.receipt_metadata, r.created_at, r.updated_at FROM refunds r
+WHERE r.payment_intent_id = $1 AND r.status = 'succeeded'
+  AND NOT EXISTS (
+    SELECT 1 FROM ledger_transactions t
+    WHERE t.reference_type = 'refund' AND t.reference_id = r.id::text AND t.type = 'refund'
+  )
+ORDER BY r.created_at, r.id
+`
+
+func (q *Queries) ListUnpostedRefundsForIntent(ctx context.Context, paymentIntentID pgtype.UUID) ([]Refund, error) {
+	rows, err := q.db.Query(ctx, listUnpostedRefundsForIntent, paymentIntentID)
 	if err != nil {
 		return nil, err
 	}
@@ -3727,6 +3916,43 @@ func (q *Queries) SetPlanVisibility(ctx context.Context, arg SetPlanVisibilityPa
 		&i.MaxConcurrentPerCustomer,
 		&i.Highlighted,
 		&i.RemnawaveTag,
+	)
+	return i, err
+}
+
+const settlePendingRefund = `-- name: SettlePendingRefund :one
+UPDATE refunds
+SET status = $1,
+    provider_reference = COALESCE(provider_reference, $2),
+    updated_at = now()
+WHERE id = $3 AND status = 'pending'
+RETURNING id, payment_intent_id, status, amount_minor, currency, provider_reference, reason, idempotency_key, receipt_metadata, created_at, updated_at
+`
+
+type SettlePendingRefundParams struct {
+	Status            string      `json:"status"`
+	ProviderReference pgtype.Text `json:"provider_reference"`
+	RefundID          pgtype.UUID `json:"refund_id"`
+}
+
+// Writes the final status of a refund the provider had accepted without
+// confirming. A refund that already has one is left alone; a status that is
+// still `pending` only marks when the provider was last asked.
+func (q *Queries) SettlePendingRefund(ctx context.Context, arg SettlePendingRefundParams) (Refund, error) {
+	row := q.db.QueryRow(ctx, settlePendingRefund, arg.Status, arg.ProviderReference, arg.RefundID)
+	var i Refund
+	err := row.Scan(
+		&i.ID,
+		&i.PaymentIntentID,
+		&i.Status,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.ProviderReference,
+		&i.Reason,
+		&i.IdempotencyKey,
+		&i.ReceiptMetadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

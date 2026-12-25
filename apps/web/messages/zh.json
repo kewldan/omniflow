@@ -987,7 +987,7 @@
         "limitsHint": "留空表示保持不变。",
         "confirm": "应用",
         "suspendTitle": "停用此用户？",
-        "suspendDescription": "其访问权限将通过履约流程终止。理由会记录在审计日志中。",
+        "suspendDescription": "该用户将无法再使用机器人和网页面板，也无法购买。理由会记录在审计日志中。",
         "reactivateTitle": "重新启用此用户？",
         "reactivateDescription": "其访问权限将通过履约流程恢复。理由会记录在审计日志中。"
       },
@@ -1418,6 +1418,7 @@
         "reconcile": "重新查询支付渠道",
         "refundTitle": "发起退款",
         "refundable": "仍可退款最多 {amount}。",
+        "refundHint": "款项由支付渠道退回。若为人工付款，请先自行转账。",
         "refundAmount": "金额",
         "minorUnitsHint": "金额为该币种最小单位的整数。支付服务会按支付渠道实际支持的方式执行退款。",
         "issueRefund": "发起退款"
@@ -4640,7 +4641,7 @@
         "noMessage": "不通知",
         "message": "自定义消息（替代模板）",
         "submit": "停用",
-        "confirm": "停用 {count} 位用户？其访问权限将通过履约流程终止。",
+        "confirm": "停用 {count} 位用户？他们将无法再使用机器人和网页面板，也无法购买。",
         "summary": "已停用 {suspended} 位，未找到 {missing} 位",
         "templates": {
           "torrent": "种子下载",

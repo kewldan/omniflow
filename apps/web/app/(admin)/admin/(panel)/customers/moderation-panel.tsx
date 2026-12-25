@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import useSWR from "swr";
 
+import { AnnulChoice } from "@/components/admin/annul-choice";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { Timestamp } from "@/components/intl/timestamp";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
@@ -57,6 +58,7 @@ export function ModerationPanel() {
   const [message, setMessage] = useState("");
   const [results, setResults] = useState<BanResult[] | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [annul, setAnnul] = useState(true);
   const [banning, setBanning] = useState(false);
   const [banError, setBanError] = useState<string | null>(null);
   const targets = list.split(/[\s,;]+/).filter((value) => value.trim() !== "");
@@ -69,6 +71,7 @@ export function ModerationPanel() {
         method: "POST",
         headers: operatorReasonHeaders(reason),
         body: JSON.stringify({
+          annulSubscriptions: annul && can("subscriptions.write"),
           ids: targets,
           reason,
           template: template === NO_TEMPLATE ? "" : template,
@@ -224,6 +227,7 @@ export function ModerationPanel() {
               value={message}
             />
           </div>
+          <AnnulChoice checked={annul} onChange={setAnnul} />
         </ReasonDialog>
       </CardContent>
     </Card>

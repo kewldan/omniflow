@@ -35,6 +35,9 @@ type BanInput struct {
 	// the customer is not told.
 	Template string `json:"template"`
 	Message  string `json:"message"`
+	// AnnulSubscriptions also disables their running subscriptions. The caller
+	// does it, because it owns fulfillment.
+	AnnulSubscriptions bool `json:"annulSubscriptions"`
 }
 
 // BanResult is what happened to one identifier.
@@ -42,6 +45,8 @@ type BanResult struct {
 	ID         string `json:"id"`
 	CustomerID string `json:"customerId,omitempty"`
 	Outcome    string `json:"outcome"`
+	// Annulled is how many subscriptions were queued to be disabled.
+	Annulled int `json:"annulled,omitempty"`
 }
 
 // maxBanList bounds one request.

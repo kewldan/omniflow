@@ -14,11 +14,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/omniflow/omniflow/internal/adminauthpg"
+	"github.com/omniflow/omniflow/internal/commerce"
 	"github.com/omniflow/omniflow/internal/fulfillment"
 	"github.com/omniflow/omniflow/internal/panelpg"
 	"github.com/omniflow/omniflow/internal/payments"
+	"github.com/omniflow/omniflow/internal/paymentservice"
 	"github.com/omniflow/omniflow/internal/platform"
 	"github.com/omniflow/omniflow/internal/rbac"
 )
@@ -140,7 +143,7 @@ func (handlers *AdminHandlers) mountOperations(secure chi.Router) {
 	})
 	secure.With(handlers.requirePermission(rbac.PermissionFinanceWrite)).Group(func(write chi.Router) {
 		write.Post("/finance/payments/{paymentIntentID}/reconcile", handlers.reconcilePayment)
-		write.Post("/finance/orders/{orderID}/refund", handlers.recordRefund)
+		write.Post("/finance/orders/{orderID}/refund", handlers.refundOrder)
 		write.Post("/finance/bedolaga-payments/{claimID}/resolve", handlers.resolveBedolagaPayment)
 	})
 
@@ -568,14 +571,21 @@ func (handlers *AdminHandlers) customerConsents(writer http.ResponseWriter, requ
 
 func (handlers *AdminHandlers) setCustomerStatus(writer http.ResponseWriter, request *http.Request) {
 	var body struct {
-		Status string `json:"status"`
+		Status             string `json:"status"`
+		AnnulSubscriptions bool   `json:"annulSubscriptions"`
 	}
 	if !decodeJSON(writer, request, &body) {
 		return
 	}
-	profile, err := handlers.operations.SetCustomerStatus(
-		request.Context(), chi.URLParam(request, "customerID"), body.Status, actorFrom(request),
-	)
+	annul := body.AnnulSubscriptions && body.Status == "suspended"
+	if !handlers.canAnnul(writer, request, annul) {
+		return
+	}
+	customerID, actor := chi.URLParam(request, "customerID"), actorFrom(request)
+	profile, err := handlers.operations.SetCustomerStatus(request.Context(), customerID, body.Status, actor)
+	if err == nil && annul {
+		handlers.annulSubscriptions(request.Context(), customerID, "customer", actor)
+	}
 	handlers.respond(writer, request, profile, err)
 }
 
@@ -970,21 +980,34 @@ func (handlers *AdminHandlers) exportFinance(writer http.ResponseWriter, request
 	}
 }
 
+// reconcilePayment asks the provider about one payment through the payment
+// service, which settles it if the money has arrived, and records who asked.
 func (handlers *AdminHandlers) reconcilePayment(writer http.ResponseWriter, request *http.Request) {
-	var body struct {
-		Outcome string `json:"outcome"`
-	}
-	if !decodeJSON(writer, request, &body) {
+	if handlers.payments == nil {
+		writeProblem(writer, request, http.StatusServiceUnavailable, "payments_unavailable", "Payments are not available on this installation")
 		return
 	}
-	err := handlers.operations.RecordReconciliation(
-		request.Context(), chi.URLParam(request, "paymentIntentID"), body.Outcome, actorFrom(request),
-	)
+	intentID := chi.URLParam(request, "paymentIntentID")
+	intent, err := handlers.payments.Reconcile(request.Context(), intentID)
+	outcome := intent.Status
 	if err != nil {
-		handlers.operationsError(writer, request, err)
-		return
+		outcome = "failed"
 	}
-	writer.WriteHeader(http.StatusAccepted)
+	if recordErr := handlers.operations.RecordReconciliation(request.Context(), intentID, outcome, actorFrom(request)); recordErr != nil {
+		handlers.logger.WarnContext(request.Context(), "reconciliation not audited", "error", recordErr)
+	}
+	switch {
+	case err == nil:
+		writeJSON(writer, http.StatusOK, map[string]any{"status": intent.Status})
+	case errors.Is(err, payments.ErrUnsupported):
+		writeProblem(writer, request, http.StatusUnprocessableEntity, "reconcile_unsupported",
+			"This provider cannot be asked about a payment. Check it in the provider's dashboard")
+	case errors.Is(err, pgx.ErrNoRows):
+		handlers.operationsError(writer, request, panelpg.ErrNotFound)
+	default:
+		handlers.logger.WarnContext(request.Context(), "payment re-poll failed", "error", err)
+		writeProblem(writer, request, http.StatusBadGateway, "provider_unavailable", "The provider did not answer. Try again later")
+	}
 }
 
 // bedolagaPayments lists the previous bot's payments that settled after the
@@ -1007,24 +1030,69 @@ func (handlers *AdminHandlers) resolveBedolagaPayment(writer http.ResponseWriter
 	handlers.respond(writer, request, claim, err)
 }
 
-func (handlers *AdminHandlers) recordRefund(writer http.ResponseWriter, request *http.Request) {
+// refundOrder returns money for an order through the payment service — the
+// same refund, reservation, and ledger reversal as the operator API — and
+// records who decided it and why.
+func (handlers *AdminHandlers) refundOrder(writer http.ResponseWriter, request *http.Request) {
 	var body struct {
-		RefundID    string `json:"refundId"`
 		AmountMinor int64  `json:"amountMinor"`
 		Currency    string `json:"currency"`
 	}
 	if !decodeJSON(writer, request, &body) {
 		return
 	}
-	err := handlers.operations.RecordRefund(
-		request.Context(), chi.URLParam(request, "orderID"), body.RefundID,
-		body.AmountMinor, body.Currency, actorFrom(request),
-	)
-	if err != nil {
-		handlers.operationsError(writer, request, err)
+	actor := actorFrom(request)
+	if strings.TrimSpace(actor.Reason) == "" || body.AmountMinor <= 0 {
+		handlers.operationsError(writer, request, panelpg.ErrValidaton)
 		return
 	}
-	writer.WriteHeader(http.StatusAccepted)
+	key := request.Header.Get("Idempotency-Key")
+	if !validIdempotencyKey(key) {
+		writeProblem(writer, request, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key is required")
+		return
+	}
+	if handlers.payments == nil {
+		writeProblem(writer, request, http.StatusServiceUnavailable, "payments_unavailable", "Payments are not available on this installation")
+		return
+	}
+	orderID := chi.URLParam(request, "orderID")
+	refund, err := handlers.payments.RefundOrder(request.Context(), orderID, key,
+		commerce.Money{Amount: body.AmountMinor, Currency: body.Currency}, actor.Reason)
+	unanswered := errors.Is(err, paymentservice.ErrRefundUnanswered)
+	if err != nil && !unanswered {
+		handlers.refundError(writer, request, err)
+		return
+	}
+	// The money has moved, or may have: a lost audit line must not read as a
+	// refund that did not happen.
+	if recordErr := handlers.operations.RecordRefund(request.Context(), orderID, uuidValue(refund.ID),
+		body.AmountMinor, body.Currency, actor); recordErr != nil {
+		handlers.logger.ErrorContext(request.Context(), "refund not audited", "order", orderID, "error", recordErr)
+	}
+	if unanswered {
+		handlers.logger.WarnContext(request.Context(), "refund not confirmed", "order", orderID, "error", err)
+		writeJSON(writer, http.StatusAccepted, map[string]any{"status": "pending"})
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"id": uuidValue(refund.ID), "status": refund.Status})
+}
+
+// refundError explains why no refund was made.
+func (handlers *AdminHandlers) refundError(writer http.ResponseWriter, request *http.Request, err error) {
+	switch {
+	case errors.Is(err, payments.ErrUnsupported):
+		writeProblem(writer, request, http.StatusUnprocessableEntity, "refund_unsupported",
+			"This provider does not take refunds from Omniflow. Refund the payment in the provider's dashboard")
+	case errors.Is(err, paymentservice.ErrPartialRefund):
+		writeProblem(writer, request, http.StatusUnprocessableEntity, "refund_partial_unsupported",
+			"This provider can only refund the whole payment")
+	case errors.Is(err, paymentservice.ErrNothingToRefund):
+		writeProblem(writer, request, http.StatusUnprocessableEntity, "nothing_to_refund",
+			"No provider payment of this order has that much left to refund")
+	default:
+		handlers.logger.WarnContext(request.Context(), "refund rejected", "error", err)
+		writeProblem(writer, request, http.StatusUnprocessableEntity, "refund_rejected", "The refund was refused. Nothing was returned")
+	}
 }
 
 // ---------------------------------------------------------------------------

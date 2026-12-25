@@ -11211,11 +11211,16 @@ type PanelRefund struct {
 	UpdatedAt         time.Time          `json:"updatedAt"`
 }
 
+// PanelRefundOutcome defines model for PanelRefundOutcome.
+type PanelRefundOutcome struct {
+	Id     *openapi_types.UUID `json:"id,omitempty"`
+	Status string              `json:"status"`
+}
+
 // PanelRefundRecord defines model for PanelRefundRecord.
 type PanelRefundRecord struct {
-	AmountMinor int64   `json:"amountMinor"`
-	Currency    string  `json:"currency"`
-	RefundId    *string `json:"refundId,omitempty"`
+	AmountMinor int64  `json:"amountMinor"`
+	Currency    string `json:"currency"`
 }
 
 // PanelReminder defines model for PanelReminder.
@@ -14543,7 +14548,8 @@ type RevokePanelPaymentMethodParams struct {
 
 // SetPanelCustomerStatusJSONBody defines parameters for SetPanelCustomerStatus.
 type SetPanelCustomerStatusJSONBody struct {
-	Status SetPanelCustomerStatusJSONBodyStatus `json:"status"`
+	AnnulSubscriptions *bool                                `json:"annulSubscriptions,omitempty"`
+	Status             SetPanelCustomerStatusJSONBodyStatus `json:"status"`
 }
 
 // SetPanelCustomerStatusParams defines parameters for SetPanelCustomerStatus.
@@ -14672,11 +14678,7 @@ type RecordPanelRefundParams struct {
 
 	// XOperatorReason Why the change is being made. Carried as a header because almost every operations mutation needs one; the API refuses a change that requires a reason and did not get one. A header can hold only Latin-1, so a client sending any other script percent-encodes the reason and adds `X-Operator-Reason-Encoding: percent`; the API decodes it, and keeps a value that does not decode as sent.
 	XOperatorReason OperatorReason `json:"X-Operator-Reason"`
-}
-
-// ReconcilePanelPaymentJSONBody defines parameters for ReconcilePanelPayment.
-type ReconcilePanelPaymentJSONBody struct {
-	Outcome *string `json:"outcome,omitempty"`
+	IdempotencyKey  IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ReconcilePanelPaymentParams defines parameters for ReconcilePanelPayment.
@@ -15987,9 +15989,6 @@ type ResolvePanelBedolagaPaymentJSONRequestBody ResolvePanelBedolagaPaymentJSONB
 
 // RecordPanelRefundJSONRequestBody defines body for RecordPanelRefund for application/json ContentType.
 type RecordPanelRefundJSONRequestBody = PanelRefundRecord
-
-// ReconcilePanelPaymentJSONRequestBody defines body for ReconcilePanelPayment for application/json ContentType.
-type ReconcilePanelPaymentJSONRequestBody ReconcilePanelPaymentJSONBody
 
 // CompletePanelGoodsDeliveryJSONRequestBody defines body for CompletePanelGoodsDelivery for application/json ContentType.
 type CompletePanelGoodsDeliveryJSONRequestBody CompletePanelGoodsDeliveryJSONBody
@@ -32230,6 +32229,29 @@ func (siw *ServerInterfaceWrapper) RecordPanelRefund(w http.ResponseWriter, r *h
 	} else {
 		err := fmt.Errorf("Header parameter X-Operator-Reason is required, but not found")
 		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Operator-Reason", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
 		return
 	}
 
@@ -54208,17 +54230,51 @@ type RecordPanelRefundResponseObject interface {
 	VisitRecordPanelRefundResponse(w http.ResponseWriter) error
 }
 
-type RecordPanelRefund202Response struct {
+type RecordPanelRefund200JSONResponse PanelRefundOutcome
+
+func (response RecordPanelRefund200JSONResponse) VisitRecordPanelRefundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
-func (response RecordPanelRefund202Response) VisitRecordPanelRefundResponse(w http.ResponseWriter) error {
+type RecordPanelRefund202JSONResponse PanelRefundOutcome
+
+func (response RecordPanelRefund202JSONResponse) VisitRecordPanelRefundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(202)
-	return nil
+	_, err := buf.WriteTo(w)
+	return err
 }
 
-type RecordPanelRefund403ApplicationProblemPlusJSONResponse struct {
+type RecordPanelRefund400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
+
+func (response RecordPanelRefund400ApplicationProblemPlusJSONResponse) VisitRecordPanelRefundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordPanelRefund403ApplicationProblemPlusJSONResponse Problem
 
 func (response RecordPanelRefund403ApplicationProblemPlusJSONResponse) VisitRecordPanelRefundResponse(w http.ResponseWriter) error {
 
@@ -54249,19 +54305,26 @@ func (response RecordPanelRefund422ApplicationProblemPlusJSONResponse) VisitReco
 type ReconcilePanelPaymentRequestObject struct {
 	PaymentIntentID openapi_types.UUID `json:"paymentIntentID"`
 	Params          ReconcilePanelPaymentParams
-	Body            *ReconcilePanelPaymentJSONRequestBody
 }
 
 type ReconcilePanelPaymentResponseObject interface {
 	VisitReconcilePanelPaymentResponse(w http.ResponseWriter) error
 }
 
-type ReconcilePanelPayment202Response struct {
+type ReconcilePanelPayment200JSONResponse struct {
+	Status string `json:"status"`
 }
 
-func (response ReconcilePanelPayment202Response) VisitReconcilePanelPaymentResponse(w http.ResponseWriter) error {
-	w.WriteHeader(202)
-	return nil
+func (response ReconcilePanelPayment200JSONResponse) VisitReconcilePanelPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ReconcilePanelPayment403ApplicationProblemPlusJSONResponse struct {
@@ -54276,6 +54339,48 @@ func (response ReconcilePanelPayment403ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReconcilePanelPayment404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReconcilePanelPayment404ApplicationProblemPlusJSONResponse) VisitReconcilePanelPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReconcilePanelPayment422ApplicationProblemPlusJSONResponse Problem
+
+func (response ReconcilePanelPayment422ApplicationProblemPlusJSONResponse) VisitReconcilePanelPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReconcilePanelPayment502ApplicationProblemPlusJSONResponse Problem
+
+func (response ReconcilePanelPayment502ApplicationProblemPlusJSONResponse) VisitReconcilePanelPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -72163,13 +72268,6 @@ func (sh *strictHandler) ReconcilePanelPayment(w http.ResponseWriter, r *http.Re
 
 	request.PaymentIntentID = paymentIntentID
 	request.Params = params
-
-	var body ReconcilePanelPaymentJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ReconcilePanelPayment(ctx, request.(ReconcilePanelPaymentRequestObject))

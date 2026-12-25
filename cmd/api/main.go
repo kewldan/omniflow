@@ -366,7 +366,7 @@ func buildAdminPanel(
 	ctx context.Context, logger *slog.Logger, cfg config.Config, pool *pgxpool.Pool,
 	limiter *platform.RateLimiter, providers []payments.Provider, health *platform.Health,
 	fulfillmentService *fulfillment.Service, remnawaveClient *remnawave.Client,
-	installation *installsettings.Reader, commerceStore *commercepg.Store, paymentCredit panelpg.PaymentCredit,
+	installation *installsettings.Reader, commerceStore *commercepg.Store, paymentService *paymentservice.Service,
 ) (*apihttp.AdminHandlers, error) {
 	supportFiles, err := objectstore.SupportAttachments(cfg.ObjectStore, cfg.SupportAttachmentDir)
 	if err != nil {
@@ -392,7 +392,7 @@ func buildAdminPanel(
 	if err != nil {
 		return nil, err
 	}
-	operations.WithPaymentCredit(paymentCredit)
+	operations.WithPaymentCredit(paymentService)
 	operations.SetOperatorTelegramIDs(cfg.OperatorTelegramIDs)
 	seedCommerceSettings(ctx, logger, operations, cfg)
 	search, err := panelsearchpg.New(pool, cfg.DataEncryptionKey)
@@ -425,6 +425,7 @@ func buildAdminPanel(
 		Installation:       installation,
 		Imports:            importservice.New(pool, remnawaveClient),
 		Commerce:           commerceStore,
+		Payments:           paymentService,
 		Backups: backup.New(pool, logger, backup.Config{
 			Enabled: len(cfg.Backup.EncryptionKey) == 32, Directory: cfg.Backup.Directory,
 			Retention: cfg.Backup.Retention, EncryptionKey: cfg.Backup.EncryptionKey, DatabaseURL: cfg.DatabaseURL,

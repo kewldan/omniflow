@@ -96,18 +96,17 @@ func (service *Service) observePayment(provider, operation, classification strin
 	service.metrics.Payments.WithLabelValues(provider, operation, classification).Inc()
 }
 
-// ReconcilePass re-polls one batch of in-flight payment intents, then revives
-// refunds whose provider outcome was never written down.
+// ReconcilePass re-polls one batch of in-flight payment intents, then finishes
+// refunds that stopped half way.
 //
 // The worker runs it as a cluster-wide periodic job (see internal/jobs), so the
 // providers are asked once per interval rather than once per api replica. One
-// intent that fails to reconcile does not stop the rest; only a failure to
-// list the batch is reported.
+// intent that fails to reconcile does not stop the rest; what is reported is a
+// failure to list the batch, or a refund that could not reach the ledger.
 func (service *Service) ReconcilePass(ctx context.Context) error {
-	defer service.reviveRefunds(ctx)
 	rows, err := dbgen.New(service.pool).ListPaymentIntentsForReconciliation(ctx, 100)
 	if err != nil {
-		return err
+		return errors.Join(err, service.reviveRefunds(ctx))
 	}
 	for _, row := range rows {
 		if ctx.Err() != nil {
@@ -115,7 +114,7 @@ func (service *Service) ReconcilePass(ctx context.Context) error {
 		}
 		_, _ = service.Reconcile(ctx, uuidString(row.ID))
 	}
-	return nil
+	return service.reviveRefunds(ctx)
 }
 
 type CreateIntentInput struct {
@@ -444,6 +443,17 @@ func (service *Service) Reconcile(ctx context.Context, paymentIntentID string) (
 	if err != nil {
 		return dbgen.PaymentIntent{}, err
 	}
+	if intent.Status == "succeeded" && remote.Status != "succeeded" {
+		// The payment settled here already. A later read can only add that the
+		// money went back; it never unsettles the intent, which is what a
+		// refund is recorded against.
+		if payments.IsReversal(remote.Status) {
+			if _, err = service.applyReversal(ctx, intent, remote.Status, remote.RefundedMinor, "reconcile:"+remote.ProviderReference); err != nil {
+				return dbgen.PaymentIntent{}, err
+			}
+		}
+		return intent, nil
+	}
 	if remote.Status == "succeeded" {
 		received, convertErr := inOrderCurrency(ctx, queries, intent, remote.Amount)
 		if convertErr != nil {
@@ -454,6 +464,11 @@ func (service *Service) Reconcile(ctx context.Context, paymentIntentID string) (
 			return dbgen.PaymentIntent{}, err
 		}
 		service.bindMethod(ctx, queries, intent, remote)
+		if remote.RefundedMinor > 0 {
+			if _, err = service.applyReversal(ctx, intent, payments.StatusRefunded, remote.RefundedMinor, "reconcile:"+remote.ProviderReference); err != nil {
+				return dbgen.PaymentIntent{}, err
+			}
+		}
 	}
 	return queries.UpdatePaymentIntentStatus(ctx, dbgen.UpdatePaymentIntentStatusParams{PaymentIntentID: intent.ID, Status: payments.IntentStatus(remote.Status), ProviderReference: optionalText(remote.ProviderReference), CheckoutUrl: optionalText(remote.CheckoutURL)})
 }

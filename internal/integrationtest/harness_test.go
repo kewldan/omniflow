@@ -32,6 +32,9 @@ import (
 type harness struct {
 	pool *pgxpool.Pool
 	url  string
+	// container names the database's container, for a test that runs a
+	// PostgreSQL tool of exactly the server's version inside it.
+	container string
 }
 
 // newHarness starts PostgreSQL, applies every committed migration in filename
@@ -65,7 +68,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	t.Cleanup(pool.Close)
 	applyMigrations(ctx, t, pool)
-	return &harness{pool: pool, url: url}
+	return &harness{pool: pool, url: url, container: container.GetContainerID()}
 }
 
 func applyMigrations(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {

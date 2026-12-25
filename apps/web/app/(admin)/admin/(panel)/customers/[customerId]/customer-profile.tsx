@@ -11,6 +11,7 @@ import { useSearchParams } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import useSWR, { mutate as revalidate } from "swr";
+import { AnnulChoice } from "@/components/admin/annul-choice";
 import { rememberCustomer } from "@/components/admin/customer-picker";
 import { useEnumLabel, useLanguageLabel } from "@/components/admin/enum-label";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
@@ -290,7 +291,9 @@ function StatusAction({
   const translate = useTranslations("admin.customers");
   const suspendReasons = useTranslations("admin.reasons.customerSuspend");
   const reactivateReasons = useTranslations("admin.reasons.customerReactivate");
+  const { can } = useSession();
   const [asking, setAsking] = useState(false);
+  const [annul, setAnnul] = useState(true);
   const { run, pending, error } = useOperatorAction();
 
   const next = status === "suspended" ? "active" : "suspended";
@@ -315,7 +318,10 @@ function StatusAction({
         error={error?.message}
         onConfirm={async (reason) => {
           const ok = await run(`/v1/panel/customers/${customerId}/status`, {
-            body: { status: next },
+            body: {
+              annulSubscriptions: next === "suspended" && annul && can("subscriptions.write"),
+              status: next,
+            },
             method: "POST",
             reason,
           });
@@ -333,7 +339,9 @@ function StatusAction({
             : REACTIVATE_REASONS.map((key) => reactivateReasons(key))
         }
         title={translate(next === "suspended" ? "actions.suspendTitle" : "actions.reactivateTitle")}
-      />
+      >
+        {next === "suspended" && <AnnulChoice checked={annul} onChange={setAnnul} />}
+      </ReasonDialog>
     </>
   );
 }

@@ -16,8 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
+import { AnnulChoice } from "@/components/admin/annul-choice";
 import { CustomerChip } from "@/components/admin/customer-chip";
-import { useSession } from "@/lib/session";
 
 /** The ban reasons, each a message template the API knows. */
 export const BAN_REASONS = [
@@ -108,9 +108,8 @@ function BanForm({
 }) {
   const translate = useTranslations("admin.banDialog");
   const reasons = useTranslations("admin.moderation.ban.templates");
-  const { can } = useSession();
   const name = useId();
-  const ids = { duration: useId(), notify: useId(), annul: useId() };
+  const ids = { duration: useId(), notify: useId() };
   const [selected, setSelected] = useState<Set<string>>(
     () =>
       new Set((accounts ?? []).filter((account) => account.selected).map((account) => account.id)),
@@ -119,7 +118,6 @@ function BanForm({
   const [duration, setDuration] = useState<string>("0");
   const [notify, setNotify] = useState(true);
   const [annul, setAnnul] = useState(false);
-  const canAnnul = can("subscriptions.write");
   const count = accounts ? selected.size : 1;
 
   function toggle(customerId: string, checked: boolean) {
@@ -226,22 +224,7 @@ function BanForm({
             {translate("notify")}
           </Label>
         </div>
-        <div className="flex items-start gap-2">
-          <Checkbox
-            checked={annul}
-            disabled={!canAnnul}
-            id={ids.annul}
-            onCheckedChange={(checked) => setAnnul(checked === true)}
-          />
-          <div className="flex flex-col gap-0.5">
-            <Label className="font-normal" htmlFor={ids.annul}>
-              {translate("annul")}
-            </Label>
-            <span className="text-muted-foreground text-xs">
-              {canAnnul ? translate("annulHint") : translate("annulForbidden")}
-            </span>
-          </div>
-        </div>
+        <AnnulChoice checked={annul} onChange={setAnnul} />
 
         {error && (
           <p className="text-danger-foreground text-xs" role="alert">

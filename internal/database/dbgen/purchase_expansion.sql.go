@@ -176,6 +176,31 @@ func (q *Queries) CancelCart(ctx context.Context, userID pgtype.UUID) (Cart, err
 	return i, err
 }
 
+const cancelInterruptedBackupRequests = `-- name: CancelInterruptedBackupRequests :exec
+UPDATE backup_requests SET status = 'failed', error_code = 'cancelled', finished_at = now()
+WHERE status IN ('pending', 'running')
+`
+
+// The same for the panel's requests. A request waiting in the dump must not be
+// carried out a second time against the restored database.
+func (q *Queries) CancelInterruptedBackupRequests(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, cancelInterruptedBackupRequests)
+	return err
+}
+
+const cancelInterruptedBackups = `-- name: CancelInterruptedBackups :exec
+UPDATE backups SET status = 'failed', error_code = 'cancelled', completed_at = now()
+WHERE status = 'running'
+`
+
+// Closes every backup a restored database believes is still running. Nothing
+// is: they were running when the dump was taken, and one left open would hold
+// back every later backup.
+func (q *Queries) CancelInterruptedBackups(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, cancelInterruptedBackups)
+	return err
+}
+
 const clearCartGoods = `-- name: ClearCartGoods :exec
 DELETE FROM cart_goods WHERE cart_id = $1
 `
@@ -2211,6 +2236,97 @@ func (q *Queries) RenameSubscription(ctx context.Context, arg RenameSubscription
 		&i.UpdatedAt,
 		&i.ClosedAt,
 		&i.LinkRotatedAt,
+	)
+	return i, err
+}
+
+const restoreBackupRecord = `-- name: RestoreBackupRecord :exec
+INSERT INTO backups (
+  id, kind, status, file_name, size_bytes, sha256, encrypted, verified_at,
+  requested_by, started_at, completed_at, retain_until
+)
+VALUES (
+  $1, $2, 'completed', $3, $4,
+  $5, $6, $7, $8,
+  $9, $10, $11
+)
+ON CONFLICT (id) DO UPDATE
+SET status = 'completed', size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256,
+    verified_at = EXCLUDED.verified_at, completed_at = EXCLUDED.completed_at,
+    error_code = NULL, retain_until = EXCLUDED.retain_until
+`
+
+type RestoreBackupRecordParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	Kind        string             `json:"kind"`
+	FileName    string             `json:"file_name"`
+	SizeBytes   int64              `json:"size_bytes"`
+	Sha256      []byte             `json:"sha256"`
+	Encrypted   bool               `json:"encrypted"`
+	VerifiedAt  pgtype.Timestamptz `json:"verified_at"`
+	RequestedBy pgtype.Text        `json:"requested_by"`
+	StartedAt   pgtype.Timestamptz `json:"started_at"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+	RetainUntil pgtype.Timestamptz `json:"retain_until"`
+}
+
+// Puts the restored backup's own row back. The dump holds it as it was while
+// that dump was being taken — still running — or, for an uploaded file, not at
+// all.
+func (q *Queries) RestoreBackupRecord(ctx context.Context, arg RestoreBackupRecordParams) error {
+	_, err := q.db.Exec(ctx, restoreBackupRecord,
+		arg.ID,
+		arg.Kind,
+		arg.FileName,
+		arg.SizeBytes,
+		arg.Sha256,
+		arg.Encrypted,
+		arg.VerifiedAt,
+		arg.RequestedBy,
+		arg.StartedAt,
+		arg.CompletedAt,
+		arg.RetainUntil,
+	)
+	return err
+}
+
+const restoreBackupRestoreRecord = `-- name: RestoreBackupRestoreRecord :one
+INSERT INTO backup_restores (id, backup_id, status, operator_id, reason, requested_at, completed_at)
+VALUES (
+  $1, $2, 'completed', $3, $4,
+  $5, now()
+)
+ON CONFLICT (id) DO UPDATE SET status = 'completed', completed_at = now()
+RETURNING id, backup_id, status, operator_id, reason, error_code, requested_at, completed_at
+`
+
+type RestoreBackupRestoreRecordParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	BackupID    pgtype.UUID        `json:"backup_id"`
+	OperatorID  string             `json:"operator_id"`
+	Reason      string             `json:"reason"`
+	RequestedAt pgtype.Timestamptz `json:"requested_at"`
+}
+
+// Writes a finished restore back into the database it has just replaced.
+func (q *Queries) RestoreBackupRestoreRecord(ctx context.Context, arg RestoreBackupRestoreRecordParams) (BackupRestore, error) {
+	row := q.db.QueryRow(ctx, restoreBackupRestoreRecord,
+		arg.ID,
+		arg.BackupID,
+		arg.OperatorID,
+		arg.Reason,
+		arg.RequestedAt,
+	)
+	var i BackupRestore
+	err := row.Scan(
+		&i.ID,
+		&i.BackupID,
+		&i.Status,
+		&i.OperatorID,
+		&i.Reason,
+		&i.ErrorCode,
+		&i.RequestedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }

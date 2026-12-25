@@ -18,6 +18,7 @@ import { CopyButton } from "@/components/copy-button";
 import { MinorAmountInput } from "@/components/forms/minor-amount-input";
 import { Timestamp } from "@/components/intl/timestamp";
 import { type ApiError, fetcher } from "@/lib/api";
+import { useSubmission } from "@/lib/idempotency";
 import { formatMoney, useOperatorAction } from "@/lib/operations";
 import { useSession } from "@/lib/session";
 
@@ -103,7 +104,8 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   }
 
   const { order } = data;
-  const refundable = Math.max(order.paidMinor - order.refundedMinor, 0);
+  // Only what a provider took can go back through it; the wallet's part cannot.
+  const refundable = Math.max(order.externalMinor - order.refundedMinor, 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -288,41 +290,46 @@ function Amount({
 /**
  * Re-polls a provider for one payment intent.
  *
- * The poll is performed by the idempotent payment service; this records who
- * asked. The panel never decides how a payment settles, which is why the
- * response is "accepted" rather than a new status.
+ * The poll is performed by the idempotent payment service, which settles the
+ * payment if the money has arrived; the panel only shows the outcome.
  */
 function ReconcileButton({ intentId, onDone }: { intentId: string; onDone: () => void }) {
   const translate = useTranslations("admin.finance");
-  const { run, pending } = useOperatorAction();
+  const { run, pending, error } = useOperatorAction();
   return (
-    <Button
-      disabled={pending}
-      onClick={async () => {
-        const ok = await run(`/v1/panel/finance/payments/${intentId}/reconcile`, {
-          body: { outcome: "requested" },
-          method: "POST",
-        });
-        if (ok) {
-          onDone();
-        }
-      }}
-      size="sm"
-      variant="outline"
-    >
-      {translate("detail.reconcile")}
-    </Button>
+    <span className="flex flex-col items-end gap-1">
+      <Button
+        disabled={pending}
+        onClick={async () => {
+          const ok = await run(`/v1/panel/finance/payments/${intentId}/reconcile`, {
+            method: "POST",
+          });
+          if (ok) {
+            onDone();
+          }
+        }}
+        size="sm"
+        variant="outline"
+      >
+        {translate("detail.reconcile")}
+      </Button>
+      {error && (
+        <span className="text-danger-foreground text-xs" role="alert">
+          {error.message}
+        </span>
+      )}
+    </span>
   );
 }
 
 /**
- * Records a refund decision against an order.
+ * Refunds an order through the provider that took the money.
  *
- * The amount is capped at what is still refundable, so an operator cannot
- * record more than was ever paid. The refund itself is executed by the payment
- * service against the provider's own capabilities — full or partial, supported
- * or not — and this captures the decision and its reason, which the refund
- * record does not otherwise carry. The amount and the reason are both asked in
+ * The amount is capped at what is still refundable. The payment service carries
+ * it out against the provider's own capabilities — full or partial, supported
+ * or not — and a refusal is shown in the dialog. One idempotency key covers
+ * every retry of the same submission, so a dropped connection cannot refund
+ * twice. The amount and the reason are both asked in
  * the confirmation dialog, so nothing on the page has to be filled in first.
  */
 function RefundForm({
@@ -342,6 +349,7 @@ function RefundForm({
   const amountId = useId();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(String(maximumMinor));
+  const submission = useSubmission();
   const { run, pending, error } = useOperatorAction();
 
   const requested = Number(amount);
@@ -354,7 +362,9 @@ function RefundForm({
     <Card>
       <CardHeader>
         <CardTitle>{translate("detail.refundTitle")}</CardTitle>
-        <CardDescription>{refundable}</CardDescription>
+        <CardDescription>
+          {refundable} {translate("detail.refundHint")}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Button
@@ -380,6 +390,7 @@ function RefundForm({
             body: { amountMinor: requested, currency },
             method: "POST",
             reason,
+            submission,
           });
           if (ok) {
             setOpen(false);

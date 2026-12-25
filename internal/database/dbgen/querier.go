@@ -164,6 +164,13 @@ type Querier interface {
 	// provisioning can never be retracted by a panel click.
 	CancelFulfillmentOperation(ctx context.Context, operationID pgtype.UUID) (FulfillmentOperation, error)
 	CancelGoodsDelivery(ctx context.Context, orderID pgtype.UUID) (GoodsDelivery, error)
+	// The same for the panel's requests. A request waiting in the dump must not be
+	// carried out a second time against the restored database.
+	CancelInterruptedBackupRequests(ctx context.Context) error
+	// Closes every backup a restored database believes is still running. Nothing
+	// is: they were running when the dump was taken, and one left open would hold
+	// back every later backup.
+	CancelInterruptedBackups(ctx context.Context) error
 	// A saved cart is not moved, it is cancelled.
 	//
 	// Only one cart may be open per customer, so moving the source's would collide
@@ -1086,6 +1093,7 @@ type Querier interface {
 	GetSubscriptionLinkRotatedAt(ctx context.Context, arg GetSubscriptionLinkRotatedAtParams) (pgtype.Timestamptz, error)
 	// The migration seeds the row, so it is always there.
 	GetSubscriptionPolicy(ctx context.Context) (SubscriptionPolicy, error)
+	GetSucceededRefundAmount(ctx context.Context, paymentIntentID pgtype.UUID) (int64, error)
 	GetSupportQueue(ctx context.Context, id pgtype.UUID) (SupportQueue, error)
 	GetSupportTagByCode(ctx context.Context, code string) (SupportTag, error)
 	GetSupportTicket(ctx context.Context, id pgtype.UUID) (GetSupportTicketRow, error)
@@ -1735,6 +1743,8 @@ type Querier interface {
 	ListPendingDunningNotifications(ctx context.Context, pageSize int32) ([]ListPendingDunningNotificationsRow, error)
 	ListPendingNoticeTestSends(ctx context.Context, pageSize int32) ([]ListPendingNoticeTestSendsRow, error)
 	ListPendingOperatorNotifications(ctx context.Context, limit int32) ([]OperatorNotification, error)
+	// Refunds of one payment still waiting to be confirmed, oldest first.
+	ListPendingRefundsForIntent(ctx context.Context, paymentIntentID pgtype.UUID) ([]Refund, error)
 	// Each pending event with the subscription it concerns. The subscription is
 	// matched on its own Remnawave user first and on the customer-level mapping
 	// second, which is how a customer imported before subscriptions existed is
@@ -1879,6 +1889,13 @@ type Querier interface {
 	// horizon, because that is how long a provider holds an idempotency key; an
 	// older one is left to the operator it was reported to.
 	ListUnansweredRefunds(ctx context.Context, limit int32) ([]Refund, error)
+	// Refunds a provider accepted and named but had not completed when it
+	// answered. Each is asked about every ten minutes for thirty days.
+	ListUnconfirmedRefunds(ctx context.Context, arg ListUnconfirmedRefundsParams) ([]Refund, error)
+	// Succeeded refunds with no ledger movement: the process stopped, or the
+	// posting failed, between writing the refund and taking back what it bought.
+	ListUnpostedRefunds(ctx context.Context, limit int32) ([]Refund, error)
+	ListUnpostedRefundsForIntent(ctx context.Context, paymentIntentID pgtype.UUID) ([]Refund, error)
 	ListUnpublishedOutboxEvents(ctx context.Context, pageSize int32) ([]ListUnpublishedOutboxEventsRow, error)
 	// The customer-facing catalogue in one round trip: product, localisation for
 	// the requested locale, and the pricing rule that produces the quote.
@@ -2628,6 +2645,12 @@ type Querier interface {
 	// customer imported before subscriptions had slots is linked through
 	// remnawave_users. Deleted and merged customers are left out.
 	ResolveRemnawaveCustomers(ctx context.Context, remnawaveIds []int64) ([]ResolveRemnawaveCustomersRow, error)
+	// Puts the restored backup's own row back. The dump holds it as it was while
+	// that dump was being taken — still running — or, for an uploaded file, not at
+	// all.
+	RestoreBackupRecord(ctx context.Context, arg RestoreBackupRecordParams) error
+	// Writes a finished restore back into the database it has just replaced.
+	RestoreBackupRestoreRecord(ctx context.Context, arg RestoreBackupRestoreRecordParams) (BackupRestore, error)
 	// A payment on the subscription restores the full plan.
 	RestoreLimitedAccess(ctx context.Context, subscriptionID pgtype.UUID) ([]LimitedAccessSession, error)
 	RestoreSubscriptionLinkRotation(ctx context.Context, arg RestoreSubscriptionLinkRotationParams) error
@@ -2954,6 +2977,10 @@ type Querier interface {
 	// Whether a secret exists, without returning it. It is what the panel shows in
 	// place of the value: "configured" is the only safe rendering of a secret.
 	SettingSecretsPresent(ctx context.Context) ([]SettingSecretsPresentRow, error)
+	// Writes the final status of a refund the provider had accepted without
+	// confirming. A refund that already has one is left alone; a status that is
+	// still `pending` only marks when the provider was last asked.
+	SettlePendingRefund(ctx context.Context, arg SettlePendingRefundParams) (Refund, error)
 	// Moves an entitlement's end earlier, for a refund that takes back the period
 	// its order bought. LEAST keeps it from ever lengthening one.
 	ShortenEntitlement(ctx context.Context, arg ShortenEntitlementParams) (Entitlement, error)

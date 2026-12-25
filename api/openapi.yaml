@@ -1248,14 +1248,16 @@ paths:
       operationId: setPanelCustomerStatus
       tags: [panel]
       description: >-
-        Requires customers.write and a reason. Suspension does not disable a
-        Remnawave user directly: the fulfillment pipeline observes customer
-        state, and bypassing it would leave the two disagreeing.
+        Requires customers.write and a reason. Suspension closes the bot, the
+        customer panel, and purchases; a VPN already issued keeps working unless
+        `annulSubscriptions` is set, which needs subscriptions.write and queues
+        a `disable` for every running subscription. Reactivation does not turn
+        them back on.
       parameters:
         - {$ref: "#/components/parameters/CustomerID"}
         - {$ref: "#/components/parameters/CSRFToken"}
         - {$ref: "#/components/parameters/OperatorReason"}
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [status], properties: {status: {type: string, enum: [active, suspended]}}}}}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [status], properties: {status: {type: string, enum: [active, suspended]}, annulSubscriptions: {type: boolean, default: false}}}}}}
       responses:
         "200": {description: Updated profile, content: {application/json: {schema: {$ref: "#/components/schemas/PanelCustomerProfile"}}}}
         "403": {$ref: "#/components/responses/Problem"}
@@ -1728,16 +1730,21 @@ paths:
       operationId: recordPanelRefund
       tags: [panel]
       description: >-
-        Requires finance.write and a reason. The refund itself is executed by
-        the payment service against the provider's own capabilities; this
-        records the decision and its rationale.
+        Requires finance.write and a reason. Returns money through the
+        provider of the settled payment that still holds the amount, reverses
+        the ledger, and takes back what the money bought. 202 means the refund
+        is recorded but the provider has not confirmed it; Omniflow asks again
+        by itself, so it must not be repeated under a new key.
       parameters:
         - {$ref: "#/components/parameters/OrderID"}
         - {$ref: "#/components/parameters/CSRFToken"}
         - {$ref: "#/components/parameters/OperatorReason"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PanelRefundRecord"}}}}
       responses:
-        "202": {description: Recorded}
+        "200": {description: The refund and its status, content: {application/json: {schema: {$ref: "#/components/schemas/PanelRefundOutcome"}}}}
+        "202": {description: Recorded and not confirmed by the provider yet, content: {application/json: {schema: {$ref: "#/components/schemas/PanelRefundOutcome"}}}}
+        "400": {$ref: "#/components/responses/Problem"}
         "403": {$ref: "#/components/responses/Problem"}
         "422": {$ref: "#/components/responses/Problem"}
   /v1/panel/finance/payments/{paymentIntentID}/reconcile:
@@ -1745,15 +1752,18 @@ paths:
       operationId: reconcilePanelPayment
       tags: [panel]
       description: >-
-        Requires finance.write. Re-polling is performed by the idempotent
-        payment service; the panel never decides how a payment settles.
+        Requires finance.write. Asks the provider about the payment through the
+        idempotent payment service, which settles it if the money has arrived
+        and records a refund the provider reports.
       parameters:
         - {in: path, name: paymentIntentID, required: true, schema: {type: string, format: uuid}}
         - {$ref: "#/components/parameters/CSRFToken"}
-      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {outcome: {type: string}}}}}}
       responses:
-        "202": {description: Recorded}
+        "200": {description: The payment's status after the poll, content: {application/json: {schema: {type: object, required: [status], properties: {status: {type: string}}}}}}
         "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "502": {$ref: "#/components/responses/Problem"}
   /v1/panel/finance/stuck-payments:
     get:
       operationId: listPanelStuckPayments
@@ -8126,9 +8136,14 @@ components:
       type: object
       required: [amountMinor, currency]
       properties:
-        refundId: {type: string}
         amountMinor: {type: integer, format: int64}
         currency: {type: string}
+    PanelRefundOutcome:
+      type: object
+      required: [status]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string}
     PanelStuckPayment:
       type: object
       required: [id, orderId, customerId, operation, provider, status, amountMinor, currency, updatedAt]

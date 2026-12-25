@@ -677,6 +677,61 @@ WHERE status = 'pending' AND provider_reference IS NULL
 ORDER BY created_at
 LIMIT $1;
 
+-- name: ListPendingRefundsForIntent :many
+-- Refunds of one payment still waiting to be confirmed, oldest first.
+SELECT * FROM refunds
+WHERE payment_intent_id = $1 AND status = 'pending'
+ORDER BY created_at, id;
+
+-- name: SettlePendingRefund :one
+-- Writes the final status of a refund the provider had accepted without
+-- confirming. A refund that already has one is left alone; a status that is
+-- still `pending` only marks when the provider was last asked.
+UPDATE refunds
+SET status = sqlc.arg(status),
+    provider_reference = COALESCE(provider_reference, sqlc.narg(provider_reference)),
+    updated_at = now()
+WHERE id = sqlc.arg(refund_id) AND status = 'pending'
+RETURNING *;
+
+-- name: ListUnconfirmedRefunds :many
+-- Refunds a provider accepted and named but had not completed when it
+-- answered. Each is asked about every ten minutes for thirty days.
+SELECT r.* FROM refunds r
+JOIN payment_intents i ON i.id = r.payment_intent_id
+WHERE r.status = 'pending' AND r.provider_reference IS NOT NULL
+  AND i.provider = ANY (sqlc.arg(providers)::text[])
+  AND r.updated_at < now() - interval '10 minutes'
+  AND r.created_at > now() - interval '30 days'
+ORDER BY r.updated_at
+LIMIT sqlc.arg(page_size);
+
+-- name: ListUnpostedRefunds :many
+-- Succeeded refunds with no ledger movement: the process stopped, or the
+-- posting failed, between writing the refund and taking back what it bought.
+SELECT r.* FROM refunds r
+WHERE r.status = 'succeeded' AND r.updated_at < now() - interval '1 minute'
+  AND NOT EXISTS (
+    SELECT 1 FROM ledger_transactions t
+    WHERE t.reference_type = 'refund' AND t.reference_id = r.id::text AND t.type = 'refund'
+  )
+ORDER BY r.created_at
+LIMIT $1;
+
+-- name: ListUnpostedRefundsForIntent :many
+SELECT r.* FROM refunds r
+WHERE r.payment_intent_id = $1 AND r.status = 'succeeded'
+  AND NOT EXISTS (
+    SELECT 1 FROM ledger_transactions t
+    WHERE t.reference_type = 'refund' AND t.reference_id = r.id::text AND t.type = 'refund'
+  )
+ORDER BY r.created_at, r.id;
+
+-- name: GetSucceededRefundAmount :one
+SELECT COALESCE(sum(amount_minor), 0)::bigint AS amount_minor
+FROM refunds
+WHERE payment_intent_id = $1 AND status = 'succeeded';
+
 -- name: GetRefundByIdempotency :one
 SELECT * FROM refunds WHERE payment_intent_id = $1 AND idempotency_key = $2;
 

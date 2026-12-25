@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -195,15 +196,30 @@ func (provider *YooKassa) Refund(ctx context.Context, request RefundRequest) (Re
 		"amount":      yooMoney{Value: formatMinor(request.Amount.Amount, exponent), Currency: request.Amount.Currency},
 		"description": request.Reason,
 	}
-	var response struct {
-		ID     string   `json:"id"`
-		Status string   `json:"status"`
-		Amount yooMoney `json:"amount"`
-	}
+	var response yooRefund
 	if err := provider.do(ctx, http.MethodPost, "/refunds", request.IdempotencyKey, body, &response); err != nil {
 		return Refund{}, err
 	}
-	exponent, err = currencyExponent(response.Amount.Currency)
+	return response.refund()
+}
+
+// PollRefund reads how a refund YooKassa accepted has ended.
+func (provider *YooKassa) PollRefund(ctx context.Context, reference string) (Refund, error) {
+	var response yooRefund
+	if err := provider.do(ctx, http.MethodGet, "/refunds/"+url.PathEscape(reference), "", nil, &response); err != nil {
+		return Refund{}, err
+	}
+	return response.refund()
+}
+
+type yooRefund struct {
+	ID     string   `json:"id"`
+	Status string   `json:"status"`
+	Amount yooMoney `json:"amount"`
+}
+
+func (response yooRefund) refund() (Refund, error) {
+	exponent, err := currencyExponent(response.Amount.Currency)
 	if err != nil {
 		return Refund{}, err
 	}

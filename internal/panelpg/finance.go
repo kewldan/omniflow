@@ -284,8 +284,8 @@ func (service *Service) StuckPayments(ctx context.Context, limit int32) ([]Stuck
 // RecordReconciliation appends the audit event for an operator-triggered
 // reconciliation.
 //
-// The reconciliation itself is performed by the payment service, which already
-// owns provider polling and is idempotent. This package records who asked for
+// The caller has already had the payment service perform it, which owns
+// provider polling and is idempotent. This package records who asked for
 // it: the panel must never become a second place that decides how a payment
 // settles.
 func (service *Service) RecordReconciliation(
@@ -301,8 +301,8 @@ func (service *Service) RecordReconciliation(
 
 // RecordRefund appends the audit event for an operator-initiated refund.
 //
-// As with reconciliation, the refund is executed by the payment service against
-// the provider's own capabilities — full or partial, supported or not. What is
+// As with reconciliation, the caller has already had the payment service
+// execute the refund against the provider's own capabilities. What is
 // recorded here is the decision and its reason, which the refund itself does
 // not carry.
 func (service *Service) RecordRefund(

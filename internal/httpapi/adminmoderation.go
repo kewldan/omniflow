@@ -49,7 +49,18 @@ func (handlers *AdminHandlers) banCustomers(writer http.ResponseWriter, request 
 	if !decodeJSON(writer, request, &body) {
 		return
 	}
-	results, err := handlers.operations.BanCustomers(request.Context(), body, actorFrom(request))
+	if !handlers.canAnnul(writer, request, body.AnnulSubscriptions) {
+		return
+	}
+	actor := actorFrom(request)
+	results, err := handlers.operations.BanCustomers(request.Context(), body, actor)
+	if err == nil && body.AnnulSubscriptions {
+		for index, result := range results {
+			if result.CustomerID != "" {
+				results[index].Annulled = handlers.annulSubscriptions(request.Context(), result.CustomerID, "list", actor)
+			}
+		}
+	}
 	handlers.respond(writer, request, map[string]any{"items": results}, err)
 }
 

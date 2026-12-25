@@ -1561,9 +1561,13 @@ export interface PanelOrderDetail {
 }
 
 export interface PanelRefundRecord {
-  refundId?: string;
   amountMinor: number;
   currency: string;
+}
+
+export interface PanelRefundOutcome {
+  id?: string;
+  status: string;
 }
 
 export interface PanelStuckPayment {
@@ -8142,6 +8146,7 @@ export const SetPanelCustomerStatusBodyStatus = {
 
 export type SetPanelCustomerStatusBody = {
   status: SetPanelCustomerStatusBodyStatus;
+  annulSubscriptions?: boolean;
 };
 
 export type RenamePanelSubscriptionBody = {
@@ -8224,8 +8229,8 @@ export type SearchPanelOrdersParams = {
   to?: string;
 };
 
-export type ReconcilePanelPaymentBody = {
-  outcome?: string;
+export type ReconcilePanelPayment200 = {
+  status: string;
 };
 
 export type ListPanelStuckPaymentsParams = {
@@ -18335,7 +18340,7 @@ export const getSetPanelCustomerStatusUrl = (customerID: string) => {
 };
 
 /**
- * Requires customers.write and a reason. Suspension does not disable a Remnawave user directly: the fulfillment pipeline observes customer state, and bypassing it would leave the two disagreeing.
+ * Requires customers.write and a reason. Suspension closes the bot, the customer panel, and purchases; a VPN already issued keeps working unless `annulSubscriptions` is set, which needs subscriptions.write and queues a `disable` for every running subscription. Reactivation does not turn them back on.
  */
 export const setPanelCustomerStatus = async (
   customerID: string,
@@ -21398,9 +21403,19 @@ export const useGetPanelOrderDetail = <TError = Promise<ProblemResponse>>(
   };
 };
 
+export type recordPanelRefundResponse200 = {
+  data: PanelRefundOutcome;
+  status: 200;
+};
+
 export type recordPanelRefundResponse202 = {
-  data: void;
+  data: PanelRefundOutcome;
   status: 202;
+};
+
+export type recordPanelRefundResponse400 = {
+  data: ProblemResponse;
+  status: 400;
 };
 
 export type recordPanelRefundResponse403 = {
@@ -21413,10 +21428,14 @@ export type recordPanelRefundResponse422 = {
   status: 422;
 };
 
-export type recordPanelRefundResponseSuccess = recordPanelRefundResponse202 & {
+export type recordPanelRefundResponseSuccess = (
+  | recordPanelRefundResponse200
+  | recordPanelRefundResponse202
+) & {
   headers: Headers;
 };
 export type recordPanelRefundResponseError = (
+  | recordPanelRefundResponse400
   | recordPanelRefundResponse403
   | recordPanelRefundResponse422
 ) & {
@@ -21432,7 +21451,7 @@ export const getRecordPanelRefundUrl = (orderID: string) => {
 };
 
 /**
- * Requires finance.write and a reason. The refund itself is executed by the payment service against the provider's own capabilities; this records the decision and its rationale.
+ * Requires finance.write and a reason. Returns money through the provider of the settled payment that still holds the amount, reverses the ledger, and takes back what the money bought. 202 means the refund is recorded but the provider has not confirmed it; Omniflow asks again by itself, so it must not be repeated under a new key.
  */
 export const recordPanelRefund = async (
   orderID: string,
@@ -21448,7 +21467,7 @@ export const recordPanelRefund = async (
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: recordPanelRefundResponse["data"] = body ? JSON.parse(body) : undefined;
+  const data: recordPanelRefundResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as recordPanelRefundResponse;
 };
 
@@ -21490,9 +21509,9 @@ export const useRecordPanelRefund = <TError = Promise<ProblemResponse>>(
   };
 };
 
-export type reconcilePanelPaymentResponse202 = {
-  data: void;
-  status: 202;
+export type reconcilePanelPaymentResponse200 = {
+  data: ReconcilePanelPayment200;
+  status: 200;
 };
 
 export type reconcilePanelPaymentResponse403 = {
@@ -21500,10 +21519,30 @@ export type reconcilePanelPaymentResponse403 = {
   status: 403;
 };
 
-export type reconcilePanelPaymentResponseSuccess = reconcilePanelPaymentResponse202 & {
+export type reconcilePanelPaymentResponse404 = {
+  data: ProblemResponse;
+  status: 404;
+};
+
+export type reconcilePanelPaymentResponse422 = {
+  data: ProblemResponse;
+  status: 422;
+};
+
+export type reconcilePanelPaymentResponse502 = {
+  data: ProblemResponse;
+  status: 502;
+};
+
+export type reconcilePanelPaymentResponseSuccess = reconcilePanelPaymentResponse200 & {
   headers: Headers;
 };
-export type reconcilePanelPaymentResponseError = reconcilePanelPaymentResponse403 & {
+export type reconcilePanelPaymentResponseError = (
+  | reconcilePanelPaymentResponse403
+  | reconcilePanelPaymentResponse404
+  | reconcilePanelPaymentResponse422
+  | reconcilePanelPaymentResponse502
+) & {
   headers: Headers;
 };
 
@@ -21516,23 +21555,20 @@ export const getReconcilePanelPaymentUrl = (paymentIntentID: string) => {
 };
 
 /**
- * Requires finance.write. Re-polling is performed by the idempotent payment service; the panel never decides how a payment settles.
+ * Requires finance.write. Asks the provider about the payment through the idempotent payment service, which settles it if the money has arrived and records a refund the provider reports.
  */
 export const reconcilePanelPayment = async (
   paymentIntentID: string,
-  reconcilePanelPaymentBody: ReconcilePanelPaymentBody,
   options?: RequestInit,
 ): Promise<reconcilePanelPaymentResponse> => {
   const res = await fetch(getReconcilePanelPaymentUrl(paymentIntentID), {
     ...options,
     method: "POST",
-    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
-    body: JSON.stringify(reconcilePanelPaymentBody),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: reconcilePanelPaymentResponse["data"] = body ? JSON.parse(body) : undefined;
+  const data: reconcilePanelPaymentResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as reconcilePanelPaymentResponse;
 };
 
@@ -21540,8 +21576,8 @@ export const getReconcilePanelPaymentMutationFetcher = (
   paymentIntentID: string,
   options?: RequestInit,
 ) => {
-  return (_: Key, { arg }: { arg: ReconcilePanelPaymentBody }) => {
-    return reconcilePanelPayment(paymentIntentID, arg, options);
+  return (_: Key, __: { arg: Arguments }) => {
+    return reconcilePanelPayment(paymentIntentID, options);
   };
 };
 export const getReconcilePanelPaymentMutationKey = (paymentIntentID: string) =>
@@ -21558,7 +21594,7 @@ export const useReconcilePanelPayment = <TError = Promise<ProblemResponse>>(
       Awaited<ReturnType<typeof reconcilePanelPayment>>,
       TError,
       Key,
-      ReconcilePanelPaymentBody,
+      Arguments,
       Awaited<ReturnType<typeof reconcilePanelPayment>>
     > & { swrKey?: string };
     fetch?: RequestInit;

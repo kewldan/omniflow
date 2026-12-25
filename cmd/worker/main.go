@@ -321,6 +321,8 @@ func periodicTasks(
 			return scheduler.Schedule(ctx)
 		}},
 		{Name: "fulfillment_revive", Interval: fulfillment.ReviveInterval, Run: scheduler.Revive},
+		// Opens and closes limited access periods and ends temporary squad grants.
+		{Name: "limited_access", Interval: fulfillment.LimitedAccessInterval, Run: scheduler.LimitedAccess},
 		{Name: "lifecycle_sweep", Interval: lifecycle.Interval(), Run: pass(lifecycle.SweepLifecycle)},
 		{Name: "anomaly_evaluation", Interval: lifecycle.AnomalyInterval(), Run: pass(lifecycle.EvaluateAnomalies)},
 		{Name: "campaign_expansion", Interval: campaignInterval, Timeout: 5 * time.Minute, Run: pass(campaignRunner.RunOnce)},

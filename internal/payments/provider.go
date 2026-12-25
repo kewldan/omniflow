@@ -83,6 +83,13 @@ type Refund struct {
 	Amount            commerce.Money
 }
 
+// RefundPoller is implemented by adapters whose provider may accept a refund
+// first and complete it later, and can be asked how it ended. The reference is
+// the one Refund returned.
+type RefundPoller interface {
+	PollRefund(ctx context.Context, reference string) (Refund, error)
+}
+
 type WebhookEvent struct {
 	ID                string
 	Type              string
@@ -232,8 +239,12 @@ func (Manual) Create(_ context.Context, request CreateRequest) (Intent, error) {
 	return Intent{ProviderReference: request.OrderID, Status: "requires_action", Amount: request.Amount}, nil
 }
 func (Manual) Poll(context.Context, string) (Intent, error) { return Intent{}, ErrUnsupported }
+
+// Refund records money the operator returned by hand. No provider will ever
+// confirm it, so the operator's own word is the outcome; a refund left
+// `pending` here would never complete.
 func (Manual) Refund(_ context.Context, request RefundRequest) (Refund, error) {
-	return Refund{ProviderReference: request.IdempotencyKey, Status: "pending", Amount: request.Amount}, nil
+	return Refund{ProviderReference: request.IdempotencyKey, Status: "succeeded", Amount: request.Amount}, nil
 }
 func (Manual) VerifyWebhook(http.Header, []byte) (WebhookEvent, error) {
 	return WebhookEvent{}, ErrUnsupported

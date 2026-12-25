@@ -469,6 +469,47 @@ INSERT INTO backup_restores (backup_id, operator_id, reason)
 VALUES ($1, $2, $3)
 RETURNING *;
 
+-- name: RestoreBackupRecord :exec
+-- Puts the restored backup's own row back. The dump holds it as it was while
+-- that dump was being taken — still running — or, for an uploaded file, not at
+-- all.
+INSERT INTO backups (
+  id, kind, status, file_name, size_bytes, sha256, encrypted, verified_at,
+  requested_by, started_at, completed_at, retain_until
+)
+VALUES (
+  sqlc.arg(id), sqlc.arg(kind), 'completed', sqlc.arg(file_name), sqlc.arg(size_bytes),
+  sqlc.arg(sha256), sqlc.arg(encrypted), sqlc.arg(verified_at), sqlc.narg(requested_by),
+  sqlc.arg(started_at), sqlc.arg(completed_at), sqlc.arg(retain_until)
+)
+ON CONFLICT (id) DO UPDATE
+SET status = 'completed', size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256,
+    verified_at = EXCLUDED.verified_at, completed_at = EXCLUDED.completed_at,
+    error_code = NULL, retain_until = EXCLUDED.retain_until;
+
+-- name: CancelInterruptedBackups :exec
+-- Closes every backup a restored database believes is still running. Nothing
+-- is: they were running when the dump was taken, and one left open would hold
+-- back every later backup.
+UPDATE backups SET status = 'failed', error_code = 'cancelled', completed_at = now()
+WHERE status = 'running';
+
+-- name: CancelInterruptedBackupRequests :exec
+-- The same for the panel's requests. A request waiting in the dump must not be
+-- carried out a second time against the restored database.
+UPDATE backup_requests SET status = 'failed', error_code = 'cancelled', finished_at = now()
+WHERE status IN ('pending', 'running');
+
+-- name: RestoreBackupRestoreRecord :one
+-- Writes a finished restore back into the database it has just replaced.
+INSERT INTO backup_restores (id, backup_id, status, operator_id, reason, requested_at, completed_at)
+VALUES (
+  sqlc.arg(id), sqlc.arg(backup_id), 'completed', sqlc.arg(operator_id), sqlc.arg(reason),
+  sqlc.arg(requested_at), now()
+)
+ON CONFLICT (id) DO UPDATE SET status = 'completed', completed_at = now()
+RETURNING *;
+
 -- name: CompleteBackupRestore :one
 UPDATE backup_restores
 SET status = sqlc.arg(status), error_code = sqlc.narg(error_code), completed_at = now()

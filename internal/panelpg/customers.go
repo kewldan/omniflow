@@ -420,11 +420,11 @@ func (service *Service) CustomerConsents(ctx context.Context, customerID string)
 
 // SetCustomerStatus suspends or reactivates a customer.
 //
-// Suspension is not deletion and does not touch Remnawave here: the entitlement
-// lifecycle is driven by the fulfillment pipeline, which observes the customer
-// state rather than being bypassed by a panel click. Deletion and anonymisation
-// go through the retention workflow that already owns them, for the same
-// reason.
+// Suspension is not deletion and does not touch Remnawave here: nothing in
+// fulfillment reads the customer's status, so a VPN already issued keeps
+// working unless the caller, which owns fulfillment, also disables the
+// subscriptions. Deletion and anonymisation go through the retention workflow
+// that already owns them.
 func (service *Service) SetCustomerStatus(
 	ctx context.Context, customerID, status string, actor Actor,
 ) (CustomerProfile, error) {
