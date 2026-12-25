@@ -67,6 +67,10 @@ The Remnawave probe is an **authenticated** call (`ListUsers` for a single recor
 
 ### The same picture in the panel
 
+<Frame caption="System → Health: maintenance mode, dependencies, and what each payment provider last reported.">
+  <img src="/screenshots/admin-system.png" alt="System → Health: maintenance mode, dependencies, and what each payment provider last reported." />
+</Frame>
+
 `GET /v1/panel/overview/health` (permission `system.read`) returns the identical `checks` list, so the panel and the load balancer can never disagree about whether PostgreSQL is up, plus payment-provider and digital-goods-provider status read from the database. The **System → Health** tab renders it and refreshes every 30 seconds. See [Admin panel](/operations/admin-panel).
 
 ## Service-level indicators
