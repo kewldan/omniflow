@@ -1,5 +1,76 @@
 # Changelog
 
+## [1.11.0](https://github.com/kewldan/omniflow/compare/omniflow-v1.10.0...omniflow-v1.11.0) (2026-12-25)
+
+
+### Features
+
+* **account:** a Rewards tab that says what the customer can get ([d08925b](https://github.com/kewldan/omniflow/commit/d08925b7b17bba68ce077113a699583562543e49))
+* **account:** activate a free trial without a payment screen ([714f224](https://github.com/kewldan/omniflow/commit/714f224dc7accf7af849977408af07750382416f))
+* **account:** adopt the browser's timezone for an account still on UTC ([8f32abb](https://github.com/kewldan/omniflow/commit/8f32abb775d8da4524814a7ba88e1792f91b8a98))
+* **account:** connect a device in three steps, drawn as the device it is ([e9c9596](https://github.com/kewldan/omniflow/commit/e9c95969becdbcd91615ed7005adb8c18ac82574))
+* **account:** four tabs, a menu in the profile, a grouped sidebar ([a9e1ab0](https://github.com/kewldan/omniflow/commit/a9e1ab022234265f31894e90806dc019d38ff2af))
+* **account:** lead the dashboard with the next action for each subscription ([c3c41b6](https://github.com/kewldan/omniflow/commit/c3c41b668627299adc1abd5dec56db72e637758b))
+* **account:** let the native app sign in through a provider ([409dec9](https://github.com/kewldan/omniflow/commit/409dec9607d9666006d636eb6d938d2dc76b0454))
+* **account:** manage a subscription by its state, with quiet controls ([3b0618c](https://github.com/kewldan/omniflow/commit/3b0618cc7d5d2e111b2525794b24b603a33802ed))
+* **account:** name a device by the model it is sold as ([a8d25c0](https://github.com/kewldan/omniflow/commit/a8d25c04269ba31e28bbe6ee80dee18b1937eb27))
+* **account:** name gifts by what they give, and let an unpaid one be paid ([cc9fe37](https://github.com/kewldan/omniflow/commit/cc9fe3771305d64bfcfe71843695ba87f37ce35c))
+* **account:** name sessions by their device and keep the alarm controls out of the way ([9f72efb](https://github.com/kewldan/omniflow/commit/9f72efb7c3b0d654cdb3be47c3b978f76ba4c3b1))
+* **account:** open support with a check-up and make the conversation a chat ([1cc7953](https://github.com/kewldan/omniflow/commit/1cc79534a1baf2075685c5cec79315a47b5d787c))
+* **account:** renew from the dashboard in one screen ([c337cc5](https://github.com/kewldan/omniflow/commit/c337cc52f9dff99033ca46daf538ecb7121dbf9a))
+* **account:** say first when notifications are not getting through, and trim the settings to what applies ([3fbc6fc](https://github.com/kewldan/omniflow/commit/3fbc6fc040687c915fb98bc7d5177ee48deb95d9))
+* **account:** say what a balance is for and name wallet movements by their source ([e9797a7](https://github.com/kewldan/omniflow/commit/e9797a761b70c709325a150587902e107d169bdc))
+* **account:** say what runs on a device and when it was added ([6d857db](https://github.com/kewldan/omniflow/commit/6d857dbf2c57bb1b689066c81606ba0994b5a267))
+* **account:** show a new announcement whole and fold the ones already read ([9c62b2d](https://github.com/kewldan/omniflow/commit/9c62b2d56093dbe4b88ab40d6ee65f455be99f1b))
+* **account:** show a plan's periods as a price list and renew straight from the store ([f3ee519](https://github.com/kewldan/omniflow/commit/f3ee519ddc36c0d308d4cbe59f9949bbf0cc99f0))
+* **account:** show an offer as what it gives, and ask to activate only the ones that need it ([38a1dbe](https://github.com/kewldan/omniflow/commit/38a1dbeaef534d5299226d462b1f06412b892a73))
+* **account:** show the personal data screen at the size of what it has to say ([4d61f3c](https://github.com/kewldan/omniflow/commit/4d61f3c17f20f8351665aeb80a2a1462a6f569fa))
+* **account:** use more of Telegram inside the Mini App ([e06cf3f](https://github.com/kewldan/omniflow/commit/e06cf3fa50f9c33168cbae3f39b185474334d4f8))
+* **admin:** a dashboard that opens with revenue and what needs action ([a4e7384](https://github.com/kewldan/omniflow/commit/a4e7384087f8fe09a9ddc0caef4aa37cf89882b8))
+* **api:** let named tokens read the overview and dependency health ([20f38e9](https://github.com/kewldan/omniflow/commit/20f38e9d4700604771049baa6a5db3942ca91d42))
+* **bot:** let the panel hide the top-up and rules entries of the main menu ([2106f58](https://github.com/kewldan/omniflow/commit/2106f584ac74cd2f14e7ecfa767d26a4c76929eb))
+* **bot:** rework the notifications around the price and one button ([d3945c0](https://github.com/kewldan/omniflow/commit/d3945c0e3d01985d19327ff860e31271532b9b17))
+* **bot:** write dates in the customer's timezone ([a2d097a](https://github.com/kewldan/omniflow/commit/a2d097a21df22e062c97731b53f8bfb96a993109))
+* **commerce:** hold a discount to orders for at least N days ([1563c7a](https://github.com/kewldan/omniflow/commit/1563c7a7a05a55ef0581835652a04295926cf38d))
+* **connect:** serve client installers from the installation's own address ([0dc1906](https://github.com/kewldan/omniflow/commit/0dc19062ef2d50d53ea2eefdb487db7f838e7b61))
+* **risk:** score shared devices with a trust factor ([b85a953](https://github.com/kewldan/omniflow/commit/b85a953484c92043e94ea4e1124282962482f27c))
+* **smart-subscription:** say less on the servers and routes screen ([85e2a6e](https://github.com/kewldan/omniflow/commit/85e2a6ee18c847cba399adce356ef4a47ccd38da))
+
+
+### Bug Fixes
+
+* **account:** count invite rewards in days where the programme pays in days ([c4085cc](https://github.com/kewldan/omniflow/commit/c4085cc787a189f622287904fc9a90d4a3596d44))
+* **account:** drop the stale new-replies line and keep a year with its abbreviation ([8636d62](https://github.com/kewldan/omniflow/commit/8636d62dc79871e0bfa3a79319ec53f96eb636c3))
+* **account:** greet a new provider customer in their browser's language ([d94b7d3](https://github.com/kewldan/omniflow/commit/d94b7d3f205f00a450cf99ce4f310a38088aff98))
+* **account:** keep the theme switch inside the card on narrow phones ([7221663](https://github.com/kewldan/omniflow/commit/72216632ea7ff4ae6e560cf433d6279679f703b0))
+* **account:** say plainly when marketing was switched on by the operator ([1674732](https://github.com/kewldan/omniflow/commit/16747328f9ffffa69e61a172815cdb5f5d9746c6))
+* **account:** space the gift form's fields apart from each other ([801ef4b](https://github.com/kewldan/omniflow/commit/801ef4b16c529dca6d37597973c63c363bafb4ff))
+* **account:** stop offering the payment page on a paid order, and name orders by what they bought ([0e7b507](https://github.com/kewldan/omniflow/commit/0e7b50785e5ad3ee8a411d56c57964873ba4fc45))
+* **account:** take a link with a code to the rewards screen, where the code field now is ([fa0c727](https://github.com/kewldan/omniflow/commit/fa0c727b4aeedc98e7b80888f1e0042799edb682))
+* **account:** white text on filled buttons in the dark theme ([c303ce1](https://github.com/kewldan/omniflow/commit/c303ce1b890981617aa9b4c2e02267c9c5599e23))
+* **api:** do not record client-cancelled requests as errors ([d800fed](https://github.com/kewldan/omniflow/commit/d800fed9f3ce746134b96d5200b3c9f78779f594))
+* **bot:** count days in Ukrainian, Chinese and Persian ([0c52e0f](https://github.com/kewldan/omniflow/commit/0c52e0f19b677ba929989c8de89b26f6979ff1bc))
+* **bot:** ignore expected Telegram chat refusals in error log ([7360787](https://github.com/kewldan/omniflow/commit/7360787de61ec52d0da3c4b044f4e2dafd5ca3ad))
+* **bot:** let outage notices through the delivery kind check ([dce54b5](https://github.com/kewldan/omniflow/commit/dce54b57cabd6328c83ad623afb0e8c5bb8e5b76))
+* **bot:** read day rewards and say what an invitation gives and earned ([c814f9a](https://github.com/kewldan/omniflow/commit/c814f9a0252eb9c29791091f13b6021e6ec9977f))
+* **bot:** write dates in the customer's language ([5a87fda](https://github.com/kewldan/omniflow/commit/5a87fda9ba33aa3cbe4a46b37a7ee79531694da5))
+* **commerce:** reuse a lapsed subscription instead of opening a second one ([258ab81](https://github.com/kewldan/omniflow/commit/258ab81ed58ef553d5cb0ffaabfcc87adae5ba62))
+* count provider money once, honour the panel's limits, and clear a list of known bugs ([66d9f4f](https://github.com/kewldan/omniflow/commit/66d9f4fe7e96d2eee5423a013659766f0e550f90))
+* **deps:** Go 1.27.5 and x/net 0.64.0 for the HTTP/2 advisories ([6a020e0](https://github.com/kewldan/omniflow/commit/6a020e0920f4cbc9a3eed0978d868254c470f2e9))
+* **fulfillment:** keep no row for a reconcile that changed nothing ([4329b3c](https://github.com/kewldan/omniflow/commit/4329b3c37b76ed1f05c1639e649df57455b4cf52))
+* **goods:** confirm Stars delivery from Fragment history ([75678bd](https://github.com/kewldan/omniflow/commit/75678bd501cf8c2971b240dfe568624df58e9d77))
+* **goods:** park an order the provider leaves out of its history past the deadline ([c3a67c5](https://github.com/kewldan/omniflow/commit/c3a67c5314a4426e59ebc411382dd90cf9b79277))
+* **payments:** refund from the panel, finish pending refunds, and repair restore, limited access and suspension ([3a0c0ea](https://github.com/kewldan/omniflow/commit/3a0c0ea55448621c3996b41415654dfb1f733e13))
+* **web:** keep the page width when a select opens ([b1f46e6](https://github.com/kewldan/omniflow/commit/b1f46e6108c90218dd0f8400a4118afad78b20a5))
+* **web:** show timestamp tooltip with absolute and relative time ([90aac66](https://github.com/kewldan/omniflow/commit/90aac6686e7099e1fea6650abb00c7ec3725d28b))
+* **web:** stay signed in after signing in from an expired session ([1ae26c3](https://github.com/kewldan/omniflow/commit/1ae26c341dfa072dac41e5149d367b54cfa5b0ed))
+
+
+### Performance Improvements
+
+* **account:** answer a tap at once instead of after two round trips ([fe5db6d](https://github.com/kewldan/omniflow/commit/fe5db6db960886b3c2f8f2f8cad425ab67d620ff))
+* **account:** stop loading the servers screen on the subscription page ([e84aff8](https://github.com/kewldan/omniflow/commit/e84aff80c4c4920a59e41bbf30a488322762a192))
+
 ## [1.10.0](https://github.com/kewldan/omniflow/compare/omniflow-v1.9.0...omniflow-v1.10.0) (2026-11-26)
 
 
