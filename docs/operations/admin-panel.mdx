@@ -32,18 +32,26 @@ a new token retires any outstanding one.
 
 ## Roles and permissions
 
-Roles are built in. The permission catalogue and the role-to-permission mapping
-are compiled into the application, so a database edit cannot widen access; the
-database records only which roles an operator holds.
+The permission catalogue and what each of the six built-in roles may do are
+compiled into the application, so a database edit cannot widen them. The
+database records which roles an operator holds and the definitions of
+[custom roles](#custom-roles), which can only combine permissions from that
+catalogue.
 
 | Role | What it can do |
 | --- | --- |
 | `owner` | Everything, including creating operators and changing role grants |
 | `administrator` | All day-to-day operations and settings; cannot manage operator accounts |
-| `support` | Customers, subscriptions, and the support desk; reads risk, gifts, and the shop |
-| `finance` | Orders, payments, refunds, wallet adjustments, and audit export; revokes and refunds unredeemed gifts |
-| `marketing` | Campaigns, news, referral configuration, and personal offers; starts broadcasts (`marketing.send`, which the administrator holds too) |
+| `support` | Customers, subscriptions, and the support desk; reads the catalogue, risk, gifts, the shop, and the audit trail |
+| `finance` | Orders, payments, refunds, wallet adjustments, and audit export; revokes and refunds unredeemed gifts and settles shop orders (`goods.manage`); reads customers, subscriptions, the catalogue, and risk, but not support tickets |
+| `marketing` | Campaigns, news, referral configuration, and personal offers; starts broadcasts (`marketing.send`, which the administrator holds too); reads customers, the catalogue, and the audit trail |
 | `auditor` | Read-only across every surface, plus audit export (not the customer export) |
+
+The dashboard, the System page, and the error log need `system.read`, which only
+the owner, the administrator, and the auditor hold. The other three roles see a
+short notice on `/admin` instead and work from the sections their role opens.
+The customer export (`customers.export`) belongs to the owner and the
+administrator.
 
 Only an owner may create or invite an operator, change role grants, or grant
 the owner role. Keeping that owner-only means a compromised administrator session cannot
@@ -57,8 +65,8 @@ Permissions are enforced in the Go API on every request. The panel renders from
 the same permission set it receives, so hiding a control is presentation only —
 reaching a hidden route grants nothing.
 
-v0.7 adds `risk`, `gifts`, and `goods` to the catalogue. What they cover and why
-they are separate capabilities is described in
+What `risk`, `gifts`, and `goods` cover, and why they are separate
+capabilities, is described in
 [Admin operations](/operations/admin-operations).
 
 ### Custom roles
@@ -80,7 +88,7 @@ deletions are audited as `admin.custom_role.saved` and `admin.custom_role.delete
 An owner adds an operator from `/admin/operators` with **Invite operator**:
 an email address and one or more roles. The API answers with a single-use link,
 `/admin/invite/<token>`, and the panel shows it **once** with a copy button.
-Omniflow has no email transport, so the owner sends the link themselves, the
+Omniflow does not email operators, so the owner sends the link themselves, the
 same way they would hand over any other credential.
 
 - The link works once and expires after **72 hours**. Only the SHA-256 of its
@@ -96,7 +104,13 @@ The invitee opens the link outside the panel shell, sees the address and roles
 they were invited with, and chooses a display name and a password (at least 12
 characters, with the same strength meter as the security page). They are
 signed in straight away and offered `/admin/security` to enrol two-factor or a
-passkey; the installation does not force either.
+passkey.
+
+By default neither is compulsory. **Require an authenticator app** in
+**Settings → Brand and security** (`/admin/settings/brand`) makes one
+of them so: an operator with neither an authenticator nor a passkey can then
+sign in and open the security page, and every other request answers
+`403 second_factor_required` until they set one up.
 
 **Change roles** on an operator's row opens the role editor. The API enforces
 these rules on every change, and the editor greys out what it would refuse:
@@ -127,6 +141,9 @@ Two expiries run at once:
 
 - **Inactivity** — 30 minutes, slid forward on each authenticated request.
 - **Absolute** — 12 hours, never extended.
+
+These are the defaults. **Settings → Brand and security** changes them:
+inactivity from 5 minutes to 24 hours, the absolute limit from 1 hour to 30 days.
 
 A session kept warm by a background tab still ends at the absolute horizon.
 Tokens also rotate every 15 minutes, which bounds how long a token captured from
@@ -196,18 +213,41 @@ second factor is exactly what an attacker on a hijacked session would attempt.
 
 ## Sign-in protection
 
+The diagram shows the ways in: a password, with a second factor where the
+operator has one, or a passkey.
+
+```mermaid
+flowchart TD
+  A[Sign-in screen] --> B[Email and password]
+  A --> K[Passkey]
+  B --> C{Correct?}
+  C -->|no| F[Refused, counts toward lockout]
+  C -->|yes| D{Password sign-in off?}
+  D -->|yes| G[password_login_disabled]
+  D -->|no| T{Two-factor on?}
+  T -->|no| S[Session]
+  T -->|yes| Q[Code or recovery code]
+  Q -->|valid| S
+  Q -->|wrong| F
+  K --> S
+```
+
 - Sign-in answers identically for a wrong password, an unknown address, and a
   disabled account, and an unknown address is verified against a decoy hash so it
   costs the same. Operator accounts therefore cannot be enumerated.
-- Five consecutive failures lock an account, with the wait doubling on each
-  further failure up to one hour.
-- Requests are rate limited per address and per source address, so neither a
-  single account nor a spray across many can be ground down.
+- Five consecutive failures lock an account for a minute, with the wait doubling
+  on each further failure up to one hour.
+- Requests are rate limited per email address (10 a minute) and per source
+  address (30 a minute), so neither a single account nor a spray across many can
+  be ground down.
+- After a correct password the operator has five minutes to enter the code. Five
+  wrong codes end that attempt, and wrong codes lock the account by the same rule
+  as wrong passwords.
 - Password reset always answers `202`, whether or not the address matched an
   account.
 
 <Note>
-  There is no operator email transport, so the public reset request **issues no
+  Omniflow does not email operators, so the public reset request **issues no
   token**: it records the request and posts a notice to the **Admin
   security** topic. A token is issued only on the server, by the API binary's
   `admin reset-password` command, which prints it to that terminal:
@@ -262,11 +302,13 @@ Security-relevant events are posted to the **Admin security** topic in the
 operator Telegram group, alongside the purchase and incident streams:
 
 - a sign-in from an address the account has not used before
-- a password change or a completed password reset
+- a password change, and a password reset being requested, issued, or completed
 - two-factor being turned off
+- a passkey being added or removed, or one that looks copied
 - the owner role being granted
 - any other change to an operator's roles
-- an invitation being accepted, which means a new person can now sign in
+- an invitation being accepted, or an account being created by OIDC
+  auto-provisioning — either means a new person can now sign in
 
 A notice names the event and the operator account and nothing else. An address,
 a session token, and a client IP all stay out of the group chat; that detail
@@ -370,7 +412,7 @@ open (`GET /v1/panel/live`) that says, every three seconds, which areas changed 
 finance, the error log, customers — limited to the areas the operator's permissions cover.
 It carries counters, never records: the screen re-reads its lists through the same
 permission-checked routes it always uses, so a new ticket message, a paid order, or a new
-error appears without reloading. The stream closes itself within a minute and the browser
+error appears without reloading. The stream closes itself after ten minutes and the browser
 reconnects through the session check. A customer's message in an open support conversation
 therefore appears within seconds, and the customer sees an operator's reply the same way
 through the customer panel's own stream — see
@@ -379,10 +421,11 @@ WebSocket is recorded in [decision 0015](/architecture/decisions#live-updates-ov
 
 ## Interface language
 
-Both panels are translated into Russian and English. The language a page is
-rendered in is chosen per request, in this order:
+Both panels speak English and Russian in full, and Ukrainian, Chinese, and
+Persian in part: a string not translated yet appears in English. The language a
+page is rendered in is chosen per request, in this order:
 
-1. The `omniflow_locale` cookie, which holds only `ru` or `en`.
+1. The `omniflow_locale` cookie: `en`, `ru`, `uk`, `zh`, or `fa`.
 2. The browser's `Accept-Language`, highest-ranked supported language first.
 3. English.
 
@@ -391,8 +434,8 @@ saved to the operator account (`PATCH /v1/panel/auth/profile`) and written to
 the cookie, so it follows the operator to every browser they sign in from: the
 panel applies the saved language as soon as the session loads. A customer's
 language is set on **Account** in the customer panel and works the same way.
-The landing page and both sign-in screens carry a one-press switch to the other
-language for visitors who have not signed in.
+The landing page and both sign-in screens carry a one-press switch between
+English and Russian for visitors who have not signed in.
 
 ## Audit trail
 
@@ -404,21 +447,24 @@ metadata.
 Events are classified on two axes the panel filters and exports on:
 
 - **Category** — `authentication`, `authorization`, `configuration`, `customer`,
-  `financial`, `support`, `marketing`, `system`
+  `financial`, `support`, `marketing`, `system`, `risk`
 - **Outcome** — `success`, `failure`, `denied`
 
 A permission denial is recorded as well as refused: an operator repeatedly
 reaching for something they cannot do is exactly what an audit review looks for.
 
-Browse the trail at `/admin/audit`. Filters are held in the URL, so a view can be
-bookmarked and shared. Anyone with `audit.export` can download the filtered trail
+Browse the trail at `/admin/audit`. The category filter there does not list
+`risk`; find those events by their exact action, for example
+`panel.anomaly.reviewed` or `panel.blocklist.decided`. Filters are
+held in the URL, so a view can be bookmarked and shared. Anyone with `audit.export` can download the filtered trail
 as CSV.
 
 ## OIDC sign-in
 
 OIDC is configuration, not code: supply a discovery document and client
-credentials under **Settings → OIDC**, and nothing provider-specific exists in
-the application. Anything that speaks OpenID Connect Discovery works, and an
+credentials, and nothing provider-specific exists in the application. An
+operator provider has no screen in the panel; an owner sets it through the API
+(`PUT /v1/panel/settings/oidc`), as [OIDC sign-in](/integrations/oidc) describes. Anything that speaks OpenID Connect Discovery works, and an
 installation with no configured provider authenticates with passwords alone.
 
 The flow is authorization code with PKCE. PKCE is used even though this is a

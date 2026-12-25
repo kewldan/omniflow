@@ -30,18 +30,19 @@ If you already have a customer base, two tools bring it in.
 
 | Source | Tool | What it produces |
 | --- | --- | --- |
-| Users already in Remnawave | The **Imports** card on `/admin/customers` | A customer and a Remnawave mapping per user, so the bot recognises them by Telegram ID on their next `/start` |
+| Users already in Remnawave | The **Import and export** card on `/admin/customers` | A customer and a Remnawave mapping per user, so the bot recognises them by Telegram ID on their next `/start` |
 | A CSV exported from another panel | **Upload CSV** on the same card | The same, from a file with `remnawave_id` and optionally `telegram_id`, `username`, `status` (up to 50,000 rows) |
 | A Bedolaga bot | `cmd/migrate-bedolaga` | Customers, balances, subscriptions, and referrals, plus the history segments need — spent trials, past subscriptions, and payments — with a rehearsed cutover that keeps every subscription link working |
 
-The Remnawave import runs in two phases: **Preview** stages every record and counts the clean ones,
-the conflicts, and the unreadable ones before anything is written; **Apply** then commits the clean
-ones. A record whose Telegram ID already belongs to a customer is left as a conflict rather than
-merged. `APP_REMNAWAVE_AUTO_IMPORT_HOURS` makes the worker repeat the whole import on a schedule, so a
-user you create directly in Remnawave becomes a customer without anybody pressing a button. Panel
-users that are not customers — a service account a proxy chain stands on — are listed in
-`/admin/settings` → **Remnawave** by username or squad, and no import ever makes them customers; see
-[Excluded panel users](/commerce/customers-imports#excluded-panel-users).
+The Remnawave import runs in two phases: **Preview from Remnawave** stages every record and counts
+the clean ones, the conflicts, and the unreadable ones before anything is written; **Apply N clean**
+then commits the clean ones. A record whose Telegram ID already belongs to a customer is left as a
+conflict rather than merged. `APP_REMNAWAVE_AUTO_IMPORT_HOURS` makes the worker repeat the whole
+import on a schedule, so a user you create directly in Remnawave becomes a customer without anybody
+pressing a button. Panel users that are not customers — a service account a proxy chain stands on —
+are listed in `/admin/settings/integrations` → **Remnawave reconciliation** by username or squad,
+and no import ever makes them customers; see [Excluded panel
+users](/commerce/customers-imports#excluded-panel-users).
 
 <Note>
   An import does not invent subscriptions, orders, or payments. Remnawave does not record what a
@@ -49,7 +50,8 @@ users that are not customers — a service account a proxy chain stands on — a
   tracking money from their first purchase. A Bedolaga migration is different: it carries balances
   and subscriptions over, and keeps past trials, subscriptions, and payments as history that
   segments, loyalty, and reports read, so customers who paid and left before the move can still be
-  found. See [Migrating from Bedolaga](/operations/migrate-from-bedolaga#history-trials-periods-and-payments).
+  found. See [Migrating from
+  Bedolaga](/operations/migrate-from-bedolaga#history-trials-periods-and-payments).
 </Note>
 
 ## The customer card
@@ -70,14 +72,16 @@ Opening a customer shows:
 - **Badges.** **N flagged for review** when risk controls matched something, **Allowlisted**, and
   **Dormant since …** for a customer who has gone quiet (see below).
 - **Tabs.** Subscriptions, orders, wallet, referrals and loyalty, support, notifications, controls,
-  activity, risk, and the audit timeline. Each tab appears only for operators whose role holds its
-  permission — the wallet needs `finance.read`, risk needs `risk.read`, the timeline `audit.read`.
+  activity, risk, and the timeline, which is the audit trail. Each tab appears only for operators
+  whose role holds its permission — the wallet needs `finance.read`, risk needs `risk.read`, the
+  timeline `audit.read`.
 
 The **Activity** tab is the customer's own action log in the bot and the cabinet — which screen,
 button, or command, and when — with route names only, never anything they typed. It is kept for
 ninety days. Below it, **From the previous bot** lists what Bedolaga recorded about a migrated
-customer — wallet transactions, referral earnings, subscription events, and the rest — as it was. The **Notifications** tab shows what was sent to the customer and, when something was
-not, which rule held it back.
+customer — wallet transactions, referral earnings, subscription events, and the rest — as it was. The
+**Notifications** tab shows what was sent to the customer and, when something was not, which rule
+held it back.
 
 ### What you can do from the card
 
@@ -102,7 +106,9 @@ opened last are offered before you type, since the duplicate is usually one of t
 
 ## Blocking and unblocking
 
-There are three strengths of block, and the lightest one that does the job is usually right.
+A customer can be stopped at two strengths — a restriction on one thing, or a suspension of the whole
+account — and the lighter one that does the job is usually right. The last two items below are two
+more places to suspend from.
 
 1. **A restriction** stops one thing — wallet top-ups, purchases, or support — and leaves everything
    else working. The customer sees that the action is not available and a support button.
@@ -113,11 +119,12 @@ There are three strengths of block, and the lightest one that does the job is us
 3. **Moderation bans** on `/admin/customers` suspend a pasted list of up to 1,000 customer or
    Telegram IDs at once, optionally sending a ban message from a template (torrents, account sharing,
    spam, payment fraud, rules, several accounts on one device) or your own text.
-4. **Bans from risk review** come from **Risk → Shared devices** and **Risk → Matches**. The ban
-   dialog picks the accounts (on a shared device, all but the one first seen there), a reason from the
-   same templates, a length — 1, 7, 30 or 90 days, or no end — whether the customer gets the reason as
-   a message, and whether their running subscriptions are annulled, that is disabled in Remnawave
-   through the fulfillment pipeline. See [Risk controls](/operations/risk-controls#shared-devices).
+4. **Bans from risk review** come from **Risk → Shared devices** and **Risk → Blocklist matches**.
+   The ban dialog picks the accounts (on a shared device, all but the one first seen there), a
+   reason from the same templates, a length — 1, 7, 30 or 90 days, or no end — whether the customer
+   gets the reason as a message, and whether their running subscriptions are annulled, that is
+   disabled in Remnawave through the fulfillment pipeline. See [Risk
+   controls](/operations/risk-controls#shared-devices).
 
 Every one of these asks for its reason in a dialog with ready answers for that action, plus
 **Another reason** for your own words; the reason is what the audit trail and the customer's history
@@ -137,32 +144,49 @@ back. The hover card on any customer chip shows when a suspension ends.
 
 The same Moderation card counts customers who blocked the bot (**Scan now**) and can suspend the
 blockers who hold no live subscription; a customer with running access is never touched. With
-`disableBlockedSubscriptions` in the marketing section, live subscriptions of a customer who blocked
-the bot for longer than `blockedGraceHours` (24 by default) are disabled, and enabled again as soon as
-the bot hears from them. The moderation section's **Filter dangerous display names** refuses the bot
-to accounts whose name pretends to be staff or carries a link.
+**Disable the subscriptions of customers who blocked the bot** in the **Marketing** section, live
+subscriptions of a customer who blocked the bot for longer than the hours set beside it (24 by
+default) are disabled, and enabled again as soon as the bot hears from them. **Filter dangerous
+display names** in the **Display-name filter** section refuses the bot to accounts whose name
+pretends to be staff or carries a link.
 
 ## Customers who go quiet
 
-The `lifecycle` section on `/admin/settings/integrations` handles customers who stopped using the
-service. It is off by default.
+The **Inactive customers** section on `/admin/settings/integrations` handles customers who stopped
+using the service. It is off by default.
 
 | Field | Default | Effect |
 | --- | --- | --- |
-| `dormancyEnabled` | off | Turns the pass on |
-| `inactiveDays` | 180 | Days without any activity before a customer is marked dormant |
-| `deleteAfterDays` | 0 | Days of dormancy before the account is deleted. Zero never deletes anybody |
+| **Mark inactive customers as dormant** | off | Turns the pass on |
+| **Days without activity before a customer is dormant** | 180 | Days without any activity before a customer is marked dormant |
+| **Delete dormant customers after this many days** | 0 | Days of dormancy before the account is deleted. Zero never deletes anybody |
 
-A customer is marked dormant only when they have done nothing for `inactiveDays` — no sign-in, no
+A customer is marked dormant only when they have done nothing for that long — no sign-in, no
 message or button in the bot — and have nothing to lose: no live or limited subscription, nothing in
 the wallet, no open support ticket, no order waiting for payment. Dormancy is a flag, not a status.
 The customer sees nothing, and the card shows **Dormant since …**.
 
 Any activity clears the flag at once — a database trigger does it, so the bot, the cabinet, and the
-Mini App all revive a customer without having to remember to. Deletion is a second, opt-in step: with
-`deleteAfterDays` above zero, a customer who stayed dormant that long is deleted through the same
-deletion flow an operator starts from the card, and the privacy and retention rules apply unchanged.
-The pass is checked hourly and runs at most once a day.
+Mini App all revive a customer without having to remember to. Deletion is a second, opt-in step:
+with the number of days above zero, a customer who stayed dormant that long is deleted through the
+same deletion flow an operator starts from the card, and the privacy and retention rules apply
+unchanged. The pass is checked hourly and runs at most once a day.
+
+The whole life of a customer record, from the first contact to anonymisation:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Active: first /start, sign-in, or import
+  Active --> Suspended: ban
+  Suspended --> Active: lifted or over
+  Active --> Dormant: quiet
+  Dormant --> Active: returns
+  Active --> Deleted: operator
+  Suspended --> Deleted: operator
+  Dormant --> Deleted: automatic, if set
+  Deleted --> Anonymised: operator
+  Anonymised --> [*]
+```
 
 ## Deletion and privacy
 

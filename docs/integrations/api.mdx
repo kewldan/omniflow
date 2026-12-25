@@ -12,7 +12,7 @@ or another service.
 | --- | --- | --- | --- |
 | `/v1/panel` | `__Host-omniflow_admin` session cookie (`omniflow_admin` without TLS) | `X-CSRF-Token` on unsafe methods, an RBAC permission per route, TOTP challenge state | A human operator in the `/admin` browser workspace |
 | `/v1/admin` | `Authorization: Bearer <APP_OPERATOR_TOKEN>` or a named `oft_…` token | no CSRF; a named token is limited to its permission list; each mutation is audited as `operator-token` or `api-token:<name>` | A machine acting as the installation |
-| `/v1/account` | `__Host-omniflow_account` session cookie (`omniflow_account` without TLS) | `X-CSRF-Token`, step-up re-authentication on four routes | A customer in the `/account` browser panel |
+| `/v1/account` | `__Host-omniflow_account` session cookie (`omniflow_account` without TLS) | `X-CSRF-Token`, a recent sign-in on seven sensitive routes | A customer in the `/account` browser panel |
 
 Merging any two of these would mean one silently inherits the other's
 middleware, and a customer credential must never be able to reach an operator
@@ -25,8 +25,8 @@ and `/v1/panel/admins`.
 
 Use `/v1/admin` when the caller is not a browser. It has no session to
 establish, no CSRF token to keep in step with rotation, and no cookie jar. It is
-the only scripted way to create orders, take payments, record refunds, adjust a
-wallet, drive the Remnawave import, and enqueue a fulfillment operation.
+the supported scripted way to create orders, take payments, record refunds, adjust
+a wallet, drive the Remnawave import, and enqueue a fulfillment operation.
 
 Use `/v1/panel` when the caller is a person, or when you need something
 `/v1/admin` does not expose — the catalogue editor, installation settings, the
@@ -86,10 +86,11 @@ authentication.
 ## Named API tokens
 
 Beside `APP_OPERATOR_TOKEN`, operators holding `system.write` create **named tokens** on
-`/admin/system` (`POST /v1/panel/integrations/tokens`). A token starts with `oft_`, is shown
+`/admin/system`, in the **API tokens and webhooks** card
+(`POST /v1/panel/integrations/tokens`). A token starts with `oft_`, is shown
 once, and is stored only as its SHA-256. Each named token has its own request log — method,
 route pattern, status, time — read at `GET /v1/panel/integrations/tokens/{id}/requests`
-(`system.read`) and kept ninety days, and the audit trail names it as `api-token:<name>`
+(`system.read`, the latest hundred) and kept ninety days, and the audit trail names it as `api-token:<name>`
 rather than the shared token. Revoking one (`POST …/tokens/{id}/revoke`) ends it at once.
 
 ### Permissions
@@ -184,10 +185,32 @@ A webhook posts installation events to another system. Create one on `/admin/sys
 (`POST /v1/panel/integrations/webhooks`, `system.write`) with a name, a public `https://`
 address — checked against the same egress policy as every outbound call, so private and
 loopback addresses are refused — and the events: `order.paid`, `wallet.credited`,
-`addon.purchased`. The signing secret is shown once and sealed at rest.
+`addon.purchased`. The signing secret starts with `whsec_`, is shown once, and is sealed at
+rest. The whole string, prefix included, is the HMAC key.
 
 Every fifteen seconds the worker turns new outbox events into deliveries, at most one per
-endpoint and event, and posts each as JSON:
+endpoint and event, and sends the ones that are due:
+
+```mermaid
+sequenceDiagram
+  participant D as PostgreSQL
+  participant W as Worker
+  participant R as Your system
+  Note over D: order.paid is recorded
+  loop Every 15 seconds
+    W->>D: Turn new events into deliveries
+    W->>D: Read deliveries that are due
+    W->>R: POST with X-Omniflow-Signature
+    alt 2xx answer
+      R-->>W: 200
+      W->>D: delivered
+    else Other answer, or none within 10 s
+      W->>D: Retry later, failed after 10 attempts
+    end
+  end
+```
+
+Each delivery is JSON:
 
 ```json
 {"id": "<event id>", "topic": "order.paid", "occurredAt": "…", "data": {"orderId": "…"}}
@@ -196,9 +219,13 @@ endpoint and event, and posts each as JSON:
 with `X-Omniflow-Delivery`, `X-Omniflow-Timestamp`, and
 `X-Omniflow-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>" with the secret>`.
 Verify the signature and reject a timestamp more than a few minutes old. A 2xx answer
-completes the delivery; anything else is retried with exponential backoff, ten attempts in
-all, then marked `failed`. The delivery log is at
-`GET /v1/panel/integrations/webhooks/{id}/deliveries`; an endpoint can be paused or deleted.
+completes the delivery; anything else, or no answer in ten seconds, is retried after 20
+seconds, then twice as long each time: ten attempts over about three hours, then `failed`. A
+retry repeats the same `id`, so use it to ignore an event you have already handled.
+
+The delivery log is at `GET /v1/panel/integrations/webhooks/{id}/deliveries` (the latest
+hundred). An endpoint can be paused or deleted: while it is paused, waiting deliveries are
+held and new events are not queued for it, so they are not sent later either.
 
 ## Request rules
 
@@ -206,7 +233,7 @@ all, then marked `failed`. The delivery log is at
 - Bodies are decoded with unknown fields **rejected**, and must contain exactly
   one JSON value. An extra field "for future use" or trailing content is
   `400 invalid_request`.
-- Bodies are capped at 1 MiB.
+- JSON bodies are capped at 1 MiB, payment webhooks at 64 KiB.
 - `/v1/admin` handlers decode into Go structs without JSON tags, so field names
   bind case-insensitively: `customerID`, `customerId`, and `CustomerID` all
   work. The OpenAPI schemas name them in camelCase; both are accepted.
@@ -248,8 +275,9 @@ A missing or out-of-range key on `/v1/admin` is
 
 The other prefixes differ, which matters if you drive them too: `/v1/account`
 answers `400 idempotency_key_required` (except `POST /v1/account/shop/purchase`,
-which answers `422`), and `/v1/panel` answers `422 idempotency_key_required` and
-accepts any non-empty string with no length check. Provider webhooks are
+which answers `422`), and `/v1/panel` asks for the key on bulk actions and support
+replies, answers `422 idempotency_key_required`, and accepts any non-empty string
+with no length check. Provider webhooks are
 deduplicated by the provider's own event identifier, not by this header.
 
 ## Cursor pagination
@@ -351,7 +379,7 @@ key as `panel:<subscriptionID>:<operation>:<requestID>`.
 
 ## Rate limits
 
-Limits are Valkey-backed fixed-window counters. Only one of them applies to
+Limits are Valkey-backed fixed-window counters. Only the first one applies to
 `/v1/admin`:
 
 | Scope | Subject | Limit | Window | Route |
@@ -361,14 +389,29 @@ Limits are Valkey-backed fixed-window counters. Only one of them applies to
 | `admin-login-ip` | client IP | 30 | 1 minute | `POST /v1/panel/auth/login` |
 | `admin-challenge` | client IP | 15 | 1 minute | `POST /v1/panel/auth/challenge` |
 | `admin-reset` | client IP | 5 | 1 hour | `POST /v1/panel/auth/password-reset` |
+| `admin-passkey` | client IP | 30 | 1 hour | `POST /v1/panel/auth/passkey/login/begin` |
+| `admin-invitation` | client IP | 30 | 1 minute | `POST /v1/panel/invitations/preview`, `…/accept` |
+| `admin-search` | operator ID | 60 | 1 minute | `GET /v1/panel/search` |
+| `ai-provider-test` | operator ID | 30 | 1 hour | `POST /v1/panel/settings/ai/providers/{slug}/test` |
+| `account_email_signin` | client IP | 10 | 1 hour | `POST /v1/account/auth/email`; also five links an hour per address |
 | `account_contact` | customer ID | 10 | 1 hour | `POST /v1/account/contacts` |
-| `account_export` | customer ID | 3 | 1 hour | `POST /v1/account/privacy/export` |
+| `account_export` | customer ID | 3 | 1 hour | `POST /v1/account/privacy/export` and `…/export/link` |
+| `account_promo_apply` | customer ID | 20 | 1 hour | `POST /v1/account/checkout/promo` |
+| `account_code_redeem` | customer ID | 10 | 1 hour | `POST /v1/account/codes/redeem` |
+| `account_support_ticket`, `account_support_message`, `account_support_upload` | customer ID | 10, 60, 20 | 1 hour | New tickets, replies, and attachments |
+| `account_withdrawal` | customer ID | 10 | 1 hour | `POST /v1/account/referrals/withdrawals` |
+| `partner_apply` | customer ID | 5 | 1 hour | `POST /v1/account/referrals/partner` |
+| `wheel_spin`, `game_play` | customer ID | 30, 60 | 1 hour | The wheel and the games |
+| `guest_purchase` | client IP | 5 | 1 hour | `POST /v1/account/guest/purchases` |
+| `smart_subscription` | client IP | 600 | 1 minute | `GET /v1/sub/{shortUuid}` |
+| `client_download` | client IP | 120 | 1 hour | `GET /v1/downloads/{downloadId}/{fileName}` |
 
-Nothing else on `/v1/admin` is throttled. There is **no `Retry-After` header**
-and no rate-limit headers on any response, so a client that trips a limit should
-back off on its own schedule.
+Nothing else on `/v1/admin` is throttled. Its answers carry **no `Retry-After`
+header** and no rate-limit headers, so a client that trips a limit should back off
+on its own schedule. Only the subscription and download routes send `Retry-After`.
 
-Limits **fail closed**. If Valkey is unreachable the limiter returns an error
+Limits **fail closed**, except on the subscription and download routes, which keep
+serving. If Valkey is unreachable the limiter returns an error
 and the request is refused, because an outage must not silently remove the
 protection. On the promo path that is `503 rate_limit_unavailable`; on the
 operator sign-in paths it means sign-in is blocked entirely while Valkey is
@@ -382,12 +425,16 @@ subject.
 
 ## The `X-Operator-Reason` header
 
-This header belongs to `/v1/panel`, not to `/v1/admin`. It is read on every
+This header belongs to `/v1/panel` and to the
+[panel routes for named tokens](#panel-routes-for-named-tokens). It is read on every
 `/v1/panel` request and carries *why* an operator is making a change: the reason
 travels in a header rather than in each body because almost every mutation there
 needs one, and threading it through sixty request structs would guarantee one of
 them forgets. The value lands in the audit trail and, for several records, in
 the record itself.
+
+A header can hold only Latin-1. To send Cyrillic or any other script,
+percent-encode the reason and add `X-Operator-Reason-Encoding: percent`.
 
 Send `X-Operator-Reason: <1..400 characters>` on the `/v1/panel` mutations that
 require one — bulk operation preview, gift revocation, customer status and
@@ -397,7 +444,7 @@ and adding a customer to the risk allowlist. A missing reason surfaces as
 `422 invalid_request` with the detail *"Those details are not valid, or a reason
 is required."*
 
-`/v1/admin` handlers ignore the header. Where they need a rationale they take it
+The other `/v1/admin` handlers ignore the header. Where they need a rationale they take it
 in the body instead — `reason` on `POST /v1/admin/customers/{customerID}/lifecycle`,
 on `POST /v1/admin/orders/{orderID}/cancel`, and on `PUT /v1/admin/maintenance`.
 
@@ -418,7 +465,7 @@ curl -sS -D - -X POST "$API/v1/admin/orders" \
         "customerID": "6f1d0b6e-4b64-4c1e-9e3f-2b1f0f1a8d21",
         "planVersionID": "0d9b1f2c-6a44-4f0e-9d7a-11c2f3e4a5b6",
         "currency": "RUB",
-        "operation": "new",
+        "operation": "purchase",
         "promoCode": ""
       }'
 ```
@@ -451,7 +498,8 @@ curl -sS -X POST "$API/v1/admin/orders/c1a9…/payments" \
 Send the customer to `checkoutUrl`. The provider's webhook settles the payment
 at `POST /v1/payments/webhooks/{provider}`; nothing further is needed from the
 integration. Poll `GET /v1/admin/orders/{orderID}` if you need to observe the
-outcome, and see [Orders and payments](/commerce/orders-payments) for the state
+outcome. `operation` is `purchase`, `extension`, `upgrade`, or `downgrade`. See
+[Orders and payments](/commerce/orders-payments) for the state
 machine.
 
 Retrying either call with the same `Idempotency-Key` returns the record the
@@ -503,22 +551,31 @@ Three caveats about the operations group:
 
 ## Endpoints that need no credential
 
-Five kinds of route answer without any credential, and each is protected by
-something other than authentication:
+These routes answer without a credential of the three prefixes above, and each is
+protected by something else:
 
 - `/healthz`, `/livez`, `/readyz` — probes. `/readyz` publishes a stable
   *classification* (`timeout`, `unavailable`) rather than a driver message, so
   it cannot leak a connection string.
-- `/metrics` — served only when `APP_METRICS_ENABLED` is true, and expected to
-  be restricted at the reverse proxy. Every label is bounded: the route
+- `/metrics` — served only when `APP_METRICS_ENABLED` is true. Set a metrics token
+  or restrict it at the reverse proxy. Every label is bounded: the route
   template, never a concrete path with identifiers in it.
 - `GET /v1/catalog/plans?locale=ru|en` — the anonymous storefront read. Any
   locale other than `en` falls back to `ru`.
 - `POST /v1/payments/webhooks/{provider}` — unauthenticated by necessity and
   protected by provider signature verification. A failed verification is still
-  recorded and answered `400 webhook_rejected`; a body over 1 MiB is
+  recorded and answered `400 webhook_rejected`; a body over 64 KiB is
   `413 payload_too_large`; a duplicate provider event resolves to
   `{"status":"duplicate"}`.
+- `POST /v1/remnawave/webhook` — present only when `APP_REMNAWAVE_WEBHOOK_SECRET`
+  is set; a wrong signature is `401 invalid_signature`.
+- `GET /v1/sub/{shortUuid}` — the smart subscription link. The short UUID is the
+  secret, as it is in Remnawave.
+- `GET /v1/status/servers` — present only when `APP_SERVER_STATUS_ENABLED` is true.
+- `GET /v1/branding`, `/v1/pages`, `/v1/analytics`, and `/v1/downloads/…` — what the
+  sign-in page and the public pages need before anyone signs in.
+- The sign-in, guest purchase, and unsubscribe routes under `/v1/account`, and the
+  sign-in, password reset, and invitation routes under `/v1/panel`.
 - `POST /v1/telemetry/events` — present only when
   `APP_TELEMETRY_COLLECTOR_ENABLED` is true (default false). It is the receiving
   end an installation would run, not something a normal deployment exposes.
@@ -532,14 +589,15 @@ without regenerating them.
 
 Know these gaps before you generate a client from it:
 
-- **It documents 113 of the 195 `/v1/panel` routes.** Whole areas are absent —
-  installation settings, AI and MCP registries, the support desk, marketing,
-  loyalty, operator OIDC, and the health and maintenance views. The `/v1/admin`
+- **It documents 262 of about 430 `/v1/panel` routes.** Whole areas are absent —
+  installation settings, AI limits and the MCP registry, campaigns and segments,
+  loyalty and referrals, imports, API tokens and webhooks, withdrawals,
+  self-employed receipts, operator OIDC, and the health and maintenance views. The `/v1/admin`
   and `/v1/account` surfaces are documented in full.
 - **No operation references the `panelSession` or `accountSession` security
   scheme.** The schemes are defined and there is no root-level `security`, so in
   OpenAPI terms every `/v1/panel` and `/v1/account` operation reads as
-  unauthenticated. Only the 30 `/v1/admin` operations carry
+  unauthenticated, not only the ones marked `security: []`. Only the 30 `/v1/admin` operations carry
   `security: [{operatorToken: []}]`; the panel routes a named token reaches
   under `/v1/admin` are documented once, under `/v1/panel`. A generated client will not know the panel
   calls need credentials.

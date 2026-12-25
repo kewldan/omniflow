@@ -3,10 +3,9 @@ title: Admin operations
 description: The day-to-day operator surfaces — dashboard, customers, catalogue, finance, jobs, and settings.
 ---
 
-The panel's operations surfaces arrived in v0.7. They sit on the v0.6 shell:
-same session cookie, same CSRF token, same compiled-in permission catalogue, and
-the same `/v1/panel` prefix. What they add is the ability to run the business
-without SQL or shell access.
+The panel's operations screens run the business without SQL or shell access.
+They share the [admin panel](/operations/admin-panel)'s session cookie, CSRF
+token, compiled-in permission catalogue, and `/v1/panel` prefix.
 
 Every route is gated twice. The Next.js server boundary refuses to render a page
 an operator cannot use, so a forbidden surface never produces markup. The Go API
@@ -19,7 +18,7 @@ route — is what actually protects the data.
 | --- | --- |
 | `risk.read` / `risk.write` | Read and decide blocklist matches and anomaly signals |
 | `gifts.read` / `gifts.write` | Read the gift register; revoke and refund unredeemed gifts |
-| `goods.read` / `goods.write` | Read the digital-goods shop; edit its catalogue and provider credentials |
+| `goods.read` / `goods.write` | Read the digital-goods shop; edit its catalogue, prices, and each provider's switch and spending limit |
 | `goods.manage` | Decide a shop order's money: retry, refund, or mark delivered a delivery parked for review, and cancel one that has not started. Each action needs a reason and is audited |
 
 Risk is separate from customer administration because the two answer different
@@ -27,7 +26,7 @@ questions: reading a customer record is routine support work, and deciding that
 an external list's opinion of them is correct is a judgement with consequences.
 Digital goods is separate from `catalog` because a goods provider holds the
 operator's own money — someone who may price a VPN plan should not automatically
-be able to rotate a credential that spends from a funded balance.
+be able to raise the limit on spending from a funded balance.
 
 Support and finance receive read access to all three. Finance additionally gets
 `gifts.write`, because revoking an unredeemed gift is a refund decision, and
@@ -40,12 +39,19 @@ people who configure the provider.
 
 Most mutations require an explanation, supplied in the `X-Operator-Reason`
 request header. The API refuses a change that needs one and did not get one, so
-the panel disables the control until a reason is typed rather than letting an
-operator discover the requirement from an error.
+the panel asks for it in the confirmation dialog — see
+[Reasons for an action](/operations/admin-panel#reasons-for-an-action).
 
-A reason is mandatory for suspending or reactivating a customer, deciding or
-appealing a blocklist match, allowlisting a customer, revoking a gift,
-cancelling a shop delivery, issuing a refund, and previewing a bulk action.
+A reason is mandatory for:
+
+- **customers** — suspending or reactivating, restricting, merging, adjusting a
+  wallet, and changing a subscription;
+- **risk** — deciding or appealing a blocklist match, allowlisting, and banning
+  the accounts on a shared device;
+- **money** — a refund, revoking a gift, and retrying, refunding, completing, or
+  cancelling a shop delivery;
+- **the installation** — maintenance mode, a Remnawave synchronisation, squad
+  access, and previewing a bulk action.
 
 ## Dashboard
 
@@ -53,6 +59,10 @@ The page reads top to bottom as an owner asks: how is business (revenue, active
 subscriptions, new customers, renewals due), what needs somebody, and then the
 detail by subscriptions, payments, customers, and support. In the detail lists a
 zero is left out unless it is the first line.
+
+The page needs `system.read`: the owner, the administrator, and the auditor hold
+it. The period — 24 hours, 7, 30 (the default), or 90 days, or a year — is kept
+in the address (`?days=`), so a view can be bookmarked.
 
 Every number carries an ⓘ that says exactly what it counted. This is not decoration:
 the failure mode of an operations dashboard is not a wrong number, it is a right
@@ -113,7 +123,9 @@ from today's rows would draw a past that never existed.
 
 The "needs action" list is derived from the same figures the dashboard shows and
 the counts beside the menu entries, so it says all is quiet only when the menu
-agrees. Alerts come first. Each entry deep-links into the
+agrees. A payment joins it after two hours without an outcome, a fulfilment job
+when it is 15 minutes overdue, a ticket after a day without an operator's reply,
+and the event queue when it runs five minutes behind. Alerts come first. Each entry deep-links into the
 ordinary surface that resolves it rather than offering a shortcut that bypasses
 the usual confirmation and audit. Every number with a list behind it is a link to
 that list, so a number that looks wrong can be opened rather than searched for.
@@ -147,9 +159,11 @@ than on customer access, so a support operator can see that a customer has a
 balance without reading every movement that produced it.
 
 <Note>
-  Suspending a customer does not disable a Remnawave user directly. The
-  fulfillment pipeline observes customer state; a panel click that bypassed it
-  would leave Omniflow and Remnawave disagreeing with no record of why.
+  Suspending a customer closes the bot, the web panel, purchases, and renewals to them. The VPN they
+  already have stops only with **Annul subscriptions**, which needs `subscriptions.write`: it is
+  ticked on the customer page and in the ban by list, and unticked in the ban dialog. Without it the
+  subscription works in Remnawave until it expires. Lifting the suspension does not turn an annulled
+  subscription back on.
 </Note>
 
 ### Filtered and sorted views
@@ -185,7 +199,7 @@ customer was last active in the bot or the web panel and offers:
 | --- | --- | --- |
 | Add days of a plan, give the trial, or change the plan for the time left — free, as a paid `code` order with an entitlement and a fulfillment job | `POST …/grants` with `mode` `days`, `trial`, or `change_plan` | `subscriptions.write` |
 | Buy a plan with the customer's own balance; refused with `insufficient_balance` before any order exists when the wallet does not cover it | `POST …/purchases` | `finance.write` |
-| Stop wallet top-ups or purchases with a reason, or lift it. The customer sees "this payment is not available" and a support button; the API answers `403 customer_restricted` | `PUT …/restrictions/{topup\|purchase}` | `customers.write` |
+| Stop wallet top-ups, purchases, or support messages with a reason, or lift it. For a payment the customer sees "this payment is not available" and a support button; the API answers `403 customer_restricted` | `PUT …/restrictions/{topup\|purchase\|support}` | `customers.write` |
 | Turn auto-renew off, or back on only where the customer consented before (`consent_required` otherwise) | `PUT …/auto-renew` | `subscriptions.write` |
 | Reset the trial, so the customer may take one again | `POST …/trial-reset` | `subscriptions.write` |
 | Anonymise, or mark for deletion, after typing a confirmation word | `POST …/anonymize`, `POST …/deletion` | `customers.write` |
@@ -203,8 +217,9 @@ button statistics at `GET /v1/panel/reports/bot-buttons?days=7` (`marketing.read
 The **Moderation** card on `/admin/customers` (`customers.write`) bans a pasted list of
 customer IDs and Telegram IDs at once (`POST /v1/panel/moderation/bans`, at most 1,000):
 each found customer is suspended with the reason on its lifecycle event and audit entry, and
-is optionally sent a ban message — one of the templates (torrents, account sharing, spam,
-payment fraud, rules; `GET /v1/panel/moderation/ban-templates`) or the operator's own text.
+is optionally sent a ban message — one of the templates (torrents, account sharing, several
+accounts on one device, spam, payment fraud, rules;
+`GET /v1/panel/moderation/ban-templates`) or the operator's own text.
 The answer lists every identifier as `suspended`, `suspended_not_notified`, `failed`, or
 `not_found`.
 
@@ -227,17 +242,19 @@ every order that already bought it priced against the immutable version it was
 sold at. The plan list shows how many order lines reference a plan so archiving
 one in active use is a visible decision rather than a surprise.
 
-v0.7 widens promotion rewards beyond discounts:
+A promotion can give more than a discount:
 
 | Kind | Effect |
 | --- | --- |
 | `percent` | Percentage off the order |
 | `fixed` | Fixed amount off the order |
 | `wallet_credit` | Credit posted to the customer's wallet as an ordinary ledger entry |
-| `subscription_add_traffic` | `trafficBytes` added to each subscription's allowance through `set_limits`; an unlimited subscription is skipped as `unlimited_traffic` |
-| `subscription_set_devices` | Each subscription's device limit set to `deviceLimit` (1–100) through `set_limits` |
 | `days` | Extra subscription days |
 | `trial` | A granted trial period |
+| `traffic` | Extra traffic in GiB |
+| `balance_days` | Wallet credit and extra days together |
+| `loyalty_tier` | Membership of a loyalty group for a number of days |
+| `squad_access` | Access to one squad for a number of hours, 720 at most |
 
 Two promotions combine only when both are marked stackable. `precedence` orders
 evaluation, highest first, so applying several is deterministic rather than
@@ -249,10 +266,12 @@ is worth; a different reward is a different promotion.
 
 ## Finance
 
-Order search, the reconciliation queue, and the failed-charge review.
+Order search, the reconciliation queue, and the failed-charge review, on the
+tabs **Orders**, **Stuck payments**, and **Failed charges**. An installation
+migrated from another bot also has **Previous bot**.
 
-The reconciliation queue lists payment intents that have been in flight longer
-than any supported provider should take. Reconciling re-polls the provider
+The reconciliation queue lists payment intents that have had no outcome for more
+than two hours. Reconciling re-polls the provider
 through the existing idempotent payment service — the panel records who asked
 and why, and never decides how a payment settles.
 
@@ -263,8 +282,11 @@ stated in the column names rather than only here.
 
 ## Jobs and diagnostics
 
-Failed fulfillment operations, provider callbacks, Remnawave drift, and the
-outbox backlog.
+The **System** page (`system.read`; retrying and replaying need `system.write`)
+has six tabs: **Health**, **Queues**, **Failed jobs** (fulfillment operations),
+**Webhooks** (provider callbacks), **Drift** (Omniflow and Remnawave disagree),
+and **Outbox** (internal events not delivered yet). A tab opens by its address,
+for example `/admin/system?tab=queues`.
 
 A retry re-queues the same operation under the same idempotency key, so the
 worker still performs it exactly once. Cancelling is offered only for an
@@ -296,6 +318,17 @@ a payment method, or the operator's own merchant account has not passed a
 capability test.
 
 ## Bulk actions
+
+From the customer list (`customers.write`) an operator can act on many
+subscriptions or wallets at once:
+
+| Kind | Effect |
+| --- | --- |
+| `subscription_extend` | Days added to each subscription |
+| `subscription_enable` / `subscription_disable` | The VPN turned on or off |
+| `subscription_add_traffic` | Traffic added to each subscription's allowance; an unlimited one is skipped as `unlimited_traffic` |
+| `subscription_set_devices` | Each subscription's device limit set to one number, 1–100 |
+| `wallet_credit` | The same amount credited to each wallet |
 
 A bulk action is previewed, then applied. Only a `ready` operation may start, so
 "impact preview before bulk change" is a property of the database rather than a

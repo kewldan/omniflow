@@ -3,18 +3,39 @@ title: Deployment
 description: The compose topology service by service, what has to persist, how migrations are applied, and how to upgrade and roll back
 ---
 
-Omniflow ships as one Docker Compose stack for a single Linux server: PostgreSQL, Valkey, a one-shot migration job, the three Go processes (`api`, `bot`, `worker`), and an optional Next.js `web` container behind a compose profile. `compose.yaml` at the repository root is the whole topology — there is no Helm chart, no operator, and no second supported form.
+Omniflow ships as one Docker Compose stack for a single Linux server: PostgreSQL, Valkey, a one-shot migration job, the three Go processes (`api`, `bot`, `worker`), and an optional Next.js `web` container behind a compose profile. Two compose files at the repository root describe that one topology: `compose.release.yaml` runs the published images and is what a server uses, `compose.yaml` builds from the working tree and is what development uses. There is no Helm chart and no operator.
 
 The stateful services stay private to the compose network and Omniflow bundles no reverse proxy, because TLS, body limits and forwarded-header trust are decisions an operator already makes for their own estate. Two maintained ingress examples live under `deploy/proxies/`; see [Reverse proxy](/operations/reverse-proxy).
 
 ## The topology, service by service
+
+With a reverse proxy in front, customers, operators, Telegram, and payment providers all enter through it; everything else stays on the internal network:
+
+```mermaid
+flowchart TD
+  net["Browsers, Telegram,<br/>payment providers"] --> proxy["Reverse proxy (yours)<br/>TLS, body limits"]
+  proxy -->|"/"| web["web :3000"]
+  proxy -->|"/v1/*"| api["api :8080"]
+  proxy -->|"/telegram/webhook"| bot["bot :8082"]
+  subgraph internal["Compose network"]
+    web --> api
+    api --> stores[("PostgreSQL<br/>Valkey")]
+    bot --> stores
+    worker["worker"] --> stores
+  end
+  api --> rw["Remnawave API"]
+  bot --> rw
+  worker --> rw
+```
+
+The table lists the services of `compose.yaml`. `compose.release.yaml` has the same ones with `ghcr.io/kewldan/omniflow/<name>` images instead of builds; its `migrate` image carries the migrations, so nothing is mounted.
 
 | Service | Image or build | Published ports | Waits for | Volumes |
 | --- | --- | --- | --- | --- |
 | `postgres` | `postgres:19.0-alpine` | none | — | `postgres-data:/var/lib/postgresql` |
 | `valkey` | `valkey/valkey:9.2.0-alpine` | none | — | none, deliberately |
 | `migrate` | `arigaio/atlas:1.4.0` | — | `postgres` healthy | `./database/migrations` mounted read-only |
-| `api` | `build/go.Dockerfile`, `TARGET=api` | `8080:8080` | `migrate` completed, `valkey` healthy | none |
+| `api` | `build/go.Dockerfile`, `TARGET=api` | `8080:8080` | `migrate` completed, `valkey` healthy | `backup-data:/var/lib/omniflow/backups` |
 | `bot` | `build/go.Dockerfile`, `TARGET=bot`, `RUNTIME=postgres` | none | same | `backup-data:/var/lib/omniflow/backups` |
 | `worker` | `build/go.Dockerfile`, `TARGET=worker`, `RUNTIME=postgres` | none | same | `backup-data:/var/lib/omniflow/backups` |
 | `web` | `build/web.Dockerfile`, profile `web` | `3000:3000` | `api` | none |
@@ -38,7 +59,7 @@ The command is `valkey-server --save "" --appendonly no`: no snapshots, no appen
 Two named volumes carry state:
 
 - **`postgres-data`** — everything. Orders, the ledger, entitlements, audit events, sessions, settings, the queue. It is mounted at `/var/lib/postgresql`, the directory the image declares, rather than at the `/var/lib/postgresql/data` that was `PGDATA` up to PostgreSQL 17. Since version 18 it lives at `/var/lib/postgresql/<major>/docker` (`/var/lib/postgresql/19/docker` today) so a major upgrade can hold two data directories side by side, and mounting the old path leaves this volume empty while the database goes to an anonymous volume that `docker volume prune` eventually removes. If you are upgrading an installation that ran the earlier mount, your data is in that anonymous volume: find it with `docker volume ls -f dangling=true`, or take a backup before changing the mount and restore it afterwards.
-- **`backup-data`** — the encrypted `pg_dump` output, mounted at `/var/lib/omniflow/backups` on both `bot` and `worker` because one takes backups on a schedule and the other on demand. Backups live outside the container filesystem so a rebuild never discards them.
+- **`backup-data`** — the encrypted `pg_dump` output, mounted at `/var/lib/omniflow/backups` on `worker`, which takes backups on a schedule and for the panel, on `bot`, which takes them from `/ops`, and on `api`, which stores a file uploaded in the panel. Backups live outside the container filesystem so a rebuild never discards them.
 
 If you change where PostgreSQL is mounted — a different compose file, a bind mount, a managed database moved back in-house — check the result rather than assuming it:
 
@@ -48,7 +69,7 @@ sh tools/volume-drill.sh
 
 It runs under a compose project of its own, so it never touches a stack already on the host. It asserts that the running `data_directory` is inside the named volume and that the container has no anonymous volumes, then writes a row, recreates the container, and reads it back. CI runs it against the shipped `compose.yaml` on every change.
 
-Support-ticket attachments uploaded through the customer web panel are the exception you have to handle yourself. They are written to `APP_SUPPORT_ATTACHMENT_DIR`, which defaults to `/var/lib/omniflow/support-attachments`, and `compose.yaml` declares **no volume for that path on either `api` or `worker`**. As shipped, a browser-uploaded attachment lives in the API container's writable layer and disappears on the next rebuild, and the worker — which is the process that reclaims orphaned attachment files — cannot see the same directory. If your installation accepts web uploads, add a shared volume mounted at the same path on both services and set `APP_SUPPORT_ATTACHMENT_DIR` to it on both. A worker pointed at a different directory deletes the rows and leaves the bytes behind.
+Support-ticket attachments uploaded through the customer web panel are the exception you have to handle yourself. They are written to `APP_SUPPORT_ATTACHMENT_DIR`, which defaults to `/var/lib/omniflow/support-attachments`, and neither compose file declares a **volume for that path on `api` or `worker`**. As shipped, a browser-uploaded attachment lives in the API container's writable layer and disappears when the container is recreated, which every upgrade does, and the worker — which is the process that reclaims orphaned attachment files — cannot see the same directory. If your installation accepts web uploads, add a shared volume mounted at the same path on both services and set `APP_SUPPORT_ATTACHMENT_DIR` to it on both. A worker pointed at a different directory deletes the rows and leaves the bytes behind. The images do not contain that directory, so Docker creates a new volume owned by root while the processes run as user 65532: change the owner once (`chown 65532:65532` on the volume's directory) or uploads fail.
 
 ### Object storage
 
@@ -94,7 +115,7 @@ apart from the compose file.
   <Step title="Check out a release">
     ```bash
     git clone https://github.com/kewldan/omniflow.git && cd omniflow
-    git checkout omniflow-v1.2.1
+    git checkout omniflow-vX.Y.Z   # the newest release tag
     ```
     The checkout carries the compose files, `.env.example`, and the reverse-proxy examples; the code
     itself arrives in the images. The images are public on `ghcr.io/kewldan/omniflow`, so no
@@ -104,20 +125,24 @@ apart from the compose file.
     ```bash
     cp .env.example .env
     ```
-    Fill in `APP_DATABASE_URL`, `APP_VALKEY_URL`, `APP_REMNAWAVE_URL`, `APP_REMNAWAVE_TOKEN`, `APP_OPERATOR_TOKEN`, a base64 32-byte `APP_DATA_ENCRYPTION_KEY`, and `APP_TELEGRAM_TOKEN` if you are running the bot. The API refuses to start with a database URL and any of the first five missing, exiting with `commerce requires APP_OPERATOR_TOKEN, APP_DATA_ENCRYPTION_KEY, APP_REMNAWAVE_URL, APP_REMNAWAVE_TOKEN, and APP_VALKEY_URL`.
+    Fill in `APP_DATABASE_URL`, `APP_VALKEY_URL`, `APP_REMNAWAVE_URL`, `APP_REMNAWAVE_TOKEN`, `APP_OPERATOR_TOKEN`, a base64 32-byte `APP_DATA_ENCRYPTION_KEY`, and `APP_TELEGRAM_TOKEN` if you are running the bot. With a database URL set, the API refuses to start if any of the other five required ones is missing, exiting with `commerce requires APP_OPERATOR_TOKEN, APP_DATA_ENCRYPTION_KEY, APP_REMNAWAVE_URL, APP_REMNAWAVE_TOKEN, and APP_VALKEY_URL`.
   </Step>
   <Step title="Bring the core stack up">
     ```bash
     docker compose -f compose.release.yaml pull
     docker compose -f compose.release.yaml up -d postgres valkey migrate api bot worker
     ```
-    Add the web application with `--profile web`. From source instead, for development:
+    Add the web application with
+    `docker compose -f compose.release.yaml --profile web up -d web`. From source instead, for development:
     `docker compose up --build postgres valkey migrate api bot worker` (`make dev`), and
     `docker compose --profile web up --build` (`make up`).
   </Step>
   <Step title="Read the setup token out of the API log">
+    ```bash
+    docker compose -f compose.release.yaml logs api | grep "setup token"
     ```
-    level=WARN msg="no administrator exists yet; redeem this one-time setup token at /admin/setup" token=… expires_in=30m0s
+    ```json
+    {"time":"…","level":"WARN","msg":"no administrator exists yet; redeem this one-time setup token at /admin/setup","token":"…","expires_in":"30m0s"}
     ```
     Redeem it at `/admin/setup` within 30 minutes to create the first owner. See [Admin panel](/operations/admin-panel).
   </Step>
@@ -216,21 +241,42 @@ A value in the shared `.env` applies to all three processes. To size them differ
 
 ## Exposing the stack
 
-With the base compose file the API answers on host port 8080 and the web app on 3000, which is right for a local run and wrong for the internet. Put a proxy in front:
+With either compose file the API answers on host port 8080 and the web app on 3000, which is right for a local run and wrong for the internet. Put a proxy in front. The Traefik example comes as an overlay:
 
 ```bash
 ACME_EMAIL=ops@example.com \
 WEB_DOMAIN=app.example.com \
 API_DOMAIN=api.example.com \
 BOT_WEBHOOK_DOMAIN=bot.example.com \
-docker compose -f compose.yaml -f deploy/proxies/traefik.compose.yaml up -d
+docker compose -f compose.release.yaml -f deploy/proxies/traefik.compose.yaml --profile web up -d
 ```
 
-The overlay uses `ports: !override []` to stop `api` and `web` publishing on the host at all, which needs Docker Compose 2.24.4 or newer; on an older release, delete those `ports` blocks from `compose.yaml` by hand instead. A Caddy example under the same directory does the equivalent work.
+<Warning>
+  Traefik does not substitute environment variables inside its own configuration files. Before the first start, replace `${ACME_EMAIL}` in `deploy/proxies/traefik.yaml` and `${WEB_DOMAIN}`, `${API_DOMAIN}`, and `${BOT_WEBHOOK_DOMAIN}` in `deploy/proxies/traefik-dynamic.yaml` with your own values, or no route matches and no certificate is issued. The Caddyfile reads the same variables from the environment and needs no editing.
+</Warning>
+
+Pass the same two `-f` files to every later command, upgrades included: without the overlay, `up -d` publishes ports 8080 and 3000 on the host again. The overlay uses `ports: !override []` to stop `api` and `web` publishing on the host at all, which needs Docker Compose 2.24.4 or newer; on an older release, delete those `ports` blocks from the compose file by hand instead. A Caddy example under the same directory does the equivalent work.
 
 Both examples 404 `/metrics` and `/readyz` on the public API host, cap request bodies, and refuse to trust `X-Forwarded-For` from anywhere but private ranges. Set `APP_TRUSTED_PROXIES` to match, or the audit trail and the rate limiter will see the proxy's address instead of the client's. Details, including why a proxy that re-encodes JSON bodies breaks every provider webhook signature, are in [Reverse proxy](/operations/reverse-proxy).
 
 ## Upgrading
+
+An upgrade is a verified backup, new images, and one command. Whether a migration ran decides how you would go back:
+
+```mermaid
+flowchart TD
+  backup["Backup is completed"] --> pull["Check out the release,<br/>pull the images"]
+  pull --> migrate["migrate applies<br/>new migrations"]
+  migrate -->|failed| stop["api, bot, worker<br/>do not start"]
+  migrate -->|succeeded| start["api, bot, worker start"]
+  start --> ready{"/readyz is 200?"}
+  ready -->|yes| done["Clear maintenance"]
+  ready -->|no| ran{"Did a migration run?"}
+  stop --> restore
+  ran -->|no| previous["Start the previous version"]
+  ran -->|yes| restore["Restore the backup"]
+  restore --> previous
+```
 
 <Steps>
   <Step title="Take a backup and confirm it verified">
@@ -248,23 +294,23 @@ Both examples 404 `/metrics` and `/readyz` on the public API host, cap request b
     docker compose -f compose.release.yaml pull
     docker compose -f compose.release.yaml up -d migrate api bot worker
     ```
-    Add `--profile web` and `web` if you run it. `migrate` runs to completion first; the three processes then start against the new schema. A source installation runs `git pull` and `docker compose up -d --build migrate api bot worker` instead.
+    With the web application, the last command is `docker compose -f compose.release.yaml --profile web up -d migrate api bot worker web`. If `.env` sets `OMNIFLOW_VERSION`, change it to the new version or remove it, because it overrides the tag you checked out. `migrate` runs to completion first; the three processes then start against the new schema. A source installation runs `git pull` and `docker compose up -d --build migrate api bot worker` instead.
   </Step>
   <Step title="Verify, then clear maintenance">
     Check `/readyz` on the API and on the worker's `APP_WORKER_HTTP_ADDR`, confirm the worker logged `worker started`, then clear the maintenance window with a reason.
   </Step>
 </Steps>
 
-Configuration is read once at startup and never re-read, so a changed `.env` needs a restart of the affected process. Nothing in Omniflow watches the environment or a config file, and the operator panel's settings sections do not feed the runtime either — see [Installation settings](/operations/installation-settings).
+The environment is read once at startup, so a changed `.env` needs the affected container recreated: `docker compose -f compose.release.yaml up -d api bot worker` does that, `restart` alone keeps the old values. Settings saved in the operator panel are different: the processes read them from the database and apply them within a minute, without a restart — see [Installation settings](/operations/installation-settings).
 
 ### Shutdown behaviour during a restart
 
 All three processes install a `SIGINT`/`SIGTERM` handler and drain on a 15-second budget. The API stops accepting connections and lets in-flight requests finish before closing its pools; the worker shuts its operational listener and then calls River's `Stop`, which drains in-flight jobs so a restart never abandons a fulfillment run mid-flight; the bot shuts its webhook and operational servers the same way.
 
-Periodic passes are River jobs and stop with River. The remaining in-process ticker loops exit on the same context and are not waited on. A pass still running when the 15-second budget is spent has its context cancelled, so a backup cut off mid-`pg_dump` is recorded as failed with `cancelled` rather than left `running`.
+Periodic passes are River jobs and stop with River. The remaining in-process ticker loops exit on the same context and are not waited on. A pass still running when the 15-second budget is spent has its context cancelled and five more seconds to finish. A backup cut off mid-`pg_dump` usually stays recorded as `running`, and that stops later backups until you [clear the row](/operations/backup-restore#a-backup-stuck-in-running), so do not restart the worker while one is being taken.
 
 <Note>
-  None of the core compose services declares a `restart:` policy — only the Traefik overlay does. A process that exits stays down until somebody starts it. Add `restart: unless-stopped` in an override if you want the stack to survive a host reboot on its own.
+  In `compose.release.yaml` every long-running service has `restart: unless-stopped`, so the stack comes back after a crash or a host reboot. `compose.yaml` declares no restart policy: there a process that exits stays down until somebody starts it.
 </Note>
 
 ## Rolling back
@@ -273,13 +319,13 @@ There is no schema down-path, so a rollback has two shapes depending on what cha
 
 **No migration ran.** Put the previous release back — `git checkout` its tag, or set `OMNIFLOW_VERSION` to it in `.env` — and run `docker compose -f compose.release.yaml up -d`. A source installation checks out the previous revision and rebuilds. Nothing else is needed.
 
-**A migration ran.** The old binaries do not understand the new schema, so restoring the database is part of the rollback. Restore the pre-upgrade backup, then start the previous version against it. `pg_restore` runs with `--clean --if-exists --single-transaction`, so everything written since the backup point is lost — which is exactly why the backup step precedes the upgrade rather than following it.
+**A migration ran.** The previous version was never tested against the new schema, so restoring the database is part of the rollback. Recreate the database empty, restore the pre-upgrade backup into it, then start the previous version. Everything written since the backup point is lost — which is exactly why the backup step precedes the upgrade rather than following it. The commands are in [Restoring without the bot](/operations/backup-restore#restoring-without-the-bot).
 
 <Warning>
   A restore into an empty database must also carry the `atlas_schema_revisions` schema, or Atlas will try to re-apply every migration on the next start. A full custom-format dump contains it; a selectively filtered one may not.
 </Warning>
 
-The restore path itself — the `/ops` Telegram surface, and the standalone `--decrypt-backup` filter that needs nothing but the worker binary, the key and the file — is documented in [Backup and restore](/operations/backup-restore).
+Restore from the command line with the standalone `--decrypt-backup` filter, which needs nothing but the worker binary, the key and the file. The restore buttons in `/ops` and the panel are not for this case: they [restore over the current schema](/operations/backup-restore#restoring).
 
 ## Where to look when a deploy misbehaves
 

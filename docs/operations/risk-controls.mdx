@@ -9,8 +9,9 @@ for values that look wrong. Both surfaces produce rows an operator reads.
 One rule governs the whole area and is enforced in the schema, the service
 layer, and the panel copy: **nothing here punishes a customer**. A match and a
 signal are evidence. The adverse action, when there is one, is an ordinary
-customer or finance mutation on the customer's own page, with its own
-permission, its own mandatory reason, and its own audit event.
+customer or finance change that an operator confirms — on the customer's page or
+in the ban dialog here — with its own permission, its own mandatory reason, and
+its own audit event.
 
 That is what makes automated detection safe to run at all: the worst a false
 positive can do is cost an operator the time it takes to dismiss it.
@@ -19,17 +20,21 @@ positive can do is cost an operator the time it takes to dismiss it.
 
 An operator configures a source: a display name, what its entries identify
 (`telegram_id`, `email`, or `username`), an HTTPS URL, an optional authorization
-header, and a refresh interval.
+header, and a refresh interval (24 hours unless changed).
+
+<Note>
+  Customers are screened by Telegram ID only, so a source of `email` or
+  `username` entries is downloaded but never matches anybody.
+</Note>
 
 ### What is stored
 
-Only a digest. Each entry is kept as the SHA-256 of its normalised value, salted
-by the kind it identifies. Three things follow.
-
-Omniflow holds no readable copy of a third party's list, so it cannot leak or
-republish one. A fingerprint from one installation means nothing in another. And
-a lookup is still an exact index probe, which is the only kind of lookup a
-blocklist needs.
+Only a digest. Each entry is kept as the SHA-256 of its normalised value,
+prefixed with the kind it identifies, so Omniflow shows no readable copy of a
+third party's list, and a lookup is an exact index probe — the only kind a
+blocklist needs. The digest is the same on every installation and carries no
+secret: Telegram IDs are short numbers, so treat the table as pseudonymous
+rather than unreadable.
 
 Normalisation happens before hashing and is per kind. Telegram identifiers are
 reduced to their canonical decimal form, usernames are lowercased with a leading
@@ -69,7 +74,7 @@ A match records the customer, the source, and the kind of identifier that hit.
 An operator decides `allowed` or `blocked` with a mandatory reason, and their
 identity is recorded, so an adverse decision can never be anonymous.
 
-Under **Risk → Matches** each decision opens a dialog. **Allow** asks for one of
+Under **Risk → Blocklist matches** each decision opens a dialog. **Allow** asks for one of
 the ready reasons (checked and not the listed person, the entry is wrong or out
 of date, nothing found by hand, settled through support) or the operator's own.
 **Block** (with `customers.write` too) opens the same ban dialog as a shared
@@ -84,6 +89,27 @@ check, which is what makes an operator's "this one is fine" survive the next
 refresh of the source.
 
 A blocked match can be appealed, which returns it to the review queue.
+
+### How a customer comes to be banned
+
+Every way to a ban ends in the same suspension, confirmed by an operator:
+
+```mermaid
+flowchart TD
+  A[Customer page] --> O{Operator confirms, with a reason}
+  B[Ban by list] --> O
+  C[Blocklist match] --> O
+  D[Shared device] --> O
+  O --> S[Customer suspended]
+  S -.->|optional| M[Message to the customer]
+  S -.->|optional| N[Subscriptions disabled in Remnawave]
+  S --> T{Ban has an end?}
+  T -->|yes| U[Lifted by lifecycle_sweep]
+  T -->|no| V[Until an operator restores them]
+```
+
+Suspension alone closes the bot, the web panel, and purchases; a VPN already
+running works until its term ends unless its subscriptions are annulled too.
 
 ### Screening, and "check now"
 
@@ -147,6 +173,28 @@ observation falls in, so a customer who stays above a threshold for six hours
 produces one alert per window rather than one per sweep. A signal an operator
 has already reviewed stays reviewed when the same condition is observed again.
 
+### Reviewing a signal
+
+Under **Risk → Anomalies** an operator with `risk.write` closes an open signal
+with **Acknowledge** (it was real, or worth knowing) or **Dismiss** (a false
+alarm). A note is optional. Neither touches the customer: a refund, a
+restriction, or a ban is a separate action on the customer's page. The next
+window may raise a new signal about the same customer.
+
+From the check to the decision:
+
+```mermaid
+flowchart TD
+  A[Rule check, every 15 minutes] --> B{Threshold passed?}
+  B -->|no| N[Nothing]
+  B -->|yes| C{Signal in this window already?}
+  C -->|yes| K[It stays as it is]
+  C -->|no| D[Open signal and a notice in Anomalies]
+  D --> E{Operator reviews}
+  E -->|Acknowledge| F[acknowledged]
+  E -->|Dismiss| G[dismissed]
+```
+
 ### Evidence
 
 Each signal carries the numbers that produced it — counts, sums, the currency,
@@ -167,8 +215,10 @@ somebody with the permission looks the subject up.
 A second account on the same phone is how a trial is taken twice and how a
 customer invites themselves for the referral reward. Remnawave already records
 which devices (HWIDs) connected through each subscription; Omniflow reads that
-list and puts every device seen on two or more customers in front of an
-operator under **Risk → Shared devices**.
+list and lists every device seen on two or more customers under
+**Risk → Shared devices**. Most are families, so each device gets a
+[trust factor](#the-trust-factor), and only the ones that look bad ask for an
+operator.
 
 <Frame caption="Shared devices: four accounts on one iPhone with four trials and two invites from the device.">
   <img src="/screenshots/admin-risk-devices.png" alt="Shared devices: four accounts on one iPhone with four trials and two invites from the device." />
@@ -196,11 +246,49 @@ phone into a single sighting — two subscriptions of the same person are not tw
 accounts. Deleted and merged customers are left out, and so are customers
 signed in with a Telegram account listed in `APP_OPERATOR_TELEGRAM_IDS`.
 
-A device seen on two or more customers becomes a row in the queue with the
-number of accounts, how many of them took a trial, and how many invited
-another account on the same device. When a scan adds devices to the queue, the
-**monitoring** operator topic gets one notice with how many: never which
-customers, because the chat is not where a customer is looked up.
+A device seen on two or more customers becomes a row with the number of
+accounts, how many of them took a trial, how many invited another account on
+the same device, and its trust factor. When a scan finds devices that began to
+need attention, the **Usage monitoring** operator topic gets one notice with
+how many: never which customers, because the chat is not where a customer is
+looked up.
+
+### The trust factor
+
+A number from 0 to 100, recomputed for every shared device by each scan. A
+device starts at 100, every sign of one person with several accounts takes
+points away, and every sign of different people gives some back. An open device
+**under 50 needs attention**: only those are on the default list, in the number
+beside **Risk**, under **Needs action** on the dashboard, and in the notice.
+
+| Sign | Points |
+| --- | --- |
+| Three accounts or more | −55 for three, −5 for each further one, down to −70 |
+| Two trials or more | −20 for two, −5 for each further one, down to −35 |
+| One account invited another on the device | −15, −10 for each further invite, down to −35 |
+| Two trials or more, and nobody has paid | −10 |
+| An account that took a trial was registered after another was last used here | −10 |
+| Two trials or more, and the same accounts share other devices too | −10 |
+| Some accounts are suspended and some are not | −40 |
+| An operator banned accounts on this device before | −30 |
+| An account is also on another banned device | −30 |
+| An account has a blocklist match that was not allowed | −15 |
+| An account's payment was charged back | −20 |
+| An account's invite was rejected | −10 |
+| Every account has paid | +35 |
+| One of two accounts has paid | +10 |
+| All accounts were in use on the same days (two accounts, or everybody pays) | +5 |
+| All these accounts are on another device an operator marked legitimate | +30 |
+
+Two accounts therefore stay quiet unless several signs meet: two trials with
+nobody paying is 70, and becomes 35 when one invited the other, began where the
+other ended, and shares a second device with it. Three accounts need attention
+unless all of them pay or an operator has cleared them on another device. Each card shows its
+factor and the signs behind it.
+
+The factor only sorts the work. It never refuses a trial, holds a referral, or
+suspends anybody, and the two automatic measures below apply to every shared
+device whatever its factor.
 
 ### What it changes on its own
 
@@ -221,8 +309,9 @@ affect:
 ### Deciding a device
 
 A family on one tablet looks exactly like a second account, so the verdict is a
-person's. The queue filters by status and by size — **More than 2 accounts**
-shows only the devices with three or more. With `risk.write`, an operator
+person's. The list opens on **Need attention**, least trusted first; **All
+waiting for review** adds the trusted ones, and **Legitimate** and **Banned**
+show what was decided. With `risk.write`, an operator
 decides an open device in one of two ways.
 
 <Frame caption="The ban dialog: the accounts with the first one on the device left out, a ready reason, the length, the customer message, and annulling subscriptions.">
@@ -239,8 +328,8 @@ and stops holding referrals.
   first seen on the device is ticked to begin with, since the first is usually
   the original.
 - **Reason** — one of the ban templates: *Several accounts on one device*,
-  *Account sharing*, *Payment fraud*, or *Breaking the rules*. It is recorded on
-  each customer as `shared_device:<reason>`.
+  *Account sharing*, *Payment fraud*, *Rules violation*, *Spam*, or *Torrents*.
+  It is recorded on each customer as `shared_device:<reason>`.
 - **Ban length** — 1, 7, 30 or 90 days, or no end. A timed ban is lifted by
   the worker's `lifecycle_sweep` once it runs out, with the lifecycle event
   `restored` (reason `ban_expired`) and the audit event `customer.ban_expired`.
@@ -260,12 +349,12 @@ Either verdict covers the customers on the device at the time. Another customer
 joining the device reopens it, and the earlier verdict stays on the row so the
 operator sees what was decided for fewer accounts.
 
-The routes are `GET /v1/panel/risk/shared-devices` (`status`, `minAccounts`,
-`customerId`, cursor) with `risk.read`,
+The routes are `GET /v1/panel/risk/shared-devices` (`status`, `attention`,
+`minAccounts`, `customerId`, cursor) with `risk.read`,
 `POST /v1/panel/risk/shared-devices/{handle}/review` with `risk.write`, and
 `POST /v1/panel/risk/shared-devices/{handle}/ban` with `risk.write` and
-`customers.write`. Open devices count toward the number beside **Risk** in the
-panel menu.
+`customers.write`. Open devices with a trust factor under 50 count toward the
+number beside **Risk** in the panel menu.
 
 ## When any of this runs
 
@@ -321,6 +410,10 @@ marked failing with the error code `destination_refused`, distinct from
 `risk.read` reads sources, matches, rules, and signals. `risk.write` decides a
 match, appeals one, manages sources and rules, and edits the allowlist.
 
-Every role that holds `risk.write` also holds `customers.read`, which is
+Every built-in role that holds `risk.write` also holds `customers.read`, which is
 asserted by a unit test: a role that could decide a match without being able to
-read the customer would be deciding blind.
+read the customer would be deciding blind. Give both to a
+[custom role](/operations/admin-panel#custom-roles) as well.
+
+Blocking a match or banning from a shared device also needs `customers.write`,
+and annulling subscriptions needs `subscriptions.write`.

@@ -45,7 +45,7 @@ check.
 
 ## Credentials and connection
 
-Both processes that provision and both that read need the same two values.
+The API, the bot, and the worker all need the same two values.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -58,8 +58,9 @@ Both processes that provision and both that read need the same two values.
 | `APP_REMNAWAVE_REQUESTS_PER_MINUTE` | `0` | Spaces this process's calls evenly so it never exceeds the rate; `0` is no cap. Each of the API, bot, and worker has its own budget |
 
 Obtain the token from your Remnawave installation's own API-token facility. It needs to be able to
-read and modify users, read subscriptions, and manage HWID devices — that is the whole surface
-Omniflow touches, and nothing wider is used.
+read and modify users, read subscriptions, and manage HWID devices. Reports, the plan editor, and the
+[smart subscription](/features/smart-subscription) also read nodes, hosts, squads, and subscription
+page configs, and the smart subscription runs geochecks on nodes. Nothing wider is used.
 
 <Steps>
   <Step title="Create a token in Remnawave">
@@ -94,11 +95,10 @@ commerce runtime without `APP_OPERATOR_TOKEN`, a 32-byte `APP_DATA_ENCRYPTION_KE
 
 <Warning>
   Rotating the Remnawave token means editing the environment and restarting the three processes.
-  `/admin/settings` has a **Remnawave** section with a base URL, a write-only token field, a
-  reconcile interval, and a compatibility-checked flag — it stores what you type, sealed with the
-  installation key, but **no running process reads it back**. The client is built from
-  `APP_REMNAWAVE_URL` and `APP_REMNAWAVE_TOKEN` at process start and nothing re-reads it. See
-  [installation settings](/operations/installation-settings).
+  The panel cannot change them: the client is built from `APP_REMNAWAVE_URL` and
+  `APP_REMNAWAVE_TOKEN` at process start and nothing re-reads it. The **Remnawave reconciliation**
+  section under **Settings → Integrations** holds only the reconcile interval and the panel users an
+  import skips. See [installation settings](/operations/installation-settings).
 </Warning>
 
 There is also no "test connection" button for Remnawave. `POST /v1/panel/settings/providers/{provider}/test`
@@ -117,11 +117,11 @@ Omniflow, because nothing else is implemented.
 | `GET /api/users/stream?size=2&telegramId=…` | First-run Telegram account lookup |
 | `GET /api/users/by-username/{username}` | Adopting an existing user before creating a new one |
 | `POST /api/users/` | Provisioning a subscription for the first time, with the optional name, description, and `telegramId` from the naming templates |
-| `PATCH /api/users/` (the body carries `id` and no `username`: the contract addresses the user by exactly one of them) | `create`, `reconcile`, `extend`, `set_limits`, `set_squads` |
-| `POST /api/users/{id}/actions/enable` | The `enable` operation |
-| `POST /api/users/{id}/actions/disable` | The `disable` operation |
+| `PATCH /api/users/` (the body carries `id` and no `username`: the contract addresses the user by exactly one of them) | Every operation that pushes state: `create`, `reconcile`, `extend`, `set_limits`, `set_squads`, `resume`, `grant_squad`, `revoke_squad`, `limit_access`, `restore_access` |
+| `POST /api/users/{id}/actions/enable` | `enable` and `resume`, the start of limited access, and a paid renewal of a disabled user |
+| `POST /api/users/{id}/actions/disable` | `disable` and `pause`, and `close` when the installation disables rather than deletes |
 | `DELETE /api/users/{id}` | The `close` operation, when a customer closes an additional subscription and the installation deletes rather than disables; a user already gone is success |
-| `POST /api/users/{id}/actions/reset-traffic` | The `reset_traffic` operation |
+| `POST /api/users/{id}/actions/reset-traffic` | The `reset_traffic` operation, and a renewal or upgrade that starts a new period |
 | `POST /api/users/{id}/actions/revoke` | Customer-initiated access-link rotation |
 | `GET /api/subscriptions/by-id/{id}` | Reading the current access link and subscription status |
 | `GET /api/hwid/devices/{id}` | Device lists and device counters |
@@ -130,8 +130,10 @@ Omniflow, because nothing else is implemented.
 | `GET /api/nodes` | [Traffic reporting](/operations/traffic-reporting): node saturation. The one call whose absence is a normal outcome — a panel that does not expose it produces a stated absence on the screen rather than a page of zeros |
 | `GET /api/hwid/devices/stats`, `GET /api/users/{id}/subscription-request-history` | [Traffic reporting](/operations/traffic-reporting#devices-and-subscription-requests): the device census and one user's subscription fetches, read live |
 | `GET /api/hwid/devices?start=&size=` | [Usage monitoring](/operations/traffic-reporting#usage-monitoring): the daily devices-over-limit report |
-| `GET /api/internal-squads`, `GET /api/external-squads` | The plan editor's squad pickers, read live and never stored |
+| `GET /api/internal-squads`, `GET /api/external-squads` | The plan editor's squad pickers, read live and never stored; the smart subscription also reads which inbounds a squad grants |
 | `GET /api/subscription-page-configs/{uuid}` | [Importing the connect catalogue](/operations/connection-catalogue#importing-from-the-remnawave-subscription-page) from the panel's own subscription page |
+| `GET /api/hosts`, `GET /api/users/by-short-uuid/{shortUuid}`, `GET /api/sub/{shortUuid}` | [Smart subscription](/features/smart-subscription): the host list, the user a link belongs to, and the subscription itself, fetched for the app that asked |
+| `POST /api/connections/geocheck/{nodeUuid}`, `GET /api/connections/geocheck/{jobId}` | Smart subscription: the worker's check of which services open from each node |
 
 Three narrow Go interfaces divide that set by who is allowed to hold it: `Service` is the read set
 for customer surfaces, `Provisioner` is the write set the fulfillment worker holds, and `Importer` is
@@ -145,13 +147,14 @@ Four failure modes are designed out below the level of any feature, and each has
 - **Token leakage on a redirect.** `CheckRedirect` returns `http.ErrUseLastResponse`, so a `302` is
   never followed with the `Authorization` header attached. A misconfigured proxy in front of
   Remnawave cannot walk away with the credential.
-- **Memory exhaustion.** Every response body is read through a 1 MiB limit reader, so a broken or
-  hostile panel cannot exhaust worker memory.
+- **Memory exhaustion.** Every API response body is read through a 1 MiB limit reader, and a
+  subscription body through an 8 MiB one, so a broken or hostile panel cannot exhaust memory.
 - **An expired token reading as "this customer has nothing".** A non-2xx becomes an API error
   carrying the status code, and a `404` becomes a distinct not-found error. Neither can be mistaken
   for an empty success — which is the difference between "your subscription is gone" and "the panel
   said no".
-- **A hung panel.** A fixed 10-second client timeout on every call.
+- **A hung panel.** Every call has a client timeout: `APP_REMNAWAVE_TIMEOUT_SECONDS`, 10 seconds by
+  default.
 
 A failure keeps the panel's own `errorCode` (for example `A025` for an unknown user) on the API
 error, so a job record says which refusal it was; the panel's message is dropped, because it can
@@ -193,9 +196,11 @@ rather than retrying it.
 
 ## Writes always go through a fulfillment operation
 
-Nothing in Omniflow calls Remnawave to change state directly — not a paid order, not a panel click,
-not a bulk action. Every change is first written to PostgreSQL as a `fulfillment_operations` row
-carrying an idempotency key and a desired state, and then applied by a durable job.
+Nothing in Omniflow changes a user's access by calling Remnawave directly — not a paid order, not a
+panel click, not a bulk action. Every such change is first written to PostgreSQL as a `fulfillment_operations` row
+carrying an idempotency key and a desired state, and then applied by a durable job. Two actions are
+direct calls because the person who asked is waiting for the answer and there is no desired state to
+keep: removing a device and re-issuing the access link.
 
 The reason is stated in the code on the operator route: a panel click that wrote to Remnawave itself
 would be the one change reconciliation could not explain. It would have no idempotency key, no retry
@@ -203,15 +208,36 @@ policy, no drift record, and no history. Committing the operation in the same tr
 state change that requires it also means a crash between "paid" and "provisioned" leaves work to do
 rather than money to reconcile.
 
+The diagram shows how a change and the scheduled reconcile reach the panel through the same worker.
+
+```mermaid
+flowchart TD
+  A[Order, panel click, bulk action] --> O[(fulfillment_operations)]
+  S[Reconcile timer, 15 min] --> O
+  O --> W[Worker]
+  W --> K{reconcile?}
+  K -- yes --> R[Read the user and compare]
+  R --> D[(entitlement_drifts)]
+  R --> P[Push the desired state]
+  K -- no --> P
+  P -- success --> C[Save observed state, close drift]
+  P -- failure --> B[Back off and retry]
+  B --> W
+```
+
 The supported operations are `create`, `reconcile`, `extend`, `set_limits`, `set_squads`, `enable`,
-`disable`, `reset_traffic`, and `close` (a customer closing an additional subscription: disable or delete its user).
+`disable`, `reset_traffic`, `pause`, `resume`, `limit_access` and `restore_access` (a
+[limited access](/commerce/subscriptions) period), `grant_squad` and `revoke_squad` (temporary squads),
+and `close` (a customer closing an additional subscription: disable or delete its user).
 
 | Operation | Remnawave call |
 | --- | --- |
 | `create` / `reconcile` with no known remote ID | `GET /api/users/by-username/{candidate}` for each candidate; on `404` for all of them, `POST /api/users/` |
 | `create` / `reconcile` with a known remote ID | `PATCH /api/users/`; a `404` falls back to the create-or-recover path |
-| `extend`, `set_limits`, `set_squads` | `PATCH /api/users/` |
-| `enable` / `disable` / `reset_traffic` | The matching `POST /api/users/{id}/actions/…`, then a re-read of the user |
+| `extend`, `set_limits`, `set_squads`, `grant_squad`, `revoke_squad`, `restore_access` | `PATCH /api/users/` |
+| `resume`, `limit_access` | `PATCH /api/users/`, then `POST …/actions/enable` |
+| `enable` / `disable` / `reset_traffic` | The matching `POST /api/users/{id}/actions/…`, then a re-read of the user. `pause` is a `disable` whose entitlement clock stops |
+| `close` | `DELETE /api/users/{id}` or `POST …/actions/disable`, by the installation's setting |
 
 An operator queues one from `/admin/customers/{customerId}` → the subscription card → the actions
 panel. A reason is mandatory; without it the buttons stay disabled. The panel reports **queued**,
@@ -224,7 +250,8 @@ Refusals worth knowing:
 
 - A subscription slot with no entitlement answers `409 not_provisioned` — there is nothing to
   extend, disable, or reset.
-- `create` and `reconcile` are deliberately absent from the operator allowlist and answer
+- Only `extend`, `enable`, `disable`, `reset_traffic`, `set_limits`, and `set_squads` are accepted
+  here; pausing and resuming have routes of their own. `create` and `reconcile` are deliberately absent from the operator allowlist and answer
   `422 unsupported_operation`. Offering them would give an operator a way to mint an entitlement
   with no order behind it.
 - The idempotency key is derived server-side as `panel:<subscriptionID>:<operation>:<requestID>`, so
@@ -252,7 +279,7 @@ with `remote_user_not_found` and retries: you cannot `enable` something that was
 
 ### Naming templates and the Telegram ID
 
-The worker can name, describe, and tag a user it creates for the first time. The values are sent on
+The worker can set the name, description, and Telegram ID of a user it creates for the first time. The values are sent on
 `POST /api/users/` only; an existing user keeps its name and description, because the panel cannot
 rename a user and an operator's edit in the panel must not be undone.
 
@@ -267,7 +294,7 @@ adopted rather than duplicated.
 
 ## Webhooks
 
-Remnawave can push its own events instead of waiting for Omniflow's next fifteen-minute pass. Set a
+Remnawave can push its own events instead of waiting for Omniflow's next reconcile pass. Set a
 secret in the panel's webhook settings (`WEBHOOK_SECRET_HEADER`), point the webhook at
 `https://<your API>/v1/remnawave/webhook`, and give Omniflow the same secret:
 
@@ -307,11 +334,11 @@ mismatch is written as an `entitlement_drifts` row with `expected` and `observed
 | Kind | Condition |
 | --- | --- |
 | `missing_remote` | No remote ID recorded, or `GET /api/users/{id}` returns `404` |
-| `expiry` | The remote `expireAt` differs from the entitlement's end |
-| `traffic` | A configured allowance differs from the remote traffic limit |
+| `expiry` | The remote `expireAt` differs from the entitlement's end plus the plan's grace period |
+| `traffic` | The remote traffic limit differs from the desired one. Unlimited is `0`, so a remote limit on an unlimited plan is drift too |
 | `device_limit` | The remote HWID device limit differs from the desired one. Unlimited is `0`; a `null` remote value is the panel's fallback limit and counts as drift for any plan |
 | `squads` | The remote active Internal Squad set differs from the desired set, compared order-insensitively |
-| `status` | The mapped remote status differs from the entitlement status |
+| `status` | The mapped remote status differs from the entitlement status. A paused subscription that Remnawave shows as disabled or expired agrees |
 
 The point is that "somebody edited Remnawave by hand" becomes a reviewable record instead of a
 support ticket. Drift is always evaluated against the Remnawave user *that subscription* owns, so a
@@ -319,6 +346,10 @@ customer's second subscription can never be judged against the first one's remot
 
 Read it at `/admin` → System → Drift (`GET /v1/panel/system/drift`, `system.read`), or against the
 token surface at `GET /v1/admin/fulfillment/drifts?limit=<1..500>` (default 100).
+
+To check one subscription now, use **Compare with Remnawave** on its card. It reads the panel user and
+shows both sides field by field without changing anything; **Apply Omniflow's state** queues a
+reconcile for it.
 
 <Note>
   An empty drift list is the normal state, not proof that nothing ever drifted. In a successful
@@ -332,9 +363,11 @@ it. What an externally modified user actually records is the specific field drif
 open drift exists per entitlement and kind — a repeat refreshes the row rather than piling up — and
 resolved rows are deleted after `APP_RETENTION_DRIFT_DAYS` (default 90). Open rows are never swept.
 
-Reconciliation runs in the worker process every 15 minutes for up to 500 entitlements whose
-`reconciled_at` is null or older than 15 minutes. Both numbers are hard-coded. An installation
-running no worker gets no reconciliation and no provisioning at all.
+Reconciliation runs in the worker process every 15 minutes, or at the interval set in the
+**Remnawave reconciliation** section. A pass takes up to 500 entitlements whose `reconciled_at` is
+null or older than 15 minutes, so an interval below that does not re-read a subscription sooner. An
+entitlement that ended more than 30 days ago is left alone: a panel user you deleted after that is
+not recreated. An installation running no worker gets no reconciliation and no provisioning at all.
 
 ## Health and readiness
 
@@ -364,7 +397,7 @@ the response cannot leak a URL or a credential. Probe results are cached for 2 s
 probe is bounded at 3 seconds, so a burst of readiness checks cannot become a burst of Remnawave
 calls. Operators see the same probe at `GET /v1/panel/overview/health` with `system.read`.
 
-Automatic maintenance watches `postgres` and `remnawave`. After `APP_MAINTENANCE_FAILURE_STREAK`
+Automatic maintenance watches `postgres`, `remnawave`, and `valkey`. After `APP_MAINTENANCE_FAILURE_STREAK`
 consecutive unhealthy samples (default 3, sampled every `APP_MAINTENANCE_PROBE_SECONDS`, default 30)
 purchases pause and outbound provisioning is held rather than failed; the worker snoozes the job and
 the operation stays pending. See [maintenance mode](/operations/maintenance-mode).
@@ -394,7 +427,7 @@ is in [customers and imports](/commerce/customers-imports).
 ## What Omniflow will never do to your panel
 
 - **It never touches Remnawave's database.** Every interaction is one of the HTTP calls listed above.
-- **It never manages Xray**, nodes, hosts, or squad definitions. Squads are referenced by UUID; they
+- **It never changes Xray settings**, nodes, hosts, or squad definitions. Squads are referenced by UUID; they
   are created and configured in Remnawave.
 - **It never stores an access link.** There is no subscription-URL column anywhere in the schema;
   `GET /api/subscriptions/by-id/{id}` is called live per request and the response carries
@@ -407,8 +440,9 @@ is in [customers and imports](/commerce/customers-imports).
   by username first.
 - **It never silently recreates state** it did not expect to be missing: a deleted remote user is
   recorded as a `missing_remote` drift before the next pass recreates it.
-- **It never proxies Remnawave.** No Omniflow endpoint forwards a request to the panel; every
-  Remnawave call originates from a named feature.
+- **It never proxies the panel API.** Every Remnawave call originates from a named feature. The one
+  request forwarded on behalf of somebody else is the subscription itself, at the
+  [smart subscription](/features/smart-subscription) link `/v1/sub/{shortUuid}`.
 
 ## When Remnawave is unreachable
 
@@ -417,7 +451,7 @@ is in [customers and imports](/commerce/customers-imports).
 | Customer overview (`/account`) | Each subscription is marked `live: false` and the payload `degraded`. The page renders from Omniflow's own record rather than failing |
 | Customer device routes | `503 upstream_unavailable` |
 | Operator device routes (`/v1/panel`) | `502 remnawave_unavailable` |
-| Provisioning | The operation stays pending; the job retries with `5s × 2^min(attempt, 8)` backoff up to 12 attempts, and a deduplicated operator notice is queued after three failures |
+| Provisioning | The operation stays pending; the job retries with `5s × 2^min(attempt, 8)` backoff up to 12 attempts, and a deduplicated operator notice is queued after three failures (the **Alerting and quiet hours** settings section can change the number) |
 | Readiness | The `remnawave` check turns unhealthy; after the failure streak, maintenance opens |
 
 The two different codes for one condition are a real inconsistency in the API: a client library or a

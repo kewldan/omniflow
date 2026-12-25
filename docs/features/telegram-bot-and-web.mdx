@@ -54,20 +54,19 @@ then block screenshots of the chat, and customers send those to support.
 All of this is on `/admin/settings/integrations` and applies within a minute, without a restart.
 
 - **Main menu layout.** The **Main menu layout** card reorders the menu row by row, up to three
-  buttons per row, with a live preview drawn by the bot's own menu code. `hiddenMenu` hides
-  built-in entries you do not use.
+  buttons per row, with a live preview drawn by the bot's own menu code. **Hide menu entries** in
+  the **Telegram bot** section hides built-in entries you do not use.
 - **Button colours.** The same card gives every entry, your own buttons and the Mini App button
   included, a Telegram colour — blue, green, or red — and optionally a custom emoji shown before
-  the label (`menuStyles`). Colours work in every bot. A custom emoji shows only if the bot's owner
+  the label. Colours work in every bot. A custom emoji shows only if the bot's owner
   has Telegram Premium or the bot has an extra username bought on Fragment; otherwise Telegram
   refuses the whole menu, so leave the emoji empty unless you are sure.
 - **Custom buttons.** The **Bot menu and wording** card adds your own menu buttons that open an
   `https` link or a Mini App.
-- **Welcome.** The marketing section holds a welcome text sent once on a customer's first `/start`
-  (`welcomeTextRu`, `welcomeTextEn`), an optional logo or video sent on every `/start`
-  (`startPhotoUrl`, `startVideoUrl`), and tips shown one at a time under the menu (`tipsRu`,
-  `tipsEn`).
-- **Who may register.** The registration section can make the bot open to everybody (the default),
+- **Welcome.** The **Marketing** section holds a welcome text sent once on a customer's first
+  `/start`, an optional logo or video sent on every `/start`, and tips shown one at a time under the
+  menu, each in Russian and in English.
+- **Who may register.** The **Registration** section can make the bot open to everybody (the default),
   invitation-only through referral links, campaign links, or invite codes, or closed to new
   customers. Existing customers are never affected.
 
@@ -82,8 +81,9 @@ All of this is on `/admin/settings/integrations` and applies within a minute, wi
 
 The cabinet is served by the same Next.js application as the operator panel, under `/account`. It is
 on by default (`APP_CUSTOMER_PANEL_ENABLED`) and needs `APP_DATA_ENCRYPTION_KEY`. It is designed for a
-phone first: five tabs in a bottom bar (Subscriptions, Store, Rewards, Support, Account), with the wallet and
-the rest in the Account tab's menu; they become a sidebar on a wider screen.
+phone first: five tabs in a bottom bar (**Subscriptions**, **Store**, **Rewards**, **Support**,
+**Account**), with the wallet and the rest in the Account tab's menu; they become a sidebar on a
+wider screen.
 
 ### Signing in without a password
 
@@ -130,9 +130,9 @@ typed in and never confirmed is not a way into that account.
   **Renew**.
 - **Connecting.** Per-platform instructions, app import links, store links and installers served
   from the installation's own address (mirrored from GitHub, for customers who cannot reach it), a
-  QR code drawn in the browser, and the raw link. The client list is the same table the bot uses, so the two surfaces cannot recommend
-  different apps. While access is still being set up after a payment, the screen re-checks every
-  five seconds and turns into the link once it exists.
+  QR code drawn in the browser, and the raw link. The client list is the same table the bot uses, so
+  the two surfaces cannot recommend different apps. While access is still being set up after a
+  payment, the screen re-checks every five seconds and turns into the link once it exists.
 - **Devices.** The full device list with renaming and removal — the bot shows at most five devices,
   the cabinet shows all of them, on the dashboard for a single subscription and on
   `/account/devices`.
@@ -150,20 +150,21 @@ reload. Support replies, order and payment changes, subscription changes such as
 provisioning, and new wallet entries appear within seconds. This is what makes support a live
 conversation on the web.
 
-The cabinet also publishes a web app manifest, so a phone's browser offers **Install app** and opens
-it in its own window under your service name.
+The cabinet also publishes a web app manifest, so a phone's browser offers to install it as an app and
+opens it in its own window under your service name.
 
 ### Inside Telegram as a Mini App
 
-Set `miniAppUrl` in the bot section to the cabinet's `https` address, and the bot gains a «My
-account» button that opens the cabinet inside Telegram, signed in from Telegram's own launch data
-with no button to press. Three more switches in the same section shape it:
+In the **Telegram bot** section of `/admin/settings/integrations`, set **Mini App address** to the
+cabinet's `https` address, and the bot gains a `🖥 My account` button that opens the cabinet inside
+Telegram, signed in from Telegram's own launch data with no button to press. Three more switches in
+the same section shape it:
 
 | Setting | Effect |
 | --- | --- |
-| `cabinetOnly` | Shrinks the bot's menu to the Mini App button and support |
-| `miniAppFullscreen` | Asks Telegram to open the cabinet full screen (clients with Bot API 8.0 and later) |
-| `miniAppLite` | Keeps only subscription, store, and support in the cabinet's navigation inside Telegram |
+| **Cabinet only** | Shrinks the bot's menu to the Mini App button and support |
+| **Open the Mini App full screen** | Asks Telegram to open the cabinet full screen (clients with Bot API 8.0 and later) |
+| **Lite Mini App** | Keeps only subscription, store, and support in the cabinet's navigation inside Telegram |
 
 Inside Telegram the cabinet uses more of the app around it: **Share** on the invite and on a bought
 gift opens Telegram's chat picker, a Telegram Stars invoice opens over the order instead of in the
@@ -186,11 +187,11 @@ and the advertising campaigns table shows one per campaign.
 
 ## Branding
 
-`/admin/settings/brand` holds the branding section and the appearance editor.
+`/admin/settings/brand` holds the **Branding and contact** section and the **Appearance** editor.
 
-- `serviceName` is the name in the cabinet's desktop sidebar, the page title, the sign-in screen,
-  and the installed app. `supportContact` is where every "contact support" button points, and
-  `termsUrl` is the terms link.
+- **Service name** is the name in the cabinet's desktop sidebar, the page title, the sign-in screen,
+  and the installed app. **Support contact** is where every "contact support" button points, and
+  **Terms URL** is the terms link.
 - **Appearance** sets a colour palette per light and dark mode, a corner scale, a spacing density,
   which modes are offered, and three images: a light logo, a dark logo, and a tab icon. PNG, JPEG,
   or WebP up to 256 KB; SVG is refused because it can carry script. Out of the box the customer
@@ -211,7 +212,8 @@ database. Existing access, order history, wallet, and support keep working. Swit
 In the bot, opening `/plans` or any purchase shows a maintenance screen at the entry point, before
 the customer chooses anything. In the cabinet the notice sits above the dashboard and a purchase
 attempt is refused as paused. To tell every customer when maintenance starts and ends, turn on
-`broadcastCustomers` (and optionally `broadcastEmail`) in the maintenance section on
+**Tell customers in the bot when maintenance starts and ends** (and optionally **Also e-mail
+customers with a verified address**) in the **Maintenance mode** section on
 `/admin/settings/operations`. Automatic detection can also switch maintenance on when PostgreSQL,
 Remnawave, or Valkey fail repeatedly. See [Maintenance mode](/operations/maintenance-mode).
 
@@ -240,26 +242,27 @@ it.
 
 ## Terms acceptance
 
-With `requireTerms` on in the marketing section, the bot answers every menu, command, and button with
-your terms and an **I accept** button until the customer accepts, and the cabinet shows a dialog
-that cannot be dismissed. `/terms`, `/paysupport`, `/faq`, `/support`, and `/login` stay reachable,
-and a referral or campaign link is still recorded before the gate appears. Raise `termsVersion` to
-ask every customer again. The gate links each published
-[information page](/operations/information-pages) of kind terms, offer, and privacy; with none
-published it links `branding.termsUrl`, else `APP_TERMS_URL`. Each acceptance is stored as a consent
-record with its version and surface. While a privacy policy is published, the gate says that
-accepting also consents to the processing of personal data, and the one press records a privacy
-consent beside the terms one; publishing a policy later asks everybody who has not consented to it.
+With **Require accepting the terms before using the bot and the web panel** on in the **Marketing**
+section, the bot answers every menu, command, and button with your terms and an **I accept** button
+until the customer accepts, and the cabinet shows a dialog that cannot be dismissed. `/terms`,
+`/paysupport`, `/faq`, `/support`, and `/login` stay reachable, and a referral or campaign link is
+still recorded before the gate appears. Change **Terms version** to ask every customer again. The
+gate links each published [information page](/operations/information-pages) of kind terms, offer,
+and privacy; with none published it links **Terms URL** from the branding section, else
+`APP_TERMS_URL`. Each acceptance is stored as a consent record with its version and surface. While a
+privacy policy is published, the gate says that accepting also consents to the processing of
+personal data, and the one press records a privacy consent beside the terms one; publishing a policy
+later asks everybody who has not consented to it.
 
 ## Languages
 
 Russian and English are complete everywhere. Ukrainian (`uk`), Chinese (`zh`), and Persian (`fa`)
-are offered only when you list them in the bot section's `languages`. With a single language listed,
-every bot message is in it and the language switch disappears; the cabinet's language picker lists
-only the languages you offer.
+are offered only when you list them under **Languages offered** in the **Telegram bot** section.
+With a single language listed, every bot message is in it and the language switch disappears; the
+cabinet's language picker lists only the languages you offer.
 
 The bot follows the customer's Telegram language until they choose one in `/settings`. A Telegram
-language you do not offer falls back to `branding.defaultLocale`.
+language you do not offer falls back to **Default bot language** in the branding section.
 
 <Note>
   The Ukrainian, Chinese, and Persian catalogues are machine translations marked for review.
@@ -274,8 +277,8 @@ There are two places to change what customers read, and they cover different tex
 
 | Where | What it changes |
 | --- | --- |
-| **Bot menu and wording** card on `/admin/settings/integrations` (`texts`) | Any bot message, per language. An override must keep the original `%s` and `%d` placeholders in the same order |
-| `/admin/settings/notices` | The eleven transactional notices sent on their own: expiry and traffic warnings, renewal reminders, grace, recovery, activation, failed and stopped automatic charges, maintenance started and ended |
+| **Bot menu and wording** card on `/admin/settings/integrations` | Any bot message, per language. An override must keep the original `%s` and `%d` placeholders in the same order |
+| `/admin/settings/notices` | The twelve transactional notices sent on their own: expiry and traffic warnings, traffic used up, renewal reminders, grace, recovery, activation, failed and stopped automatic charges, maintenance started and ended |
 
 The notices screen uses named values such as `{days}` and `{plan}`, refuses a value the notice does
 not carry, checks the Telegram markup, previews the result, and can send one rendered copy to your

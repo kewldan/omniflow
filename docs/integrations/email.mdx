@@ -3,9 +3,11 @@ title: E-mail
 description: Resend or SMTP, a durable queue with retries, receipts, e-mail broadcasts and offers under the same consent policy as Telegram, one-click unsubscribe, and the disposable-domain check
 ---
 
-Omniflow sends e-mail for five things: the sign-in link, payment receipts,
-e-mail broadcasts, personal offers marked for e-mail, and guest purchases. All of
-it is optional; with no transport configured nothing is sent and nothing fails.
+Omniflow sends e-mail for these things: the sign-in link, payment receipts,
+support replies the bot could not deliver, withdrawal request updates, maintenance
+notices, guest purchases and gifts, e-mail broadcasts, and personal offers marked
+for e-mail. All of it is optional; with no transport configured nothing is sent and
+nothing fails.
 
 There is no password sign-in, and there will not be: e-mail is a delivery
 channel, not a credential ([decision 0007](/architecture/decisions#no-customer-password)).
@@ -20,13 +22,18 @@ channel, not a credential ([decision 0007](/architecture/decisions#no-customer-p
 | `APP_SMTP_HOST` | none | SMTP server, e.g. `smtp.yandex.ru` |
 | `APP_SMTP_PORT` | `587` (`465` with `tls`) | SMTP port |
 | `APP_SMTP_USERNAME`, `APP_SMTP_PASSWORD` | none | SMTP credentials. Refused over an unencrypted link to a remote host |
-| `APP_SMTP_SECURITY` | `starttls` | `starttls`, `tls` (implicit, port 465), or `none` (a relay on the same host only) |
+| `APP_SMTP_SECURITY` | `starttls` | `starttls`, `tls` (implicit, port 465), or `none` (unencrypted; with a user name and password, only to a relay on the same host) |
+| `APP_CUSTOMER_EMAIL_SIGNIN_ENABLED` | `true` | Offer the sign-in link by e-mail. `false` hides the field and keeps the rest of the mail working |
 | `APP_EMAIL_RECEIPTS_ENABLED` | `true` | E-mail a payment confirmation to customers with a verified address |
 | `APP_EMAIL_BLOCKED_DOMAINS` | none | Your own disposable domains, added to the built-in list, separated by commas or spaces |
 
 Set the same values for the api and the worker. The api sends the sign-in link
 itself, because the customer is waiting on the form; everything else is queued
 and the worker delivers it.
+
+A sign-in link works once and for ten minutes. An address can request five links an
+hour, and one IP address ten. The form answers the same whether or not the address
+belongs to a customer.
 
 Check the transport from **Marketing → E-mail delivery**: it shows whether a
 transport is configured, how many messages are waiting, sent, and failed in the
@@ -41,9 +48,26 @@ A repeated decision therefore never sends twice.
 
 The worker's `email_delivery` pass runs every 20 seconds. A temporary failure
 (the server is down, Resend rate-limits) is retried with exponential backoff from
-one minute, up to eight attempts over about nine hours. A permanent refusal (an
-SMTP 5xx, Resend 400/422 for an invalid address) is not retried. Rows older than
-90 days are removed.
+one minute, up to eight attempts over about two hours. A permanent refusal (an
+SMTP 5xx, Resend 400/422 for an invalid address) is not retried. Sent and failed
+rows older than 90 days are removed.
+
+A wrong SMTP password is also a 5xx: messages sent while it is wrong fail for good.
+Send a test after changing the credentials.
+
+The diagram shows the path of a queued message:
+
+```mermaid
+flowchart TD
+  A[Receipt, reply, offer, or campaign] --> B{Verified address and policy allow it?}
+  B -- no --> C[Not sent]
+  B -- yes --> D[email_outbox: pending]
+  D --> E[Worker, every 20 s]
+  E -- accepted --> F[sent]
+  E -- temporary failure --> G[Wait, from 1 min]
+  G --> E
+  E -- permanent refusal or 8th attempt --> H[failed]
+```
 
 The rendered message — address, subject, body, links — is stored sealed with
 `APP_DATA_ENCRYPTION_KEY`. A database dump never yields an address or a link in
@@ -58,6 +82,10 @@ the contact form is not verified until it is used to sign in.
 - **Receipts** and other account messages go to a verified address whose
   "transactional" flag is on. They carry no unsubscribe link: they are not
   marketing.
+  A receipt is mailed for an order paid at least partly through a payment provider
+  within the last six hours, so switching receipts on does not mail old orders.
+- **Maintenance notices** go out only when **Also e-mail customers with a verified
+  address** is on in the maintenance settings.
 - **Support replies** the bot could not deliver — the customer has no Telegram,
   blocked the bot, or Telegram kept failing — go to the same address, with the
   reply and a link to the conversation in the web cabinet. A reply is mailed
@@ -72,8 +100,7 @@ the contact form is not verified until it is used to sign in.
   marketing sent on **both** channels, so a
   customer with Telegram and e-mail is not messaged twice as often.
 
-A recipient the policy refuses is recorded with the reason, never dropped
-silently: `no_email`, `no_consent`, `suppressed`, or `frequency_cap`.
+A broadcast or offer recipient the policy refuses is recorded with the reason: `no_email`, `no_consent`, `suppressed`, or `frequency_cap`.
 
 ## E-mail broadcasts
 
@@ -107,6 +134,6 @@ Receipts keep arriving.
 
 E-mail sign-in, adding an e-mail contact, and guest purchases refuse addresses on
 throwaway-mailbox services (`mailinator.com`, `temp-mail.org`, `10minutemail.com`,
-and about 250 more). The list is compiled into the binary rather than downloaded,
+and about 220 more). The list is compiled into the binary rather than downloaded,
 so the check makes no network request; add your own with
 `APP_EMAIL_BLOCKED_DOMAINS`. A subdomain is caught by its parent.

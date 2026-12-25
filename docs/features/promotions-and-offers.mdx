@@ -34,8 +34,8 @@ one set of results.
 | Squad access | A squad opened on the live subscription for that many hours | Redeemed on its own |
 
 A discount code goes into the **Promo code** field at checkout — on the web and in the bot. A reward
-code is redeemed on its own: under **🔑 Redeem a code** in the bot, or **Promo or gift code** on the
-web rewards screen. It applies at once and shows in the order history as a zero-amount order. A link
+code is redeemed on its own: under **🔑 Redeem a code** in the bot, or **Promo code** on the web
+**Rewards** screen. It applies at once and shows in the order history as a zero-amount order. A link
 `t.me/<bot>?start=coupon_<CODE>` redeems a code the moment the customer opens the bot.
 
 Eligibility can limit a promotion to certain interface languages, to new customers only (nobody who
@@ -79,8 +79,9 @@ stops new uses and leaves the old ones alone.
 - A **total** limit on the promotion, an optional limit on each code, and a **per-customer** limit.
   An order that closes unpaid gives its use back, so "pressed Pay, changed my mind" does not burn a
   one-per-customer code.
-- **Settings → Marketing → Different promo codes a customer may use per day** caps how many
-  *different* codes one customer may use in 24 hours; empty or `0` is no limit.
+- **Different promo codes a customer may use per day**, in the **Marketing** section on
+  `/admin/settings/integrations`, caps how many *different* codes one customer may use in 24 hours;
+  empty or `0` is no limit.
 - Attempts are rate-limited on both surfaces: five a minute in the bot, twenty an hour at the web
   checkout, ten an hour for reward codes.
 
@@ -126,7 +127,8 @@ existing discount promotion, so the same limits and rules apply.
 ### How the customer sees it
 
 In the bot, a **✨ Your offer** entry appears in the main menu while an offer is waiting. On the web
-it is **More → Offers** (`/account/offers`), soonest to end first.
+it is on the **Rewards** tab and at `/account/offers` (**Rewards → Offers** in the desktop menu),
+soonest to end first.
 
 - **The customer does not type anything.** With no code entered, checkout applies the customer's
   best active offer by itself — a percentage before a fixed amount, then the larger one. The order
@@ -138,7 +140,7 @@ it is **More → Offers** (`/account/offers`), soonest to end first.
   work until pressed. Each card shows the discount as a figure, when it ends, and how it applies.
 - **Not interested** drops the offer after a confirmation, and checkout stops applying it at once.
 - **The plan page lists it only to its holder.** A plan's page in the account lists the discounts
-  running against that plan under **Promotions**. A promotion issued as personal offers appears
+  running against that plan under **Offers**. A promotion issued as personal offers appears
   there only for a customer whose offer of it is still active, so it disappears once they use or
   drop it, and a customer who never received it does not see it.
 
@@ -165,9 +167,11 @@ it is **More → Offers** (`/account/offers`), soonest to end first.
 The register filters offers by status, and an active offer can be revoked with a reason. Creating,
 sending, and revoking need `marketing.write`.
 
-Offers also appear without an operator: the bot sends win-back discounts after a subscription or a
-trial ends, and a daily game can award an offer from a template. Win-back waves are described on
-[Customer lifecycle](/features/customer-lifecycle).
+Offers also appear without an operator. A daily game can award an offer from a template, and the bot
+sends win-back discounts, which are **on by default**: 10 % two days after a subscription ends, 20 %
+on the fifth day, and 20 % off the first subscription two hours after a trial ends without a
+purchase. Change or switch them off with the `APP_WINBACK_*` and `APP_TRIAL_WINBACK_*` variables; see
+[Notifications and announcements](/customer/notifications#win-back-discount-waves).
 
 ## Wholesale code batches
 
@@ -210,10 +214,10 @@ always has an answer. The lowest tier must start at zero, so every customer has 
   operator on the customer's card (with an optional end date) or by a loyalty-group promo code.
 
 Customers see the ladder, their rung, and the distance to the next one on the loyalty page
-(`/account/bonuses/loyalty`, a tap from the discount on the **Rewards** tab), and are told in the bot when their tier changes — except for a tier that
-grants no discount of any kind, and for the first placement within a day of the programme's
-publication, when every customer is placed at once. The operators' **Loyalty and referrals**
-topic follows the same rule.
+(`/account/bonuses/loyalty`, a tap from the discount on the **Rewards** tab), and are told in the
+bot when their tier changes — except for a tier that grants no discount of any kind, and for the
+first placement within a day of the programme's publication, when every customer is placed at once.
+The operators' **Loyalty and referrals** topic follows the same rule.
 
 ## Advertising campaigns
 
@@ -247,14 +251,14 @@ return. You can cap spins per day and exclude accounts younger than a minimum ag
 **Polls.** A question with two to ten answers in both languages, an end time, and an optional
 reward. Each customer answers once and never sees how others answered; the panel shows the counts.
 
-The wheel and polls appear on the web panel's **Invite a friend** screen.
+The wheel and polls appear on the web panel's **Rewards** screen.
 
 **Daily games** (**Marketing → Daily games**). Seven games, each switched on separately: dice, slots,
 guess the number, lucky ticket, a daily quiz, a daily streak, and first to answer. For each you set
 the prize, plays per day, a daily budget and number of prizes, and an optional entry fee. A game
 that could not pay its prize again today closes for the rest of the day **before** anybody plays, so
-nobody wins a prize that is then withheld. Customers play under **🎲 Daily games** in the bot and on
-the web panel.
+nobody wins a prize that is then withheld. Customers play under **🎲 Daily games** in the bot and
+on the web panel's **Rewards** screen.
 
 <Note>
   Settings for the wheel, polls, and games need `marketing.write`. Accounts younger than the wheel's

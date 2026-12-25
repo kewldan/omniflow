@@ -35,7 +35,9 @@ carries a compatibility promise, and no deprecation notice is owed.
 
 - **`/v1/panel` and `/v1/account`.** They exist to serve the two panels and they
   change whenever a screen does. They are session-bound with CSRF, so a script
-  cannot use them conveniently in any case. Use `/v1/admin`.
+  cannot use them conveniently in any case. Use `/v1/admin`. The panel routes a
+  named token reaches under `/v1/admin` are the panel's own and follow this rule,
+  not the guarantee above.
 - **The database schema.** Migrations are forward-only and tables are reshaped
   when a feature needs it. Read from a replica if you must; write only through
   the API. A direct write bypasses idempotency, audit, and the append-only rules
@@ -59,7 +61,7 @@ an external service needs a URL and a credential, not a code-loading mechanism.
 | Point | What you supply | Where |
 | --- | --- | --- |
 | AI model provider | Any OpenAI-compatible, Anthropic, or Gemini endpoint, including a model on your own hardware | [AI providers and local models](/operations/ai-providers) |
-| OIDC identity provider | A discovery document; several providers run at once for operators and for customers | [OIDC sign-in](/integrations/oidc) |
+| OIDC identity provider | An issuer that publishes a discovery document; several providers run at once for operators and for customers | [OIDC sign-in](/integrations/oidc) |
 | MCP server | A Streamable HTTP endpoint, allowlisted per tool, with egress restrictions and RBAC mapping | [MCP connections](/operations/mcp) |
 | Reverse proxy | Caddy, Traefik, or anything else; two examples ship and neither is required | [Reverse proxy](/operations/reverse-proxy) |
 
@@ -76,11 +78,22 @@ adapter that stays inside them is a contained review.
 
 A payment adapter implements six methods — `Name`, `Capabilities`, `Create`,
 `Poll`, `Refund`, and `VerifyWebhook` — and declares what it can actually do
-through `Capabilities` rather than through a configuration flag. Three optional
-interfaces are picked up when implemented: charging a saved method without the
-customer present, recovering an intent whose reference was lost, and declaring
-which currencies it settles. An adapter that does not declare currencies accepts
-whatever the order carries.
+through `Capabilities` rather than through a configuration flag. An adapter that
+does not declare currencies accepts whatever the order carries.
+
+Optional interfaces, all in `internal/payments`, are picked up when implemented:
+
+| Interface | What it adds |
+| --- | --- |
+| `RecurringCharger` | Charging a saved method without the customer present |
+| `Recoverer` | Finding an intent whose reference was lost |
+| `Canceller` | Withdrawing an open checkout when the order is cancelled |
+| `CurrencySupport` | Declaring which currencies it settles |
+| `MethodLister` | Several payment methods, each with its own button |
+| `ConnectionProbe` | Checking the credentials without moving money |
+| `CustomerContactConsumer` | Receiving the payer's verified e-mail |
+| `WebhookAcknowledger` | Answering a webhook with the body the provider expects |
+| `PollVerifiedWebhooks` | Confirming an unsigned webhook by asking the provider |
 
 What a review will insist on, in every case:
 
@@ -109,9 +122,10 @@ providers are added when an operator asks for one, not for provider-count parity
 - **No plugin runtime.** There is no WASM host, no dynamic loading, and no
   extension point that runs third-party code in an Omniflow process. A capability
   sandbox is a post-1.0 candidate and it needs a security design, not a library.
-- **No second place that decides what a role may do.** The permission catalogue
-  and the role mapping are compiled into `internal/rbac`, so no configuration
-  file, database row, or integration can widen access.
+- **No permission outside the catalogue.** The permission catalogue and the
+  built-in roles are compiled into `internal/rbac`. A custom role is a named subset
+  of that catalogue, so no configuration file or integration can invent a
+  permission.
 - **No writes to Remnawave storage and no Xray management**, by anything,
   including an adapter. See
   [record 0004](/architecture/decisions#remnawave-boundary).

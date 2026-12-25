@@ -27,6 +27,11 @@ browser has been handed two products.
 client application fetches it, receives the configuration that subscription
 grants, and connects.
 
+With the [smart subscription](/features/smart-subscription) switched on, the
+customer holds the installation's own address,
+`https://vpn.example.com/v1/sub/<short UUID>`, instead of the panel's. It is
+still the same credential, and everything on this page applies to it.
+
 **Why Omniflow does not keep a copy.** The link is a credential, and the cheapest
 way to guarantee that a credential never appears in a backup, a log line, or a
 crash report is never to hold it. Omniflow reads it from Remnawave at the moment
@@ -53,6 +58,23 @@ See [Fulfillment](/commerce/fulfillment) for what is happening during that
 window.
 
 ## Getting the link onto a device
+
+The two surfaces lead to the same moment: an application on the device holds the
+link and fetches the configuration with it.
+
+```mermaid
+flowchart TD
+  start[Connect] --> where{Which device?}
+  where -->|This one| here[Install the app]
+  where -->|Another| there[Install the app there]
+  here --> deep[Add to app: deep link]
+  deep -.->|Nothing opens| copy[Copy the link]
+  there --> qr[Scan the QR code or carry the link over]
+  deep --> import[App fetches the configuration]
+  copy --> import
+  qr --> import
+  import --> done[Device appears in the device list]
+```
 
 ### From the web panel
 
@@ -101,17 +123,25 @@ client is drawn with its initial.
 
 ### From the Telegram bot
 
-The subscription screen has a **Connect** button. It opens the same platform
-picker, and each platform shows the same numbered steps naming the same first
-recommended application.
+The main menu and each subscription's screen have a **Connect** button. By
+default it opens the same platform picker, and each platform shows the same
+numbered steps naming the same first recommended application. An operator can
+make it lead straight to the web panel, the subscription page, or a one-tap
+import into Happ.
 
 The difference is the buttons. Telegram inline buttons accept only `http`,
 `https` and `tg` URLs, so an application deep link such as `happ://add/…` cannot
-be a link button at all. The bot therefore renders one **copy-text** button per
-client, plus a copy button for the bare link, plus an "Open subscription" link
-button for the `https` subscription URL itself. Copying is the documented
-fallback everywhere, including on a desktop browser that has no handler
-registered for the scheme.
+be a link button at all. The bot's **Add to …** buttons therefore open the
+installation's own `/open` page, which hands the browser over to the
+application, with a button to do it by hand if nothing happens. This needs an
+`https` `APP_PUBLIC_URL`; without one the same buttons copy the import link as
+text.
+
+Beside them are the client's downloads, a copy button for the bare link, an
+"Open subscription" button for the subscription URL itself, and a button for
+each mirror. See
+[How the link is handed over](/operations/connection-catalogue#how-the-link-is-handed-over)
+for the settings behind all of this.
 
 Bot screens are not protected content, so a customer can forward them and take
 screenshots; the subscription link is theirs to share or not. The full Telegram flow is described in
@@ -135,9 +165,15 @@ A fresh installation is seeded with this catalogue:
 | Linux | Hiddify | `hiddify://import/` |
 
 A deep link is the scheme with the subscription URL appended, and nothing else —
-`happ://add/https://panel.example.com/sub/…`. There is no redirect service in
-between, so a client that supports its scheme imports the subscription without
-any part of Omniflow observing that it happened.
+`happ://add/https://panel.example.com/sub/…`. In the panel it goes from the page
+straight to the application. From the bot it passes through `/open`, but inside
+the URL fragment, which a browser never sends to a server. Either way Omniflow
+does not see that the import happened.
+
+For Happ and INCY the operator can have the link encrypted, so that only the
+application can read it: `APP_CONNECT_HAPP_CRYPTO_LINKS` and
+`APP_CONNECT_INCY_CRYPTO_LINKS` turn the deep link into `happ://crypt4/…` and
+`incy://crypt1/…`.
 
 An operator may also give a client a download address and write their own setup
 instructions per platform and per language. Instructions replace the generic
@@ -168,8 +204,7 @@ In the browser each client is an ordinary anchor rather than a router
 navigation, because a deep link leaves the page for an application. On a device
 with the application installed, pressing it opens the client with the
 subscription already filled in. On a device without it, the browser reports that
-it cannot open the address — which is why the third step tells the customer to
-copy the link instead, and why the bot offers the deep link as copyable text.
+it cannot open the address — which is why the step also offers the link to copy.
 
 ### The QR code
 
@@ -198,6 +233,17 @@ origins and in some in-app browsers — so a failed copy raises a toast telling 
 customer to select and copy the link manually, rather than doing nothing and
 looking like a broken button.
 
+When the operator has configured mirrors (`APP_SUBSCRIPTION_MIRRORS`), the screen
+also offers the same link on each mirror's address, for a network that blocks the
+main one.
+
+### When the operator hides the link
+
+With `APP_CONNECT_HIDE_SUBSCRIPTION_LINK` on, neither surface shows the bare
+link: no copy button, no QR code, no mirrors. Only the import buttons remain, and
+the screen says so. To connect another device, the customer opens their account
+on that device and adds the subscription from there.
+
 ## When the connect screen shows no link
 
 | Situation | Status | What the customer sees |
@@ -210,7 +256,9 @@ In the bot, a subscription with no link yet shows the line "Your subscription
 link appears once access is active" in place of the buttons.
 
 **API.** `GET /v1/account/subscriptions/{subscriptionID}/connection?platform=`
-returns `{subscriptionUrl, platform, platforms[], clients[{name, deepLink}]}`.
+returns `{subscriptionUrl, linkHidden, mirrors[], platform, platforms[], clients[]}`.
+Each client carries `name`, `deepLink`, `downloadUrl`, `instructions`, and
+`downloads[]`. With `linkHidden` true, `subscriptionUrl` is empty.
 
 ## Connected devices
 
@@ -261,6 +309,11 @@ curl -o supported_devices.csv https://storage.googleapis.com/play_public/support
 python3 tools/device-names.py supported_devices.csv internal/devicenames/play.tsv.gz
 ```
 
+A customer can tap a device's name and give it one of their own, up to 40
+characters, which helps when two phones are the same model. The name is kept by
+Omniflow and not sent to Remnawave; the web panel and the bot's notices about a
+device use it, and saving an empty name brings the reported one back.
+
 ### What is deliberately not shown
 
 There is no hardware identifier and no IP address anywhere on this screen or in
@@ -277,7 +330,8 @@ the response behind it. That is a decision, not an omission:
   the removal, so an index can point at a different device by the time it is
   used.
 - **Last seen is a date, not an instant.** Enough for a customer to recognise
-  their own laptop, not enough to build a movement log out of.
+  their own laptop, not enough to build a movement log out of. The bot's device
+  list does show the time as well.
 - **No IP address is returned at all**, including for a household or a connection
   somebody else shares. The personal-data export declares
   `device_and_network_identifiers` as a standing redaction for the same reason.
@@ -310,6 +364,7 @@ such requirement: it costs one device a reconnection, not the whole setup.
 | Action | Route | Gate |
 | --- | --- | --- |
 | List devices | `GET /v1/account/subscriptions/{subscriptionID}/devices` | session |
+| Rename one | `PATCH /v1/account/subscriptions/{subscriptionID}/devices/{handle}` | session |
 | Remove one | `DELETE /v1/account/subscriptions/{subscriptionID}/devices/{handle}` | session |
 | Remove all | `DELETE /v1/account/subscriptions/{subscriptionID}/devices?confirm=true` | session + recent sign-in |
 
@@ -344,11 +399,14 @@ of that sentence are why the control exists and why it is guarded the way it is.
   unaffected, but each device must import the new link before it connects again.
 </Warning>
 
-**How to use it.** Open `/account/subscriptions/{id}` and scroll to the **Access
-link** section. A warning card states exactly what breaks. Press **Issue a new
-link**; a dialog requires the customer to type the phrase `NEW LINK` as well as
-press confirm. On success a toast confirms it and a hint points back at the
-connect screen to add the new link to each device.
+**How to use it.** Open `/account/subscriptions/{id}`, scroll to **Access** and
+press **Issue a new link**. A dialog states exactly what breaks and requires the
+customer to type the phrase `NEW LINK` as well as press confirm. On success a
+toast confirms it and a hint points back at the connect screen to add the new
+link to each device.
+
+`/account/security` has **Re-issue all links**, which does the same for every
+subscription at once and reports how many were skipped.
 
 In Telegram the same action sits on the subscription screen behind a
 confirm/cancel keyboard, and performing it returns the connect screen with the
@@ -356,12 +414,16 @@ fresh link already on it.
 
 **API.** `POST /v1/account/subscriptions/{subscriptionID}/rotate-link`, body
 `{"confirm": true}`, behind a recent sign-in. Responds `{"subscriptionUrl": "…"}`.
+`POST /v1/account/subscriptions/rotate-links` takes the same body and re-issues
+them all.
 
 | Refusal | Status | Meaning |
 | --- | --- | --- |
 | `confirmation_required` | 422 | `confirm` was not sent. A mis-routed request or a double submission must not be able to trigger a rotation. |
 | `reauthentication_required` | 401 | The session is older than fifteen minutes. The panel warns before the button is pressed, not only after. |
 | `not_provisioned` | 409 | There is no Remnawave user to revoke a link for yet. |
+| `rotation_disabled` | 403 | The operator switched re-issuing off with `APP_SUBSCRIPTION_REVOKE_ENABLED=false`. |
+| `rotation_cooldown` | 429 | The link was re-issued too recently. `APP_SUBSCRIPTION_REVOKE_COOLDOWN_MINUTES` sets the pause, `Retry-After` says how long is left, and the bot and the web share it. |
 | `upstream_unavailable` | 503 | Remnawave could not be reached. Nothing was rotated. |
 
 The new link is **read back** from Remnawave rather than assumed: Remnawave mints
@@ -376,7 +438,7 @@ security log naming only the subscription's label.
     The rest of the browser product: dashboard, checkout, wallet, support.
   </Card>
   <Card title="Telegram bot" icon="paper-plane" href="/customer/telegram-bot">
-    The same connection flow in chat, with copy-text buttons.
+    The same connection flow in chat, with one-tap import buttons.
   </Card>
   <Card title="Subscriptions" icon="layers" href="/commerce/subscriptions">
     Entitlements, device limits, expiry, and what a phase means.

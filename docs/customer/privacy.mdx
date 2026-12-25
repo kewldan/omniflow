@@ -18,12 +18,13 @@ less.
 
 ## Account state and retention
 
-The first card is the account's own status — **Active**, **Suspended**, or
-**Deleted** — with the description for that state, followed by whichever of
-these instants are set: suspended on, deleted on, anonymised on, and records kept
-until.
+When there is something to say about the account's state, the screen opens with
+it: the status — **Active**, **Suspended**, or **Deleted** — with the description
+for that state, followed by whichever of these instants are set: suspended on,
+deleted on, anonymised on, and records kept until. An active account with none of
+those dates set does not get this section at all.
 
-The dated instants are the point of the card. A screen that showed only the
+The dated instants are the point of the section. A screen that showed only the
 status would leave somebody with no way to tell whether "deleted" meant gone.
 Each optional instant is a JSON `null` when it never happened rather than the
 zero time, so "never suspended" and "suspended at the beginning of time" cannot
@@ -114,13 +115,18 @@ behind it, bounded to the 25 most recent decisions.
 
 | Purpose | Meaning |
 | --- | --- |
-| `terms` | The rules accepted at sign-up |
+| `terms` | The rules the customer accepted |
 | `privacy` | How the customer's data is handled |
 | `marketing` | Offers and news |
 | `profiling` | Using history to decide which offers are shown |
 
 An unrecognised purpose renders its raw name with a generic hint rather than
 being hidden.
+
+`terms` and `privacy` rows appear when the operator asks for
+[terms acceptance](/features/telegram-bot-and-web#terms-acceptance): accepting the
+published texts in the bot or the panel records the version accepted, with
+`telegram_bot` or `web_panel` as the source.
 
 The trail is read-only here. Marketing consent is changed from the switches on
 the contact channels above it and from the marketing switch on
@@ -230,6 +236,23 @@ must not become a second copy of it.
 
 ## Requesting deletion
 
+A request does nothing by itself: it waits until the customer withdraws it or an
+operator acts on it.
+
+```mermaid
+stateDiagram-v2
+  state "No open request" as none
+  state "Request pending" as pending
+  state "Account deleted" as deleted
+  state "Account anonymised" as anonymised
+  [*] --> none
+  none --> pending: Customer asks
+  pending --> none: Customer cancels
+  pending --> deleted: Operator deletes
+  deleted --> anonymised: Operator anonymises
+  anonymised --> [*]
+```
+
 <Steps>
   <Step title="Write a reason">
     Required, at most 400 characters, with a live counter. It is free text
@@ -296,11 +319,13 @@ identifying data:
 - every contact channel's ciphertext is nulled and its fingerprint re-derived
   from the row id, with both delivery flags cleared;
 - the Remnawave mapping loses its Telegram id and its observed state;
+- the record of which devices the customer connected with is deleted;
 - every support message body on the customer's tickets becomes `[anonymized]`;
 - the Telegram username the bot remembered for addressed gifts is deleted, and
   so are the addresses of gifts the customer sent that have not reached their
   recipient yet;
 - the stored Telegram profile photo is deleted;
+- records carried over from a previous bot by the migration are deleted;
 - the referral code is deleted.
 
 What survives, deliberately, is the financial and audit record. An order that
@@ -362,12 +387,10 @@ party's identifier. It is a separate table from the operator audit trail because
 the audience is different, and deciding per row which fields a customer may see
 would put a disclosure decision into a read path.
 
-**No forwardable Telegram messages.** Every message the bot sends is dispatched
-with Telegram's content protection on and link previews disabled, so a screenshot
-of a subscription link, an order, or a support conversation cannot be forwarded
-or saved out of the chat. The bot-delivered sign-in link is protected by the same
-rule, and its copy says so plainly: the link works once, expires in ten minutes,
-and whoever opens it signs in as the customer.
+**No sign-in link left in the chat.** Bot messages can be forwarded, so the
+sign-in link is the one the bot is careful with: it works once, expires in ten
+minutes, and the message carrying it is deleted once it has been used. Its text
+says plainly that whoever opens the link signs in as the customer.
 
 **Little customer content in the operator group.** Notices posted to the operator
 Telegram group name the event, the amounts, the customer's Telegram name and
@@ -391,6 +414,8 @@ subscription link, which is a credential.
 | --- | --- | --- |
 | `/v1/account/privacy` | `GET` | Retention state, deletion state, consents with history, and the export preview |
 | `/v1/account/privacy/export` | `POST` | The document; `Content-Disposition: attachment`; 3 per hour |
+| `/v1/account/privacy/export/link` | `POST` | A one-time address for the Mini App; shares the same 3 per hour |
+| `/v1/account/privacy/export/file` | `GET` | The document by that address, without a session; five minutes, one use |
 | `/v1/account/privacy/deletion` | `POST` | `{reason, confirm}` → 202; requires a sign-in within the last 15 minutes |
 | `/v1/account/privacy/deletion` | `DELETE` | Withdraw the request → 200 with the new state |
 | `/v1/account/contacts` | `GET` | Returns the addresses, decrypted, because the customer owns them |

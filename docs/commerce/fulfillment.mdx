@@ -25,10 +25,11 @@ run has stopped recovering on its own.
 
 An entitlement is `UNIQUE (order_id)`, so one order can never mint two of them, and
 `CHECK (ends_at > starts_at)` makes a zero-length or negative period unrepresentable. Its status is
-one of `pending`, `active`, `limited`, `disabled`, `expired`, `superseded`, or `failed`. Only
-`pending` and `superseded` are written locally: `pending` is the gap between settlement and the first
-successful push, `superseded` is stamped on the previous entitlement of the same subscription once a
-replacement is provisioned. Every other value is read back from Remnawave — `ACTIVE` becomes
+one of `pending`, `active`, `limited`, `disabled`, `paused`, `expired`, `superseded`, or `failed`.
+Three are written locally: `pending` is the gap between settlement and the first successful push,
+`paused` is a [stopped clock](/commerce/subscriptions#pausing), and `superseded` is stamped on the
+previous entitlement of the same subscription once a replacement is provisioned, or on one that a
+refund or a closed subscription retired. Every other value is read back from Remnawave — `ACTIVE` becomes
 `active`, `LIMITED` becomes `limited`, `DISABLED` becomes `disabled`, `EXPIRED` becomes `expired`,
 and a status Omniflow does not recognise becomes `failed` rather than being guessed at.
 
@@ -46,11 +47,9 @@ that marks an order paid, and the fulfillment job is inserted in that same trans
 ```mermaid
 flowchart TD
   A["Payment confirmed"] --> B["One transaction"]
-  B --> C["Ledger movement"]
-  B --> D["Entitlement row"]
-  B --> E["Fulfillment operation<br/>idempotency key"]
-  B --> F["Queue job"]
-  F --> G["Worker claims the operation"]
+  B --> C["Ledger movement<br/>and entitlement"]
+  B --> E["Fulfillment operation<br/>and its queue job"]
+  E --> G["Worker claims the operation"]
   G --> H{"Remnawave call"}
   H -->|success| I["Observed state written<br/>drifts resolved<br/>order fulfilled"]
   H -->|failure| J["Status retrying<br/>backoff and error code"]
@@ -79,6 +78,9 @@ enqueues them.
 | `extend`, `set_limits`, `set_squads` | `PATCH /api/users/` |
 | `enable` | `POST /api/users/{id}/actions/enable`, then re-read the user |
 | `disable` | `POST /api/users/{id}/actions/disable`, then re-read |
+| `pause` | The same calls as `disable`; the entitlement's clock was stopped when the operation was queued |
+| `resume` | `PATCH /api/users/` with the moved expiry, then the same calls as `enable` |
+| `close` | The disable call, or `DELETE /api/users/{id}` when the installation deletes the users of closed subscriptions |
 | `reset_traffic` | `POST /api/users/{id}/actions/reset-traffic`, then re-read |
 | `reconcile` | Compare first, then the same `PATCH` as `create`, without the reset or the enable |
 | `limit_access` | `GET /api/users/{id}` for the used bytes, `PATCH /api/users/` with the limited squad and allowance, then `POST /api/users/{id}/actions/enable` when the user is not active. See [limited access](/commerce/subscriptions#limited-access-after-expiry-or-exhausted-traffic) |
@@ -88,18 +90,19 @@ enqueues them.
 Anything outside that set is cancelled permanently rather than retried, because an operation the
 worker cannot perform will not become performable by waiting.
 
-Every `PATCH` and `POST /api/users/` carries both limits explicitly — `trafficLimitBytes` as `0`
-and `hwidDeviceLimit` as `null` when the plan has none — because Remnawave reads an absent field as
-"leave it as it is". Omitting them was how a move to an unlimited plan left the previous plan's cap
+Every `PATCH` and `POST /api/users/` carries both limits explicitly, each as `0` when the plan has
+none, because Remnawave reads an absent field as "leave it as it is" and a `null`
+`hwidDeviceLimit` as "use the panel's own device limit". Omitting them was how a move to an unlimited plan left the previous plan's cap
 on the user.
 
 ### What a paid change does beyond the expiry
 
 Settlement marks the desired state of an `extension`, a `renewal`, and an `upgrade` with
-`resetTraffic`, and the worker resets the user's traffic counter once the new state is applied: the
+`resetTraffic`, unless the [installation-wide switches](/commerce/subscriptions#installation-wide-switches)
+turn it off, and the worker resets the user's traffic counter once the new state is applied: the
 customer paid for a new period, and a user Remnawave holds `LIMITED` on last period's usage comes
 back `ACTIVE`. A `purchase` provisions a new user with nothing to reset; a `downgrade` keeps the
-current period's count.
+current period's count. The same switches can make a renewal remove the user's registered devices.
 
 A `create` against a user Remnawave holds `DISABLED` re-enables it, unless the entitlement is
 `paused` — a pause is a deliberate disable whose clock Omniflow stopped, and only a resume may lift
@@ -110,7 +113,9 @@ customer paid for, not a new purchase, and an operator's `disable` must survive 
 ### The deterministic username, and recovering a remote user
 
 A subscription's Remnawave user is named `omniflow_` followed by the first sixteen hex characters of
-the subscription's UUID.
+the subscription's UUID. `APP_REMNAWAVE_USERNAME_TEMPLATE` gives new users another name; a user that
+already exists is never renamed. The placeholders are on [Remnawave
+integration](/integrations/remnawave).
 
 A `create` retried after a lost response must not mint a second Remnawave user, so the worker looks
 the username up before creating one. Deriving the name from the subscription rather than the
@@ -138,11 +143,19 @@ reads the existing operation back rather than creating a second one.
 | `order:<orderID>:fulfill` | A settled purchase, renewal, upgrade, or downgrade |
 | `order:<orderID>:addon` | A mid-period add-on, folded into one `set_limits` |
 | `order:<orderID>:change` | A mid-period capacity change — a traffic package switched, device slots given back, or a server add-on removed — folded into one `set_limits` |
+| `order:<orderID>:reset` | A paid traffic reset |
+| `order:<orderID>:resume` | A paused entitlement resumed because an `at_expiry` downgrade was bought |
+| `refund:<refundID>:revoke` | A refund that takes the paid period back |
 | `gift:<giftID>:fulfill` | A claimed gift |
+| `code:<codeID>:fulfill` | A redeemed access code |
+| `subscription:<subscriptionID>:close` | A subscription the customer closed |
+| `plan-squads:<entitlementID>:<digest>` | A plan's changed squads pushed to its current subscribers |
 | `reconcile:<entitlementID>:<15-minute bucket>` | The reconciliation sweep |
 | `panel:<subscriptionID>:<operation>:<requestID>` | An operator action in the panel |
+| `panel-sync:<subscriptionID>:<operation>:<requestID>` | [A sync](#sync-one-subscription-with-remnawave) an operator applied |
 | `limited:<sessionID>:start`, `:end`, `:restore` | A limited access period opened, its scheduled end, and its end by payment |
 | `squad-grant:<grantID>:grant`, `:revoke` | A temporary squad grant applied, and taken back when its hours are up |
+| `ban:<ban>:<subscriptionID>:disable:<requestID>` | A subscription disabled by a ban that annuls subscriptions |
 | `bulk:<operationID>:<position>` | One item of a bulk operation |
 
 Reading the row back is not enough on its own, so the service then re-verifies the parameters. Reusing
@@ -158,6 +171,23 @@ Two further refusals happen before anything is queued:
 - A negative traffic allowance or device limit is refused outright.
 
 ## Retries, backoff, and permanent failure
+
+The diagram shows the statuses of one operation:
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> running: worker claims it
+    running --> succeeded: Remnawave applied it
+    running --> retrying: error
+    retrying --> running: retry
+    running --> failed: cannot be carried out
+    running --> cancelled: no longer wanted
+    retrying --> cancelled: operator cancels
+    failed --> pending: operator retries
+    succeeded --> [*]
+    cancelled --> [*]
+```
 
 A run is three steps, and only the middle one talks to Remnawave:
 
@@ -195,9 +225,11 @@ undone by the worker's success: the order moves to `fulfilled` only from `paid`,
 stays refunded and the refund's own revocation takes the access back.
 
 Each failure writes the operation back to `retrying` with the classified error code and a recorded
-next-attempt time of `5s × 2^min(attempt, 8)` — five seconds, then ten, twenty, and so on to a
-ceiling of 1280 seconds. The queue allows the job twelve attempts before it stops retrying on its
-own. The operation row keeps the status `retrying` and its last error code when that happens, which
+next-attempt time of `5s × 2^min(attempt, 8)` — ten seconds after the first failure, then twenty,
+forty, and so on to a ceiling of 1280 seconds. That time is what the revival scan reads. The queue
+itself retries the job on its own growing schedule: about 1 second after the first failure, 16
+seconds after the second, 81 seconds after the third, and about four hours before the twelfth
+attempt. The queue allows the job twelve attempts before it stops retrying on its own. The operation row keeps the status `retrying` and its last error code when that happens, which
 matters when you go looking for it — see [the dead-letter path](#the-dead-letter-path). It is not
 abandoned: the [revival scan](#revival-of-stalled-operations) inserts a fresh job for it once it has
 sat for ten minutes past its recorded next attempt, so a Remnawave outage longer than the twelve
@@ -210,6 +242,8 @@ attempts costs a delay rather than a manual retry.
 | `remnawave_unavailable` | The call did not complete — timeout, connection failure, unreadable response |
 | `invalid_desired_state` | The stored desired state could not be decoded |
 | `maintenance_active` | Provisioning is held, not failed |
+| `subscription_unresolved` | The entitlement's own subscription cannot be established; the operation is `failed` |
+| `entitlement_superseded`, `order_refunded`, `order_not_paid` | The operation was cancelled because the work is no longer wanted |
 
 Errors are classified rather than stored as free text, so a dead-letter list can be read at a glance
 and an operator is never handed a provider payload.
@@ -218,7 +252,9 @@ Two outcomes are not retries:
 
 - A malformed `desired_state` fails **permanently**. The operation moves to `failed`, an operator
   notice is queued, and the job is cancelled. Retrying a message the worker cannot parse would only
-  produce the same parse failure twelve times.
+  produce the same parse failure twelve times. An entitlement whose subscription cannot be
+  established (`subscription_unresolved`) ends the same way, rather than being provisioned onto
+  another subscription.
 - An `effectiveAt` in the future **snoozes** the job until that instant instead of consuming an
   attempt. This is how an `at_expiry` downgrade waits for the current period to end without
   occupying a worker.
@@ -226,7 +262,8 @@ Two outcomes are not retries:
 After three failed attempts an operator notification of kind `fulfillment_failure` is queued inside
 the worker's own transaction, so it exists exactly when the failure is durable. It is deduplicated on
 `operation:<operationID>`, which means one struggling entitlement produces one message however many
-times it retries. It carries the entitlement ID, the operation, the classified error code, and the
+times it retries. The number is set in `/admin/settings/operations` → **Alerting and quiet hours** →
+**Failed provisioning attempts before alerting** and applies without a restart. It carries the entitlement ID, the operation, the classified error code, and the
 status — never a Remnawave response body, an access link, or customer content. Delivery is described
 in [Operator notifications](/operations/operator-notifications).
 
@@ -255,7 +292,7 @@ money already taken is untouched, and settlement, refunds, and order history kee
 
 ## Scheduled reconciliation
 
-Every fifteen minutes the worker process enqueues a `reconcile` operation for up to 500 entitlements
+Every fifteen minutes by default the worker process enqueues a `reconcile` operation for up to 500 entitlements
 whose `reconciled_at` is null or older than fifteen minutes. This is the self-healing loop: it
 detects divergence, recreates a remote user somebody deleted, re-pushes the desired expiry, traffic,
 device limit, and squad set, and refreshes the `observed_state` that the panel and the customer
@@ -289,8 +326,9 @@ surfaces read.
   thousand rows a day that said only that the timer fired. A reconcile that corrected something,
   or needed a retry, is kept with its history like every other operation.
 
-The interval, the batch size, and the horizon are hard-coded. There is no environment variable for
-any of them.
+The interval is `/admin/settings/integrations` → **Remnawave reconciliation** → **Reconciliation
+interval (minutes)**, and a change applies within a minute. A value below fifteen changes nothing, because an entitlement read less than
+fifteen minutes ago is never selected. The batch size and the horizon are hard-coded.
 
 <Warning>
   Reconciliation and provisioning run only in the worker process. An installation running the API and
@@ -338,7 +376,7 @@ rather than a silent overwrite.
 | `missing_remote` | No known remote user, or `GET /api/users/{id}` returns `404` |
 | `expiry` | The remote expiry instant differs from the desired end plus the plan's grace period — the same instant the worker pushes |
 | `traffic` | The remote traffic limit differs from the allowance, where no allowance means a remote limit of `0` |
-| `device_limit` | The remote device limit differs from the configured one, where no configured limit means a remote `null` or `0` |
+| `device_limit` | The remote device limit differs from the configured one, where no configured limit means a remote `0`; a remote `null` is drift, because the panel then applies its own limit |
 | `squads` | The remote active squad set differs from the desired set, compared order-insensitively |
 | `status` | The mapped remote status differs from the stored entitlement status |
 
@@ -378,18 +416,19 @@ reconciliation could not explain.
     Go to `/admin/customers`, find the customer, and open their profile. Each subscription card
     carries its own actions panel.
   </Step>
-  <Step title="Type a reason">
-    The reason field is mandatory. Until it has content the action buttons stay disabled, and the
-    service refuses the request with a validation error if one arrives without it. The reason is what
-    the audit event records; the operation row does not carry it.
-  </Step>
   <Step title="Choose the action">
-    **Enable**, **Disable**, and **Reset traffic** need nothing further. **Extend** needs an "ends at"
-    datetime. **Set limits** needs a traffic figure in bytes, a device limit, or both.
+    **Enable**, **Disable**, **Reset traffic**, **Pause**, and **Resume** need nothing further. The
+    **Term** tab extends to a new date, **Limits** takes a traffic allowance in GB, a device limit, or
+    both, and **Servers** sets the squads.
+  </Step>
+  <Step title="Give a reason">
+    A dialog asks for it, with ready-made reasons to pick from. It is mandatory: the service refuses
+    the request with a validation error without it. The reason is what the audit event records; the
+    operation row does not carry it.
   </Step>
   <Step title="Read the result">
     The panel reports **queued**, not done, because the worker is what applies it. Watch the outcome
-    under **/admin → System → Jobs**.
+    under **/admin → System**.
   </Step>
 </Steps>
 
@@ -408,8 +447,10 @@ Its refusals are worth knowing:
 - The idempotency key includes the request identifier, so a double-submitted form reuses the first
   operation instead of queueing a second Remnawave change.
 
-The panel form offers all six: enable, disable, reset traffic, extend, set limits, and — with the
-squads picked by name from the panel's list — **Set squads**, which queues `set_squads`.
+That route takes six operations: `enable`, `disable`, `reset_traffic`, `extend`, `set_limits`, and
+`set_squads`. **Pause** and **Resume** have routes of their own, `POST …/pause` and `POST …/resume`,
+because they also stop and restart the entitlement's clock — see
+[Pausing](/commerce/subscriptions#pausing).
 
 ### Temporary squad access
 
@@ -467,7 +508,7 @@ twice.
 
 Two overlapping surfaces exist, and the difference between them matters.
 
-**/admin → System → Jobs** works on `fulfillment_operations` rows and loads with `status=failed`.
+**/admin → System → Failed jobs** works on `fulfillment_operations` rows and loads with `status=failed`.
 Each row shows the creation time, the operation, the attempt count, the classified error code, and
 the correlation ID. With `system.write` an operator gets **Retry** and **Cancel**; the history view
 lists each attempt with its status, correlation ID, and error code. Neither action requires a reason,
@@ -476,7 +517,8 @@ unlike the subscription operations above, and both write an audit event
 
 <Note>
   **`failed` is narrower than "gave up".** The only thing that writes `status = 'failed'` is a
-  permanent failure — an operation whose desired state could not be decoded. A run that simply
+  permanent failure — an operation whose desired state could not be decoded, or whose subscription
+  could not be established. A run that simply
   exhausted its twelve attempts is left in `retrying` with its last error code. Query
   `GET /v1/panel/system/jobs?status=retrying` to see those, and
   `?entitlementId=` to see everything for one entitlement. Both Retry and Cancel accept a `retrying`
@@ -523,7 +565,7 @@ inside the settlement transaction — has a table to write to. See
 ## What fulfillment records, and what it never records
 
 Every attempt writes a `fulfillment_history` row — except the quiet reconcile above, which leaves none — carrying a deliberately narrow summary: the end
-instant, whether a traffic limit was configured, whether a device limit was configured, and a squad
+instant, the expiry actually pushed, whether a traffic limit was configured, whether a device limit was configured, and a squad
 *count*. Never squad identifiers, never an access link, never a provider body. There is a unit test
 asserting that the summary contains no squad identifiers, because the summary is the thing an
 operator reads most often and the easiest place for a credential to leak into a screen.
@@ -537,12 +579,15 @@ Metrics are emitted as `omniflow_jobs_total{kind="fulfillment",outcome}` and
 | --- | --- | --- |
 | `APP_REMNAWAVE_URL` | — | Panel base URL; required by the API, bot, and worker |
 | `APP_REMNAWAVE_TOKEN` | — | Panel bearer token; required by the same three processes |
+| `APP_REMNAWAVE_USERNAME_TEMPLATE` | — | The name of new Remnawave users; empty keeps `omniflow_<16 hex>` |
+| `APP_REMNAWAVE_DESCRIPTION_TEMPLATE` | — | The description of the Remnawave user |
+| `APP_REMNAWAVE_SEND_TELEGRAM_ID` | `true` | Send the customer's Telegram ID to Remnawave |
 | `APP_RETENTION_DRIFT_DAYS` | `90` | How long resolved drift rows are kept |
 
-Everything else in this page is fixed in code: the reconciliation interval (15 minutes), its batch
-size (500), its horizon (30 days past the end), the revival scan's interval (5 minutes) and stale
-window (10 minutes), the queue's attempt ceiling (12), the backoff ceiling (1280 seconds), the operator-alert
-threshold (3 attempts), the maintenance snooze (1 minute), the Remnawave request timeout (10 seconds),
+The reconciliation interval (15 minutes) and the operator-alert threshold (3 attempts) are
+[installation settings](/operations/installation-settings). Everything else in this page is fixed in
+code: the reconciliation batch size (500), its horizon (30 days past the end), the revival scan's interval (5 minutes) and stale
+window (10 minutes), the queue's attempt ceiling (12), the backoff ceiling (1280 seconds), the maintenance snooze (1 minute), the Remnawave request timeout (10 seconds),
 and the 1 MiB cap on a Remnawave response body. None of them is exposed as an environment variable.
 
 ## Related pages

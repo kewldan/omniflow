@@ -1,14 +1,13 @@
 ---
 title: Backups and restore
-description: Encrypted, verified database backups on a schedule, an off-site copy in Telegram, and restoring from the panel, the bot, or the command line
+description: Encrypted, verified database backups on a schedule, an off-site copy in Telegram, and restoring from the panel, Telegram, or the command line
 ---
 
 Everything Omniflow knows about your business — customers, orders, wallets, subscriptions,
 tickets, settings — lives in one PostgreSQL database. Lose it without a backup and you lose the
 record of who paid for what. Omniflow takes encrypted backups of that database on a schedule,
 proves each one can be read back before calling it complete, can send a copy to a Telegram chat
-off the server, and lets you restore from the web panel, from Telegram, or by hand when nothing
-else will start.
+off the server, and lets you restore from the command line even when nothing else will start.
 
 Backups are **off until you turn them on**.
 
@@ -46,8 +45,11 @@ replaced by an empty one.
     APP_BACKUP_ENABLED=true
     APP_BACKUP_ENCRYPTION_KEY=<the key>
     ```
-    Set both on the bot and the worker and restart them. With backups enabled and no valid key, the
-    process refuses to start rather than taking backups nobody can open.
+    Set both on the api, the bot, and the worker, and restart them: the worker takes the backups, the
+    bot takes one on `/ops`, and the api checks an uploaded file with the same key. With backups
+    enabled and no valid key, a process refuses to start rather than taking backups nobody can open.
+    Once the key is set, **Scheduled backups** in the panel switches the schedule on and off.
+
   </Step>
   <Step title="Choose a schedule">
     By default the worker takes a backup every 24 hours and keeps each one for 14 days
@@ -79,12 +81,12 @@ the history of which backups existed remains visible.
 ## An off-site copy in Telegram
 
 A backup on the same server as the database does not survive the loss of that server. Omniflow can
-send every verified backup — scheduled or taken by hand — to a Telegram chat as a file.
+send every verified backup the worker takes — scheduled, or **Back up now** in the panel — to a
+Telegram chat as a file. A backup taken from `/ops` is made by the bot and is not sent.
 
 1. Add your bot to a private group or channel that only you and trusted people can read.
 2. In the **Backup schedule** section, set **Send each backup file to chat ID** to that chat's
-   numeric identifier (`telegramChatId`). For a forum group, put the topic in **Topic ID**
-   (`telegramThreadId`).
+   numeric identifier. For a forum group, put the topic in **Topic ID in that chat**.
 3. Make sure the worker has `APP_TELEGRAM_TOKEN`: the worker sends the file, as the bot.
 
 The file is the encrypted `.dump.enc`. Without `APP_BACKUP_ENCRYPTION_KEY`, which never leaves your
@@ -101,11 +103,17 @@ API server or copy backups off the server some other way.
 
 ## Restoring
 
+<Note>
+  **Restore** in the panel and **Restore latest…** in Telegram put a backup back while Omniflow is
+  running. Use them for a backup taken by the version you run now. For an older one, or when the
+  panel does not open, follow [When nothing else starts](#when-nothing-else-starts).
+</Note>
+
 <Warning>
   A restore replaces the current database. Every order, payment, and message since the backup was
-  taken is lost. Before restoring, stop the api, bot, and worker, and take a fresh backup of the
-  current database even if you believe it is broken — it is your only way back from a mistaken
-  restore.
+  taken is lost. Take a fresh backup of the current database first, even if you believe it is
+  broken — it is your only way back from a mistaken restore. When it has finished, restart the api,
+  bot, and worker.
 </Warning>
 
 ### From the web panel
@@ -113,34 +121,46 @@ API server or copy backups off the server some other way.
 **Back up and restore** in `/admin/settings/operations` needs `system.write`. Each action is a
 request the worker carries out within about fifteen seconds.
 
-- **Restore** replays any completed backup, not only the latest, after you type `RESTORE` and give
-  a reason.
+- **Back up now** takes a backup outside the schedule.
+- **Restore** asks for `RESTORE` and a reason, for any completed backup, not only the latest.
 - **Upload a backup file** accepts an encrypted backup from elsewhere — another server, or a copy
   downloaded from your Telegram chat — after checking that it opens with this installation's key.
-  Restore it like any other.
+  The example [reverse-proxy](/operations/reverse-proxy) configurations stop a request at 2 MB, so
+  copy a larger file to the server yourself.
 - **Delete** removes a backup file; its record stays.
 
 ### From Telegram
 
 List the Telegram user IDs allowed to operate backups in `APP_OPERATOR_TELEGRAM_IDS`, comma
 separated, on the bot. In a private chat with the bot, those accounts can send `/ops` and see the
-five latest backups with their status and size, plus **Back up now**, **Restore latest…** (a
-two-step confirmation), and **Refresh**. Anybody else gets no response at all, so the command's
-existence is not revealed. Every action is written to the audit log with the Telegram account that
-took it.
+five latest backups with their status and size, plus **Back up now**, **Restore latest…**,
+and **Refresh**. Anybody else gets no response at all, so the
+command's existence is not revealed. Every action is written to the audit log with the Telegram
+account that took it.
 
 ### When nothing else starts
 
-The worker binary can decrypt a backup on its own, with only the key and the file:
+The worker binary can decrypt a backup on its own, with only the key and the file. The key is read
+from `.env`:
 
 ```bash
-APP_BACKUP_ENCRYPTION_KEY=... \
-  docker compose run --rm -T worker --decrypt-backup \
+docker compose -f compose.release.yaml run --rm --no-deps -T worker --decrypt-backup \
   < omniflow-scheduled-20260811T030000Z.dump.enc > backup.dump
 ```
 
-The result is an ordinary `pg_restore` input. The full command is on
-[Backup and restore](/operations/backup-restore#restoring-without-the-bot).
+The result is an ordinary `pg_restore` input. What to do with it, step by step, is on
+[Backup and restore](/operations/backup-restore#restoring-without-the-bot). The way from a backup to
+a running service:
+
+```mermaid
+flowchart TD
+  stop["Stop api, bot, and worker"] --> decrypt["Decrypt the backup"]
+  decrypt --> ok{"Does it open?"}
+  ok -->|no| other["Check the key or take<br/>another backup"]
+  ok -->|yes| safety["Copy the current database"]
+  safety --> restore["Restore with pg_restore"]
+  restore --> start["Start the worker,<br/>then api and bot"]
+```
 
 ### After any restore
 

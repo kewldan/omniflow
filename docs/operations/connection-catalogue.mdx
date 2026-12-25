@@ -7,19 +7,9 @@ description: The platforms and client applications an installation recommends, e
 are told to install: which platforms to offer, which application to recommend
 first on each, where to get it, and what the setup steps say.
 
-This used to be a table compiled into the Go binary. The property that made that
-worth doing is the one thing not to lose: the Telegram bot and the customer web
-panel read the same guidance, so nobody can be told to install one application
-in a chat and a different one in a browser. That property is now kept by both
-surfaces reading one query rather than by both linking one constant — and adding
-a client no longer needs a release.
-
-<Note>
-  Upgrading changes nothing. The migration seeds exactly the five platforms and
-  eleven entries that were compiled in, in the order they were recommended, with
-  the labels the bot's own catalogue used. An installation that never opens this
-  screen recommends today what it recommended yesterday.
-</Note>
+The Telegram bot and the customer web panel read the same rows, so nobody is told
+to install one application in a chat and a different one in a browser. A new
+installation starts with five platforms and eleven entries already filled in.
 
 ## Platforms
 

@@ -19,7 +19,9 @@ rather than as a description of one code path.
   A card or mandate is saved only through YooKassa or HOT Pay, and only after
   the operator enabled recurring for that provider with a passing capability
   test; until then the wallet is the only funding source a customer can
-  choose. [Providers that cannot bind a method](#providers-that-cannot-bind-a-method)
+  choose. The screen itself needs one of those two providers to be connected and
+  to support the plan's currency: without it nobody can turn auto-renew on, not
+  even for the wallet. [Providers that cannot bind a method](#providers-that-cannot-bind-a-method)
   lists the adapters that stay one-off checkouts.
 </Warning>
 
@@ -46,7 +48,23 @@ enabled without evidence of agreement cannot be written at all.
 | `suspended` | The retries were exhausted. Consent is kept; the worker stops picking the row up. |
 
 Success returns a cycle to `scheduled` rather than `idle` — the customer's
-consent is unchanged and the next period will be attempted in turn.
+consent is unchanged and the next period will be attempted in turn. The diagram
+shows what moves a subscription from one state to another:
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> scheduled: customer turns it on
+    scheduled --> dunning: charge failed
+    dunning --> scheduled: retry succeeded
+    dunning --> suspended: last retry failed
+    scheduled --> suspended: last saved card removed
+    suspended --> idle: customer turns it off
+    scheduled --> idle: customer turns it off
+```
+
+Nothing leaves `suspended` by itself. Topping up, adding a card, or renewing by
+hand does not resume it: the customer turns auto-renew off and on again.
 
 ## A provider must be able, and permitted
 
@@ -86,10 +104,13 @@ method that made it. A partial unique index allows exactly one default per
 customer, and setting a new default clears the old one in the same transaction,
 so no window exists in which a customer has none.
 
-Revoking a method does not cancel auto-renew. The settings row keeps its consent
-record and simply stops being chargeable, which the renewal path reports as a
-failure the customer is told about — rather than silently switching to a funding
-source they did not choose.
+What happens to auto-renew depends on who removed the method:
+
+- **The customer** removed it. Auto-renew moves to another active saved method if
+  there is one. Without one it falls back to the wallet and is `suspended`.
+- **An operator** revoked it from the panel. The settings row is left as it was,
+  so the next charge fails with `payment_method_revoked` and the customer is told
+  through the usual failure notices.
 
 ## How a card is saved
 
@@ -131,6 +152,8 @@ A renewal is attempted ahead of expiry, three days by default and at most
 fourteen. The default is not arbitrary: the whole retry schedule below spans
 forty hours, so it finishes before access actually lapses. A customer whose card
 was briefly declined is not cut off while a retry is still pending. A lead time
+of one day does not give that room: the last retry comes sixteen hours after the
+access has ended. A lead time
 of zero or less is clamped back to the default, and anything above fourteen days
 is clamped down — a renewal attempted a month early charges for a period the
 customer has not reached and may not want.
@@ -180,6 +203,18 @@ A failed charge retries a bounded number of times and then stops.
 | 3 | 12 hours |
 | 4 | 24 hours |
 
+With the default settings a cycle that never succeeds looks like this, counted
+from the first charge three days before expiry:
+
+```mermaid
+flowchart TD
+    A[0 h: attempt 1] -- failed, customer not told --> B[4 h: attempt 2]
+    B -- failed, customer told --> C[16 h: attempt 3]
+    C -- failed, customer told --> D[40 h: attempt 4]
+    D -- failed --> E[Abandoned, suspended, customer told]
+    A & B & C & D -- succeeded --> F[Order paid, period extended]
+```
+
 Hours rather than minutes, because the reasons an automatic charge fails — an
 expired card, a daily limit, a bank hold — are resolved by a person in hours.
 That the four attempts total forty hours and the default lead time is
@@ -188,9 +223,9 @@ it is the property that keeps a customer from losing access while a retry is
 still outstanding.
 
 Not every failure notifies the customer. The first is usually resolved by the
-retry, and a message per attempt trains a customer to ignore the one that
-matters; the second failure and the final abandonment are the two that change
-what the customer has to do.
+retry, and a message about it trains a customer to ignore the one that
+matters. From the second failure on every failed attempt is announced, and so is
+the final abandonment.
 
 After the fourth failure the cycle is abandoned, the settings move to
 `suspended`, and the customer is handed back to manual renewal. Consent is not
@@ -303,7 +338,8 @@ marks a method `failed` — a daily limit or a temporary hold declines a perfect
 good card, and forgetting it would turn one bad day into a lost subscription.
 
 The pass runs every minute in the worker process, one hundred rows at a time,
-first scheduling what has come due and then charging what is scheduled. Neither
+first scheduling what has come due, then charging what is scheduled, and then
+sending the low-balance warnings. Neither
 the interval nor the batch size is exposed as an environment variable. The
 worker builds the same adapter set the API does, because a worker missing an
 adapter could only record failures.
@@ -311,8 +347,8 @@ adapter could only record failures.
 ## What the customer controls
 
 Everything on this page that a customer can change is available in two places
-that read and write the same rows: the Telegram bot, under **Settings →
-Auto-renew** (the `autorenew` route), and the web panel, under **Auto-renew**
+that read and write the same rows: the Telegram bot, under **Settings → Renew**
+(the `autorenew` route) or **Auto-renew** on a subscription's own screen, and the web panel, under **Auto-renew**
 (`/account/renewal`). The web panel uses `GET /v1/account/renewal`,
 `PUT /v1/account/renewal/{subscriptionID}` (`enabled`, `funding`,
 `leadTimeHours`), `POST /v1/account/payment-methods/{methodID}/default`, and
@@ -354,8 +390,8 @@ card to be forgotten: the saved methods stay.
 Switching funding to a saved method with no active method returns a dedicated
 "no method" message rather than a generic failure. Removing the last active
 method falls auto-renew back to the wallet and suspends it, rather than leaving a
-customer consented to a charge that can no longer be made; the consent record
-stays, so re-adding a card does not mean agreeing again.
+customer consented to a charge that can no longer be made. Adding a card later
+does not resume it; the customer turns auto-renew off and on again.
 
 A wallet-funded renewal spends the balance and a card-funded one leaves it
 alone. Silently draining a customer's wallet because their card is on file would
@@ -365,9 +401,9 @@ be a different agreement from the one they made. See
 ## Which failures the customer hears about
 
 Not every one. The first decline is usually resolved by the retry, and a
-notification per attempt teaches a customer to ignore them. The second failure
-and the final abandonment are the two that change what the customer has to do,
-and those are the two that are sent.
+notification about it teaches a customer to ignore them. With the default
+settings the second and third failures and the final abandonment are sent;
+`APP_RENEWAL_NOTIFY_FROM_ATTEMPT` moves the starting point.
 
 The decision is stored on the attempt as `notify_required` rather than
 recomputed in the notifier's query, so the rule lives in one place. The message

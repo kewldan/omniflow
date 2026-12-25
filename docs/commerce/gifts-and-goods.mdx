@@ -13,8 +13,28 @@ description: Buying a subscription for somebody else, and selling Telegram Premi
 
 ## Gifts
 
-A gift is bought by one customer and redeemed by another. It may be a
-subscription, an add-on, or wallet credit.
+A gift is bought by one customer and redeemed by another. The bot sells a
+subscription or wallet credit, in the installation's top-up presets; the web
+sells a subscription. A gift costs the plan's list price: no loyalty discount or
+promo code applies to it. The code is good for 30 days from the purchase, and the
+panel lists every gift under **Gifts** (`/admin/gifts`, `gifts.read`).
+
+The diagram shows a gift's statuses and what moves it between them.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: bought
+    pending --> deliverable: order paid
+    deliverable --> claimed: code redeemed or delivered
+    deliverable --> expired: 30 days pass
+    pending --> revoked: operator
+    deliverable --> revoked: operator
+    expired --> revoked: operator
+    revoked --> refunded: operator marks it
+    expired --> refunded: operator marks it
+    claimed --> [*]
+    refunded --> [*]
+```
 
 ### Whose history it appears in
 
@@ -27,8 +47,8 @@ recipient's payment history while still giving them what was bought.
 
 A code is sixteen Crockford base-32 characters — no `I`, `L`, `O`, or `U`, so
 nothing in it is visually ambiguous and no accidental word appears in it. Eighty
-bits, combined with the attempt ceiling and the endpoint's rate limit, makes
-guessing one impractical.
+bits make guessing one impractical, and the web accepts ten codes an hour from
+one customer.
 
 Only the SHA-256 of the code is stored. A database read never yields a
 redeemable code. The last four characters are kept separately as a hint, which
@@ -46,20 +66,17 @@ Redemption is exactly once by construction: the claim statement only matches a
 gift that is deliverable and unexpired, so a second claim of the same code
 updates no row.
 
-The refusal reasons are checked in a deliberate order:
+A code is refused when:
 
-1. **Attempt ceiling.** After ten failed presentations a code stops answering
-   anything at all, rather than continuing to leak which failure it is. The
-   count is durable state on the row, so it survives a restart and cannot be
-   reset by waiting out a rate-limit window.
-2. **Status.** A gift whose payment has not settled answers "not yet" rather
-   than a refusal. A claimed, revoked, refunded, or expired gift is refused.
-3. **Expiry**, even if the sweeper has not run yet.
-4. **Self-claim.** A sender cannot redeem their own gift: routing money through
-   the gift path would otherwise reach a promotion or reward they are not
-   eligible for.
-5. **Named recipient.** A gift addressed to a Telegram identifier is claimable
-   only by that identifier.
+1. **The claimant is the sender.** Routing money through the gift path would
+   otherwise reach a promotion or reward they are not eligible for.
+2. **The status is not `deliverable`** — not paid yet, claimed, revoked,
+   refunded, or expired.
+3. **The lifetime has passed**, even if the sweeper has not run yet.
+
+Each refused presentation is counted on the gift, but the count does not block
+the code. A code works for whoever holds it, including one bought for a named
+recipient.
 
 ### Addressing a gift
 
@@ -108,19 +125,22 @@ the username and the next delivery pass — every 30 seconds — claims the gift
 they were given, and tells the sender it arrived.
 
 Nothing about the money changes: the sender paid when they bought it, and a gift nobody claims
-expires after its lifetime like any other, after which an operator can refund it. The sender's code
+expires after its 30 days like any other, after which an operator can refund it. The sender's code
 works the whole time, so the sender can still hand it over by other means.
 
 ### Revocation and refunds
 
-An operator may revoke a gift that is pending, deliverable, or expired. A
-claimed gift is deliberately **not** revocable: the recipient already holds what
+An operator with `gifts.write` may revoke a gift that is pending, deliverable, or
+expired, with a reason. A claimed gift is deliberately **not** revocable: the recipient already holds what
 it bought, and taking that back is a refund decision made against their
 entitlement or ledger, with its own permission and its own record.
 
 Only a gift that was never redeemed is refundable to its sender. Refunding a
 claimed gift would mean the sender's money back and the recipient's entitlement
 intact, which is exactly the abuse this rule prevents.
+
+Neither action moves money. Refund the sender's original order first, then press
+**Mark refunded** on the revoked or expired gift to record it.
 
 Revoking takes a row lock first, so a revoke and a claim arriving at the same
 moment serialise: whichever commits first wins and the other sees a state its
@@ -390,8 +410,9 @@ gateway settles on-chain and writes its own records afterwards — a 5xx can be
 raised from code that runs after the goods were paid for. A lost connection is
 ambiguous for the same reason.
 
-Backoff doubles from a minute to a ceiling of an hour, and six attempts — a
-little over two hours — is where a retryable failure becomes a refund. The
+Backoff doubles from two minutes to a ceiling of an hour, and the sixth attempt
+— a little over an hour after the first — is where a retryable failure becomes a
+refund. The
 refund is an ordinary wallet credit, so it appears in the customer's wallet
 history exactly like any other.
 
@@ -435,6 +456,10 @@ be eight percent.
 So a promotion names its catalogue. Existing promotions default to plans and keep
 meaning exactly what they meant. A shop promotion is scoped to specific products
 or, left unscoped, applies to every visible one.
+
+No screen or API route creates a shop promotion yet: the panel's promotion form
+always writes one for plans, so a code entered in the shop is refused unless its
+promotion was added to the database by hand.
 
 ### A discount cannot take an order below what the provider charges
 
@@ -594,6 +619,24 @@ A row that already carries a provider reference has been submitted and has not
 finished. Asking again would be asking for a second purchase, so the worker
 polls instead — that is what delayed delivery means in practice.
 
+The diagram shows how one delivery moves between statuses. A `failed` delivery is
+always a refunded one; a retry or a poll keeps it in `submitted`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: order paid
+    pending --> submitted: first attempt
+    submitted --> confirming: paid
+    submitted --> delivered: success
+    submitted --> needs_review: unknown
+    submitted --> failed: refused
+    confirming --> delivered: in history
+    confirming --> needs_review: 24 h
+    needs_review --> delivered: arrived
+    needs_review --> pending: retry
+    needs_review --> failed: refund
+```
+
 An adapter that cannot be polled leaves the outcome genuinely unknown, and
 unknown is neither a failure to retry nor a success to record. The gateway that
 fronts Fragment is exactly that case: it honours no idempotency key and exposes
@@ -618,8 +661,8 @@ decision needs a reason and is written to the audit log.
 Retrying a delivery whose payment did leave pays for the same Stars twice;
 refunding one gives money back for Stars the recipient has. That is why neither
 is automatic. A refund is also available for a delivery that is waiting and has
-not started paying; one whose marker is set and has not been parked is
-mid-payment and is refused. Recording that a reviewed delivery did not arrive,
+not started paying; one whose marker is set and has not been parked — including
+one in `confirming` — is refused. Recording that a reviewed delivery did not arrive,
 or cancelling one, is the same refund.
 
 A delivery that keeps failing before any payment — Fragment down, a session that
@@ -726,7 +769,7 @@ a little over an hour of polling — is parked rather than refunded: the money
 may still reach Steam. Check it with the provider, then mark it delivered or
 refund it.
 
-## Guest purchases## Guest purchases
+## Guest purchases
 
 A visitor with no account can buy a subscription at `/guest` with only an
 e-mail address, for themselves or as a gift, as in Bedolaga. Landing pages with

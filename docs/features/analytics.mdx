@@ -47,13 +47,14 @@ balance, not a figure over the window, and it is not revenue: that money was cou
 topped up and is still owed as service.
 
 Revenue, new customers, and succeeded and failed payments show the change against the previous
-period. The figures at the top also carry a small line of the period by day and a short note when the shape is worth mentioning ("Last 7 days: 40% above the usual pace").
-Green and red mean good and bad for that measure, so more failed payments is red. Renewals due
-shows the days ahead as bars instead. See
+period. The figures at the top also carry a small line of the period by day and a short note when
+the shape is worth mentioning ("Last 7 days: 40% above the usual pace"). Green and red mean good
+and bad for that measure, so more failed payments is red. Renewals due shows the days ahead as bars
+instead. See
 [the dashboard reference](/operations/admin-operations#dashboard) for how each is counted.
 
-The **needs action** list is built from the same figures and the counts beside the menu, and links to the screen
-that resolves each item. Times are UTC.
+The **needs action** list is built from the same figures and the counts beside the menu, and links
+to the screen that resolves each item. Times are UTC. Reading the dashboard needs `system.read`.
 
 ## Sales and payment health
 
@@ -114,7 +115,8 @@ funnel** of the customers who signed up in the period — looked at plans, opene
 trial, paid — and the same by interface language. **Value by channel** follows the customers who paid
 for the first time in the period by the channel that brought them — campaign, invitation, source, or
 organic — with lifetime value so far, CAC, LTV : CAC, and **payback** in months, and the **referral
-programme** is set out as a channel of its own: who it brought and what its rewards cost. See [Subscription and acquisition reporting](/operations/business-analytics#acquisition).
+programme** is set out as a channel of its own: who it brought and what its rewards cost. See
+[Subscription and acquisition reporting](/operations/business-analytics#acquisition).
 
 ## What is left after costs
 
@@ -173,9 +175,9 @@ and can receive a sign-up bonus: wallet credit, VPN days, the trial, or days of 
 Each campaign shows sign-ups, trials, paying customers, conversion, and revenue net of refunds,
 and **Report** opens daily charts for the last 7 to 365 days.
 
-UTM tags and click identifiers also travel through `/start`: `?start=utm_<source>__<medium>__<campaign>`,
-`?start=yclid_<id>`, or `?start=gclid_<id>`. Orders from those customers count in the Channels tab
-and the export like web orders.
+UTM tags and click identifiers also travel through `/start`:
+`?start=utm_<source>__<medium>__<campaign>`, `?start=yclid_<id>`, or `?start=gclid_<id>`. Orders
+from those customers count in the Channels tab and the export like web orders.
 
 ## Traffic
 
@@ -190,7 +192,6 @@ sample of each node's own counters, for the history at the bottom of the screen.
 - **Devices**: platforms and client applications, from Remnawave's own census.
 - **Subscription requests**: when, from which address, and by which application one user's
   subscription was fetched — the way to spot a link being used where it should not be.
-
 - **Traffic history**: traffic per day across all nodes, and per node the total, the daily
   average, and the busiest hour's online count over 7, 30, or 90 days. Remnawave keeps its counters
   for now only; these samples are an observation for reporting and decide nothing
@@ -218,11 +219,12 @@ panel is where somebody with `risk.read` looks the subject up.
 
 ## Summaries in Telegram
 
-The **Scheduled reports** section in `/admin/settings/operations` sends daily, weekly (Mondays),
-and monthly (on the 1st) summaries to the **Reports** topic at a local time you choose: new
-customers, trials, paid orders, top-ups, revenue per currency, tickets opened and waiting, and
-active subscriptions. Nothing is sent until you choose the periods. Individual purchases, renewals,
-top-ups, and refunds have their own topics; see [Operator notifications](/operations/operator-notifications).
+The **Scheduled reports** section in `/admin/settings/operations` sends daily, weekly (Mondays), and
+monthly (on the 1st) summaries to the **Reports** topic at a local time you choose: new customers,
+trials, paid orders, top-ups, revenue per currency, tickets opened and waiting, and active
+subscriptions. Nothing is sent until you choose the periods. Individual purchases, renewals,
+top-ups, and refunds have their own topics; see [Operator
+notifications](/operations/operator-notifications).
 
 ## Telemetry
 
@@ -231,14 +233,19 @@ installation identifier, the build version, the service name (`api`), the operat
 the CPU architecture — nothing else. No customer, amount, domain, IP address, traffic figure, or
 row count is ever included. It exists so maintainers know which platforms and versions are in use.
 
-Telemetry is **on by default**. To switch it off, set `APP_TELEMETRY_ENABLED=false` on the API and
-restart it. Spell it `false`: an unrecognised value falls back to the default, which is on.
+Telemetry is **on by default**, and there are two ways to switch it off:
+
+- **In the panel**: `/admin/settings/operations` → **Telemetry** → turn off **Send telemetry** and
+  save. It applies from the next heartbeat, without a restart.
+- **In the environment**: set `APP_TELEMETRY_ENABLED=false` on the API and restart it. Spell it
+  `false`: an unrecognised value falls back to the default, which is on. While the variable is
+  `false`, the panel cannot turn telemetry back on.
 
 <Warning>
-  The telemetry card in `/admin/settings/operations` can show "disabled" while heartbeats are being
-  sent, because it reads a stored settings document rather than the running configuration. The
-  API start-up log is the authoritative answer: it prints either `anonymous telemetry enabled` or
-  `anonymous telemetry disabled`.
+  Until the **Telemetry** section has been saved once, the **What telemetry would send** card shows
+  "Telemetry off" even though heartbeats are being sent. The API start-up log prints
+  `anonymous telemetry enabled` or `anonymous telemetry disabled`, but it reports the environment
+  variable only, not the switch in the panel.
 </Warning>
 
 Telemetry is the project's, not yours, and it is unrelated to advertising measurement: your

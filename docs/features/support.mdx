@@ -1,6 +1,6 @@
 ---
 title: Support
-description: How customers reach you from the bot and the web cabinet, how operators work the queue, and how notifications, attachments, AI drafts, and FAQ pages fit around it
+description: How customers reach you from the bot and the web cabinet, how operators work the queue, and how notifications, attachments, and FAQ pages fit around it
 ---
 
 Support in Omniflow is one desk with two front doors. A customer writes from the Telegram bot or
@@ -25,8 +25,8 @@ reference is [Support desk](/operations/support-desk).
 ### From the bot
 
 `/support` or `💬 Support` lists the customer's recent conversations with their status and unread
-count, and offers `✍️ New request`, plus two shortcuts that say what the request is about: a payment
-problem goes to the `payment` queue, and urgent raises the priority to `high`.
+count, and offers `✍️ New request`, plus two shortcuts that say what the request is about:
+`💳 Payment problem` goes to the `payment` queue, and `🔥 Urgent` raises the priority to `high`.
 
 - A message is up to 4000 characters, with up to five photos, documents, voice messages, or audio
   files of at most 10 MB each. Video, round video notes, animations, and stickers are refused rather
@@ -52,24 +52,25 @@ counters show exactly what will be accepted.
 | Attachment | 5 MiB; PNG, JPEG, WebP, PDF, or plain text |
 | Web uploads per conversation | 20 |
 
-Customers also get explicit **Close** and **Reopen** controls. Internal operator notes are never
-returned to them — they live in a separate table that no customer-facing query reads.
+Customers also get explicit **Close conversation** and **Reopen** controls. Internal operator notes
+are never returned to them — they live in a separate table that no customer-facing query reads.
 
 ### Choosing what the bot offers
 
-The support section on `/admin/settings/integrations` decides the bot's support screen:
+The **Support in the bot** section on `/admin/settings/integrations` decides the bot's support screen:
 
 | Field | Effect |
 | --- | --- |
-| `mode` | `both` (tickets and a contact link, the default), `tickets` only, or `contact` only |
-| `introRu`, `introEn` | Your introduction above the ticket list, per language |
+| **Support mode** | **Tickets and contact link** (the default), **Tickets only**, or **Contact link only** |
+| **Introduction (Russian)**, **Introduction (English)** | Your introduction above the ticket list, per language |
 
-The contact link is `supportContact` in the branding section, falling back to `APP_SUPPORT_URL`.
-`contact` mode turns the bot's support screen into a single link to your own account or chat.
+The contact link is **Support contact** in the **Branding and contact** section on
+`/admin/settings/brand`, falling back to `APP_SUPPORT_URL`. **Contact link only** turns the bot's
+support screen into a single link to your own account or chat.
 
 ## Working the desk
 
-`/admin/support` has two tabs: **Queue**, the workspace, and **Report**, the response-time figures.
+`/admin/support` has two tabs: **Queue**, the workspace, and **Workload**, the response-time figures.
 It needs `support.read` to open and `support.write` to act.
 
 ### Queues and their promises
@@ -97,12 +98,12 @@ when they report a payment problem.
     header.
   </Step>
   <Step title="Answer, or leave a note">
-    The conversation has two separate boxes: a reply with **Send**, and an amber internal note with
-    **Add note**. They are deliberately two boxes rather than one with a toggle. **Insert canned
-    reply** fills the reply box with a prepared answer. Sending a reply on an open ticket marks it
-    **Answered**; the customer's next message opens it again. The number beside **Support** in the
-    sidebar counts open tickets assigned to you or to nobody; it updates right after a reply and
-    otherwise once a minute.
+    The conversation has two separate boxes: a reply with **Send reply**, and an amber internal note
+    with **Add note**. They are deliberately two boxes rather than one with a toggle. **Insert a
+    canned reply…** fills the reply box with a prepared answer. Sending a reply on an open ticket
+    marks it **Answered**; the customer's next message opens it again. The number beside **Support**
+    in the sidebar counts open tickets assigned to you or to nobody; it updates right after a reply
+    and otherwise once a minute.
   </Step>
   <Step title="Watch it deliver">
     A reply appears as `queued` and turns `delivered` once the bot has pushed it into the customer's
@@ -117,14 +118,15 @@ when they report a payment problem.
 </Steps>
 
 Other tools on the same screen: **Merge** folds a duplicate ticket into another of the same
-customer's, picked from a searchable list of their tickets; **Hide from customer** takes a wrong reply or a pasted secret out of the customer's view
-(the desk keeps it, struck through); **Close all open tickets** closes everything after a typed
-confirmation. The **No support** restriction on the customer card stops one customer from opening
-tickets or writing into them.
+customer's, picked from a searchable list of their tickets; **Hide from customer** takes a wrong
+reply or a pasted secret out of the customer's view (the desk keeps it, struck through); **Close all
+open tickets** closes everything after a typed confirmation. The **No support** restriction on the
+customer card stops one customer from opening tickets or writing into them.
 
 <Warning>
-  The panel inserts the English body of a canned response whatever the customer's language. When
-  answering a Russian-speaking customer, paste the Russian text yourself.
+  A canned reply is inserted in the language of *your* panel, not the customer's: Russian when the
+  panel is in Russian, English otherwise. When the customer writes in the other language, switch the
+  panel's language or edit the text before sending.
 </Warning>
 
 ### A live conversation
@@ -144,11 +146,11 @@ a button to open the request.
 
 Attachments are stored two ways, and the difference matters for operators.
 
-- **From the bot**, Omniflow records Telegram's file reference and safe metadata — name, type,
-  size — and, with an object store configured (`APP_S3_*`), the bot copies the file into it within a
+- **From the bot**, Omniflow records Telegram's file reference and safe metadata — name, type, size
+  — and, with an object store configured (`APP_S3_*`), the bot copies the file into it within a
   minute. The desk then shows the photo, or plays the voice message or audio, in the conversation
-  and offers a download, as for a web
-  upload. Without an object store the file stays in Telegram and the desk labels it **in Telegram**.
+  and offers a download, as for a web upload. Without an object store the file stays in Telegram and
+  the desk labels it **in Telegram**.
 - **From the web**, the file is stored by the installation — in the object store when one is
   configured, otherwise in `APP_SUPPORT_ATTACHMENT_DIR` (`/var/lib/omniflow/support-attachments` by
   default) — and has a **Download** button for anyone with `support.read`.
@@ -173,38 +175,39 @@ A reply notice quotes the new message. Setting up the group and who may press th
 covered in [Operator notifications](/operations/operator-notifications).
 
 The subject and message are the customer's own words in a chat that is kept for years. Switch
-`notifyIncludeText` off and the notices carry everything else but those two.
+**Show the ticket's subject and message in the group** off and the notices carry everything else but
+those two.
 
-Four switches in the support section narrow the stream, all on by default:
+Four switches in the **Support in the bot** section narrow the stream, all on by default:
 
 | Field | Turns off |
 | --- | --- |
-| `notifyNewTicket` | Notices for new tickets |
-| `notifyCustomerReply` | Notices for later customer messages |
-| `notifySlaBreach` | The once-per-ticket notice that the first response is overdue |
-| `notifyIncludeText` | The ticket's subject and the customer's message in the notices |
+| **Tell operators about new tickets** | Notices for new tickets |
+| **Tell operators about customer replies** | Notices for later customer messages |
+| **Tell operators about overdue first responses** | The once-per-ticket notice that the first response is overdue |
+| **Show the ticket's subject and message in the group** | The ticket's subject and the customer's message in the notices |
 
 The operator group section can also switch the whole support stream off or cap its volume. The
 daily, weekly, and monthly reports in the same group include tickets opened and waiting.
 
 ## The response-time report
 
-**Report** shows open, unassigned, and breached tickets, tickets resolved in the window, and the
-median first response, for 7, 30, or 90 days, with each definition printed under its figure. Below
-them, replies per operator are drawn as a bar chart with the full table — replies, open tickets,
-resolved tickets, and each operator's median first response. Replies count every message an operator
-wrote, including on tickets assigned to somebody else.
+The **Workload** tab shows open, unassigned, and overdue tickets, tickets resolved in the window,
+and the median first response, for 7, 30, or 90 days, with each definition printed under its figure.
+Below them, replies per operator are drawn as a bar chart with the full table — replies, open
+tickets, resolved tickets, and each operator's median first response. Replies count every message an
+operator wrote, including on tickets assigned to somebody else.
 
 ## Customer satisfaction
 
-Ten minutes after a ticket is resolved, the bot asks its customer once for a mark from 1 to 5, as long
-as the ticket was resolved in the last three days and the bot can reach them. Below the workload in
-**Report**, over the same 7, 30, or 90 days, are **CSAT** (the share of fours and fives), the average,
-how many marks arrived and the response rate, the distribution, and the same per operator the ticket
-was assigned to. A resolved or closed conversation in the web cabinet offers the same 1–5 question
-under the thread; whichever surface the customer answers first holds the mark, and the bot does not
-ask again. See
-[Subscription and acquisition reporting](/operations/business-analytics#support-satisfaction).
+Ten minutes after a ticket is resolved, the bot asks its customer once for a mark from 1 to 5, as
+long as the ticket was resolved in the last three days and the bot can reach them. Lower on the
+**Workload** tab, over the same 7, 30, or 90 days, are **CSAT** (the share of fours and fives), the
+average, how many marks arrived and the response rate, the distribution, and the same per operator
+the ticket was assigned to. A resolved or closed conversation in the web cabinet offers the same 1–5
+question under the thread; whichever surface the customer answers first holds the mark, and the bot
+does not ask again. See [Subscription and acquisition
+reporting](/operations/business-analytics#support-satisfaction).
 
 ## AI-drafted replies
 

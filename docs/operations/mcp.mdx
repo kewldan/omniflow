@@ -18,13 +18,13 @@ threat model is inverted between the two, and the conclusions are not symmetric.
 </Note>
 
 <Warning>
-  **The server side is served; the client side is not used yet.** The API
-  serves Omniflow's own MCP server at `/v1/mcp`, with read-only tools, to named
-  API tokens. The client side — the registry, the allowlists, the schema
-  validation, the limits, and the audit surface — is real and unit-tested, but
-  no feature calls a registered tool, because the AI features that would do so
-  are not mounted. See [AI providers and local models](/operations/ai-providers)
-  for the same account of the model side.
+  **The server side is served; the client side is not used yet.** The API serves Omniflow's own MCP
+  server at `/v1/mcp`, with read-only tools, to named API tokens. The client side — the registry,
+  the allowlists, the schema validation, the limits, and the audit surface — is real and
+  unit-tested, but no feature calls a registered tool, because the AI features that would do so are
+  not mounted, and nothing in this build contacts a registered server. The client sections below
+  describe how it behaves once they are. See [AI providers and local
+  models](/operations/ai-providers) for the same account of the model side.
 </Warning>
 
 ## Omniflow as a client
@@ -165,6 +165,21 @@ There is no service identity with its own permissions; one would be a way around
 RBAC with a nicer interface. Every call, refusals included, is in the audit trail
 as `mcp.tool_call` under that operator.
 
+This is the path of one call; every refusal ends before any data is read:
+
+```mermaid
+flowchart TD
+  A["Assistant: POST /v1/mcp"] --> B{"Valid token?"}
+  B -- no --> X["401"]
+  B -- yes --> C["Acts as the operator<br/>who made the token"]
+  C --> D{"Permission held,<br/>arguments valid?"}
+  D -- no --> R["Refused"]
+  D -- yes --> F["Tool reads Omniflow"]
+  F --> G["Answer in JSON"]
+  R --> L["Audit log:<br/>mcp.tool_call"]
+  F --> L
+```
+
 **Tools an operator cannot use are not listed.** A listing that advertises what
 somebody cannot have teaches an assistant to keep asking.
 
@@ -187,14 +202,25 @@ Connection changes, discoveries, tool calls, confirmations, results, failures,
 and **refusals**. A trail that only records what happened cannot answer "did
 anyone try?", which is the question asked after an incident.
 
-Each entry carries the operator, the arguments as sent, whether it was confirmed,
+These are the client side's entries, shown on the **MCP activity** card. Calls to
+Omniflow's own server go to the audit log at `/admin/audit` instead, with the
+operator, the tool, the outcome, and the reason of a refusal, but not the
+arguments.
+
+Each client entry carries the operator, the arguments as sent, whether it was confirmed,
 the stated reason, the response size, the duration, and any injection findings in
 the result — so an answer that turns out strange has a record of the material
 that produced it.
 
 ## Where to configure it
 
-**Settings → AI and MCP.** Registering a server, allowlisting its tools, mapping
-each to a permission, marking which ones write, and reading the activity trail
-all happen there. Credentials are write-only: the field is always empty because
+**Settings → AI and MCP** lists the registered servers with their limits and
+state, turns a connection on or off, allowlists its tools, and shows the activity
+trail. It has no form for the rest: registering a server is
+`PUT /v1/panel/settings/mcp/servers`, and mapping a tool to a permission or marking
+it as a write is `PUT /v1/panel/settings/mcp/servers/{slug}/tools/{tool}`, both with
+`settings.write`. Named tokens for Omniflow's own server are made on
+`/admin/system`.
+
+Credentials are write-only: the field is always empty because
 the API never returns a value, and leaving it empty keeps the stored one.

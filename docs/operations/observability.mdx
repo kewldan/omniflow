@@ -26,7 +26,7 @@ They are separate because they answer different questions. A process that is run
 | Process | Variable | Default | Notes |
 | --- | --- | --- | --- |
 | `api` | `APP_HTTP_ADDR` | `:8080` | Always serves the probes, even with no database configured |
-| `worker` | `APP_WORKER_HTTP_ADDR` | `:8081` | An empty value disables the listener entirely |
+| `worker` | `APP_WORKER_HTTP_ADDR` | `:8081` | An empty value falls back to the default; the listener cannot be switched off |
 | `bot` | `APP_BOT_METRICS_ADDR` | *(unset)*; `:8083` in `compose.yaml` and `.env.example` | Unset means the bot serves **no** HTTP at all |
 
 The reference `compose.yaml` and `.env.example` set `APP_BOT_METRICS_ADDR=:8083`, on the internal network and never published, so the bot has probes and metrics out of the box. If you run the bot some other way, set it yourself: with it unset, nothing can alert on the bot being down. It is ignored when it equals `APP_BOT_HTTP_ADDR`, the webhook listener's address: publishing metrics on the host Telegram reaches is refused rather than quietly allowed.
@@ -55,14 +55,14 @@ Readiness runs one probe per registered dependency and answers 503 while any of 
 
 `error` is a stable classification and only ever `timeout` (the probe's context expired) or `unavailable`. The driver's own message is dropped on purpose: a pgx or HTTP error routinely contains a DSN, a host name or a credential, and an orchestrator logs this body verbatim.
 
-`consecutiveFailures` counts unhealthy samples in a row and resets on the first success. It is the same counter automatic [maintenance mode](/operations/maintenance-mode) streaks on, so a readiness body tells you how close a dependency is to pausing purchases.
+`consecutiveFailures` counts unhealthy probe runs in a row and resets on the first success. Every probe run counts, including the ones your orchestrator causes by calling `/readyz`, so it is not the streak automatic [maintenance mode](/operations/maintenance-mode) uses: the maintenance controller counts its own samples, one per `APP_MAINTENANCE_PROBE_SECONDS`. Read the field as "for how long has this been failing", not as a countdown to paused purchases.
 
 Results are cached for 2 seconds and each probe is bounded at 3 seconds, both compiled in. The cache exists so a burst of readiness requests cannot become a burst of database round trips.
 
 The Remnawave probe is an **authenticated** call (`ListUsers` for a single record), which means an expired or revoked panel token reports as unavailability rather than passing as a healthy panel. See [Remnawave](/integrations/remnawave).
 
 <Warning>
-  An API started with no `APP_DATABASE_URL` registers no probes at all and answers `200 {"status":"ready","checks":[]}`. That is a green light for a process that serves only the four operational endpoints and nothing else. If a deployment mistake blanks the database URL, readiness will not catch it — check that `/v1/catalog` answers as well.
+  An API started with no `APP_DATABASE_URL` registers no probes at all and answers `200 {"status":"ready","checks":[]}`. That is a green light for a process that serves only the four operational endpoints and nothing else. If a deployment mistake blanks the database URL, readiness will not catch it — check that `/v1/catalog/plans` answers as well.
 </Warning>
 
 ### The same picture in the panel
@@ -107,7 +107,7 @@ Cardinality is bounded by construction. Routes are recorded as chi route **templ
 | `omniflow_http_request_duration_seconds` | histogram | `route`, `method` | The same middleware |
 | `omniflow_telegram_updates_total` | counter | `kind`, `outcome` | The bot, once per update. `outcome` is `handled`, `failed` (the handler logged an error), or `panicked` (the bot recovered from a panic and kept serving) |
 | `omniflow_telegram_sends_total` | counter | `method`, `outcome` | The bot's HTTP transport, once per Bot API call except the long poll. `outcome` is `ok`, `blocked` (403), `rate_limited` (429), `rejected` (400), `not_found`, `telegram_error`, or `unavailable` (no response) |
-| `omniflow_jobs_total` | counter | `kind`, `outcome` | Every River job kind on the worker except the periodic kind: `fulfillment`, `goods_delivery`, and the rest. `outcome` is `succeeded`, `failed`, `cancelled`, `snoozed`, or `timeout`; the bot adds `kind="telegram.update"` |
+| `omniflow_jobs_total` | counter | `kind`, `outcome` | The worker's two River job kinds besides the periodic one, `fulfillment` and `goods_delivery`. `outcome` is `succeeded`, `failed`, `cancelled`, `snoozed`, or `timeout`, except that `fulfillment` only ever reports `succeeded` or `failed`; the bot adds `kind="telegram.update"` |
 | `omniflow_job_duration_seconds` | histogram | `kind` | The same jobs, and `kind="telegram.update"` from the bot |
 | `omniflow_periodic_pass_runs_total` | counter | `pass`, `outcome` | Every periodic worker pass (`renewal`, `backup`, `payment_reconcile`, …), with `outcome` `succeeded`, `failed`, or `timeout` |
 | `omniflow_periodic_pass_duration_seconds` | histogram | `pass` | The same passes |
@@ -125,6 +125,8 @@ Cardinality is bounded by construction. Routes are recorded as chi route **templ
 | `omniflow_dependency_up` | gauge | `dependency` | Every `/readyz` call, and every maintenance sample on the API |
 
 `omniflow_jobs_total` uses the job **kind**, so the fulfillment series is `kind="fulfillment"`. `fulfillment.operation` is the span name, not a label value, and querying for it matches nothing. Periodic passes are reported by pass name in their own series, not as `kind="periodic_task"`.
+
+A fulfillment job that is put off — because maintenance is on, or because the operation is waiting its turn — counts as `outcome="failed"` too, and so does one that is cancelled on purpose. During a maintenance window the fulfillment failure rate, and the `OmniflowFulfillmentJobsFailing` alert built on it, can therefore rise with nothing broken. Check `omniflow_maintenance_mode` before you act on it.
 
 A pass that has not succeeded since the worker started has no last-success series. The bundled `OmniflowPeriodicPassFailing` rule covers that case from the run counter.
 
@@ -167,7 +169,7 @@ All three processes log JSON through `log/slog` with no handler options set, whi
 
 ### Redaction
 
-Anything that can reach a log line, an operator notification or a diagnostics bundle passes through a shared redactor first. It removes:
+A shared redactor cleans operator notifications before they are stored, the last error of a job before the API returns it, and the text of a panic the bot recovers from. Ordinary log lines do not pass through it: they stay safe because the code logs classifications and identifiers instead of raw payloads, so treat your log store as sensitive all the same. The redactor removes:
 
 - Telegram bot tokens, and bearer, basic, token, API-key, secret, password and authorization values
 - 13-to-19-digit runs, which is card-shaped
@@ -233,7 +235,7 @@ Without either endpoint variable the global provider stays a no-op and every spa
     What the worker actually runs, and how to read the dead-letter view.
   </Card>
   <Card title="Maintenance mode" icon="wrench" href="/operations/maintenance-mode">
-    What the dependency streaks in `/readyz` eventually trigger.
+    What a dependency that keeps failing its probes eventually triggers.
   </Card>
   <Card title="Troubleshooting" icon="stethoscope" href="/operations/troubleshooting">
     Symptom-first guidance when a probe or a metric points somewhere unhelpful.

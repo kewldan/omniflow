@@ -3,8 +3,9 @@ title: Configuration
 description: Every environment variable Omniflow reads, which process reads it, and what changes when you set it
 ---
 
-Omniflow is configured entirely from environment variables. There is no configuration file, no
-command-line flag other than the worker's `--decrypt-backup`, and no live reload. `internal/config`
+Omniflow starts from environment variables. There is no configuration file and no live reload of the
+environment; what an operator saves in the panel is covered in
+[Settings the panel can change](#settings-the-panel-can-change). `internal/config`
 exposes three loaders — one for the API, one for the bot, one for the worker — and each process runs
 its loader once, at startup. A value that fails validation is fatal rather than latent: the process
 logs `invalid configuration` and exits with status 1, so an installation never runs half-configured
@@ -16,10 +17,12 @@ one file configures all three and a change means `docker compose up -d` again. C
 to `.env` to start; see [Quickstart](/getting-started/quickstart) for the first run and
 [Deployment](/operations/deployment) for the compose topology.
 
-The tables below list every variable any Omniflow process reads, including a few that are absent
-from `.env.example`, and one that `.env.example` sets but nothing reads. **Read by** names the
-processes whose loader reads the variable; a variable read by a process that never uses the value is
-called out in the text under its table.
+The tables below cover the variables of the core, including a few that are absent from
+`.env.example`, and one that `.env.example` sets but nothing reads. Variables that belong to one
+integration or feature are listed under
+[Variables documented with their feature](#variables-documented-with-their-feature), with a link to
+the page that explains them. **Read by** names the processes whose loader reads the variable; a
+variable read by a process that never uses the value is called out in the text under its table.
 
 ## How values are parsed
 
@@ -38,7 +41,8 @@ worth knowing before you debug a setting that appears to be ignored.
 <Warning>
   A boolean typo is invisible. `APP_METRICS_ENABLED=yes` and `APP_TELEMETRY_ENABLED=nope` are both
   rejected by the parser and both fall back to the default, which is `true` in each case. Use
-  `true` and `false`.
+  `true` and `false`. A few feature switches are stricter and stop the process instead:
+  `APP_REMNAWAVE_SEND_TELEGRAM_ID`, `APP_SUBSCRIPTION_REVOKE_ENABLED`, and the `APP_CONNECT_*` flags.
 </Warning>
 
 ## What each process needs to start
@@ -77,12 +81,17 @@ openssl rand -base64 32
   already sealed with the old key unreadable, and no process will offer to re-encrypt them.
 </Warning>
 
-The bot and the worker each start without it and disable one capability rather than refusing to
-run. A worker without the key logs `digital goods delivery disabled` with
-`reason: APP_DATA_ENCRYPTION_KEY is not set`, and additionally runs without the sweeper's blocklist
-refresh and anomaly evaluation and without the bulk-action runner, because all three unseal a
-credential the panel wrote. Set it on the worker as soon as you sell digital goods, subscribe to a
-blocklist, or use bulk actions.
+The bot and the worker start without it and switch off whatever needs it rather than refusing to
+run:
+
+- A bot without the key has no shop, no action buttons on operator notices, no gifts by e-mail, and
+  no web sign-in link.
+- A worker without the key logs `digital goods delivery disabled` with
+  `reason: APP_DATA_ENCRYPTION_KEY is not set`. It also skips e-mail, outgoing webhooks (and with
+  them the outbox), loyalty, blocklist refresh and anomaly checks, bulk actions, and receipts for
+  the self-employed.
+
+Set the same key on all three processes; one shared `.env` does that.
 
 ## Database and cache
 
@@ -96,9 +105,8 @@ The backup service parses `APP_DATABASE_URL` a second time, into `PGHOST`, `PGPO
 `PGUSER`, `PGPASSWORD`, and `PGSSLMODE`, so the password reaches `pg_dump` through the environment
 and never through the child process's argv where any local user could read it.
 
-The worker's loader reads `APP_VALKEY_URL` and the worker then uses nothing from it — no worker code
-path opens a Valkey client. Leaving it set is harmless and keeps one `.env` valid for all three
-processes.
+The worker starts without `APP_VALKEY_URL`, but traffic monitoring and node location checks need it.
+Keep it set for all three processes.
 
 <Warning>
   The compose `migrate` service hard-codes
@@ -114,6 +122,10 @@ processes.
 | `APP_REMNAWAVE_TOKEN` | — | api, bot, worker | yes | **yes** | Remnawave API credential |
 | `APP_LOGO_DEV_TOKEN` | — | api | no | no (logo.dev's publishable key) | Lets the smart subscription's rule editor fetch a site's logo by domain from logo.dev. The logo is stored once in the database; customers' browsers never call logo.dev. Empty hides **Find logo** and leaves uploads. See [Smart subscription](/features/smart-subscription#service-rules) |
 
+A panel behind an authenticating proxy, a request ceiling, username templates, and the Remnawave
+webhook have variables of their own — see
+[Remnawave integration](/integrations/remnawave#credentials-and-connection).
+
 The API's readiness probe calls Remnawave with an authenticated request that lists one user, so a
 revoked or expired token shows up as an unhealthy `remnawave` dependency in `/readyz` rather than as
 a failed purchase later. Three consecutive unhealthy samples also open maintenance mode by default.
@@ -126,8 +138,8 @@ See [Remnawave integration](/integrations/remnawave).
 | `APP_TELEGRAM_TOKEN` | — | api, bot, worker | bot yes | **yes** | Bot API token. On the API it enables the Telegram Stars payment adapter and verification of login-widget and Mini App payloads; on the worker it enables the Stars adapter for automatic renewals |
 | `APP_TELEGRAM_WEBHOOK_URL` | — (long polling) | bot | no | no | Switches the bot to webhook mode. Must be an HTTPS URL or startup fails |
 | `APP_TELEGRAM_WEBHOOK_SECRET` | — | bot | with the URL | **yes** | Must match 32–256 characters of `A–Z a–z 0–9 _ -` or startup fails. Telegram sends it back on every update and the library rejects an update without it before parsing |
-| `APP_TELEGRAM_API_URL` | `https://api.telegram.org` | bot, worker | no | no | A self-hosted Bot API server to use instead. Must be an absolute HTTP(S) URL or startup fails |
-| `APP_TELEGRAM_PROXY_URL` | — | bot, worker | no | may contain credentials | An `http://`, `https://`, or `socks5://` proxy every Bot API request goes through, for networks where Telegram is blocked. Any other scheme fails startup |
+| `APP_TELEGRAM_API_URL` | `https://api.telegram.org` | api, bot, worker | no | no | A self-hosted Bot API server to use instead. Must be an absolute HTTP(S) URL or startup fails |
+| `APP_TELEGRAM_PROXY_URL` | — | api, bot, worker | no | may contain credentials | An `http://`, `https://`, `socks5://`, or `socks5h://` proxy every Bot API request goes through, for networks where Telegram is blocked. Any other scheme fails startup |
 | `APP_BOT_HTTP_ADDR` | `:8082` | bot | no | no | Webhook listener address. The endpoint is `POST /telegram/webhook` with a 1 MiB body cap |
 | `APP_SUPPORT_URL` | — | bot | no | no | Support chat or helpdesk link the bot shows. Validated as an `http`/`https` URL when set |
 
@@ -141,7 +153,8 @@ domain, is in [Telegram integration](/integrations/telegram).
 
 | Variable | Default | Read by | Required | Secret | What it changes |
 | --- | --- | --- | --- | --- | --- |
-| `APP_PUBLIC_URL` | — | api, bot | for YooKassa and for the sign-in link | no | Base URL for provider return links, referral links, the absolute sign-in URL the bot sends, and the origin operator passkeys are bound to |
+| `APP_DEFAULT_CURRENCY` | `RUB` | api, bot, worker | no | no | Settlement currency the catalogue compares plans in. Uppercased, then matched against `^[A-Z]{3}$`; anything else fails startup |
+| `APP_PUBLIC_URL` | — | api, bot, worker | for YooKassa and for the sign-in link | no | Base URL for provider return links, referral links, the absolute sign-in URL the bot sends, and the origin operator passkeys are bound to |
 | `APP_TERMS_URL` | — | api, bot | no | no | Terms link on plan and checkout screens. Validated as an `http`/`https` URL when set |
 | `APP_UPDATE_FEED_URL` | — | api, worker | no | no | Release feed the diagnostics bundle compares the running version against; the worker reads it every six hours and announces a newer release in the operator group's Infrastructure topic. Empty means no check and no request. Validated as an `http`/`https` URL when set |
 | `APP_AI_ALLOW_PRIVATE_NETWORK` | `false` | api | no | no | Lets an AI provider base URL use plain HTTP and reach loopback, private, and link-local addresses — what a model in the same Compose stack or on the LAN needs. Off, a base URL must be HTTPS to a public address. See [AI providers](/operations/ai-providers#pointing-at-a-local-model) |
@@ -160,7 +173,6 @@ bundle is generated.
 A feed that refuses, times out, or answers with something unreadable reports `unreachable` rather
 than "up to date". The detail is a category and never the address, because a feed URL can carry a
 token.
-| `APP_DEFAULT_CURRENCY` | `RUB` | api, bot, worker | no | no | Settlement currency the catalogue compares plans in. Uppercased, then matched against `^[A-Z]{3}$`; anything else fails startup |
 
 Two startup refusals depend on `APP_PUBLIC_URL`, and both exist because the alternative is a link
 that leads nowhere: the bot refuses to start with YooKassa configured and no public URL
@@ -176,7 +188,9 @@ site it was not created for. See [Security](/operations/security).
 
 Use `XTR` for a Telegram-Stars-only installation. A plan is only purchasable through a payment
 method that settles one of the currencies the plan is priced in, so price a plan in `XTR` to sell it
-through Stars and in a fiat currency to sell it through CryptoBot or YooKassa. See
+through Stars and in a fiat currency to sell it through CryptoBot or YooKassa. With a Stars rate
+configured, Stars can also settle a ruble price — see
+[Telegram Stars](/integrations/payments#telegram-stars) and
 [Catalogue and promotions](/commerce/catalog-promotions).
 
 ## Payment providers
@@ -188,8 +202,10 @@ through Stars and in a fiat currency to sell it through CryptoBot or YooKassa. S
 | `APP_YOOKASSA_SHOP_ID` | — | api, bot, worker | no | no | Enables YooKassa |
 | `APP_YOOKASSA_SECRET` | — | api, bot, worker | no | **yes** | YooKassa Basic-Auth secret |
 
-An adapter exists only when its credentials are configured, which is why there is no separate
-enable switch. The YooKassa pair must be set together: the bot refuses to start with one without
+These two adapters are the common start; the other providers have
+[their own page](/integrations/payment-providers). An adapter exists only when its credentials are
+configured, so there is no variable that enables one. A configured provider can still be hidden from
+customers at `/admin/settings/commerce`. The YooKassa pair must be set together: the bot refuses to start with one without
 the other (`APP_YOOKASSA_SHOP_ID and APP_YOOKASSA_SECRET must be configured together`), because a
 shop ID with no secret is an installation that offers a payment method it cannot complete.
 
@@ -233,8 +249,8 @@ Seeding never blocks startup: a failure is logged as
 
 | Variable | Default | Read by | Required | Secret | What it changes |
 | --- | --- | --- | --- | --- | --- |
-| `APP_MARKETING_FREQUENCY_CAP` | `3` | bot | no | no | Marketing messages allowed per window; `0` disables the cap |
-| `APP_MARKETING_WINDOW_HOURS` | `168` | bot | no | no | Length of the marketing window — seven days by default |
+| `APP_MARKETING_FREQUENCY_CAP` | `3` | bot, api, worker | no | no | Marketing messages allowed per window; `0` disables the cap |
+| `APP_MARKETING_WINDOW_HOURS` | `168` | bot, api, worker | no | no | Length of the marketing window — seven days by default |
 | `APP_MARKETING_LONG_FREQUENCY_CAP` | `0` | bot, api, worker | no | no | A second marketing cap over a longer window; `0` disables it |
 | `APP_MARKETING_LONG_WINDOW_HOURS` | `720` | bot, api, worker | no | no | Length of the second marketing window — thirty days by default |
 | `APP_TELEGRAM_DELIVERY_RATE` | `25` | bot | no | no | Messages per second the bot sends across all chats; Telegram's ceiling for one bot is about 30. `0` uses the default |
@@ -245,8 +261,8 @@ Seeding never blocks startup: a failure is logged as
 The recovery window and the trial age control are read by the API as well as the bot on purpose: the
 customer web panel checks out against the same rules the bot does, and a trial a chat refuses while
 a browser grants it would be an abuse control with a hole in it. Set them identically for both
-processes, which one shared `.env` does automatically. Marketing caps and the cart lifetime are read
-only by the bot, because it is the process that sends and the process that holds saved carts.
+processes, which one shared `.env` does automatically. Marketing caps apply to Telegram messages in
+the bot and to marketing e-mail in the other two. The cart lifetime is read only by the bot.
 Behaviour is described in [Notifications and consent](/customer/notifications).
 
 ## Operator panel, customer panel, and sessions
@@ -302,7 +318,10 @@ bridge behind a reverse proxy, `172.16.0.0/12` is the usual value. See
 | `APP_OPERATOR_NOTIFICATION_CAP` | `30` | bot | no | no | Messages per kind per window before the rest are recorded as `suppressed` with `error_code = volume_cap` |
 | `APP_OPERATOR_NOTIFICATION_WINDOW_MINUTES` | `5` | bot | no | no | Length of the volume window |
 
-With `APP_OPERATOR_CHAT_ID` left at `0` the notifier logs `operator notifications are disabled
+Except for `APP_OPERATOR_TELEGRAM_IDS`, a value saved in the panel's **Operator group** section takes
+precedence over the variable.
+
+With no group set in either place the notifier logs `operator notifications are disabled
 because no group is configured` and enqueueing becomes a no-op, so notices are not even stored. The
 `/ops` command is registered unconditionally and simply answers nothing to a Telegram account that
 is not listed, so the command's existence is never confirmed to a customer; it also only responds in
@@ -364,17 +383,21 @@ them from.
 
 | Variable | Default | Read by | Required | Secret | What it changes |
 | --- | --- | --- | --- | --- | --- |
-| `APP_BACKUP_ENABLED` | `false` | bot, worker | no | no | Scheduled backups on the worker, and the `/ops` surface's enabled state on the bot |
-| `APP_BACKUP_ENCRYPTION_KEY` | — | bot, worker | with backups enabled | **yes** | Base64 32-byte AES-GCM key, separate from `APP_DATA_ENCRYPTION_KEY`. Startup fails with `APP_BACKUP_ENCRYPTION_KEY is required when APP_BACKUP_ENABLED is true` |
-| `APP_BACKUP_DIR` | `/var/lib/omniflow/backups` | bot, worker | no | no | Where encrypted dumps are written. Created with mode `0700`, files with `0600` |
-| `APP_BACKUP_INTERVAL_HOURS` | `24` | bot, worker | no | no | Scheduled backup interval; only the worker schedules |
-| `APP_BACKUP_RETENTION_DAYS` | `14` | bot, worker | no | no | How long a completed backup file is kept before pruning deletes it |
-| `APP_PG_DUMP_PATH` | `pg_dump` | bot, worker | no | no | Override when the client tools are not on `PATH` |
-| `APP_PG_RESTORE_PATH` | `pg_restore` | bot, worker | no | no | Override for restores |
+| `APP_BACKUP_ENABLED` | `false` | api, bot, worker | no | no | Scheduled backups on the worker, and the `/ops` surface's enabled state on the bot |
+| `APP_BACKUP_ENCRYPTION_KEY` | — | api, bot, worker | with backups enabled | **yes** | Base64 32-byte AES-GCM key, separate from `APP_DATA_ENCRYPTION_KEY`. Startup fails with `APP_BACKUP_ENCRYPTION_KEY is required when APP_BACKUP_ENABLED is true` |
+| `APP_BACKUP_DIR` | `/var/lib/omniflow/backups` | api, bot, worker | no | no | Where encrypted dumps are written. Created with mode `0700`, files with `0600` |
+| `APP_BACKUP_INTERVAL_HOURS` | `24` | api, bot, worker | no | no | Scheduled backup interval; only the worker schedules |
+| `APP_BACKUP_RETENTION_DAYS` | `14` | api, bot, worker | no | no | How long a completed backup file is kept before pruning deletes it |
+| `APP_PG_DUMP_PATH` | `pg_dump` | api, bot, worker | no | no | Override when the client tools are not on `PATH` |
+| `APP_PG_RESTORE_PATH` | `pg_restore` | api, bot, worker | no | no | Override for restores |
 
-The bot and worker images are built with the PostgreSQL client tools included and both mount the
-same `backup-data` volume at `/var/lib/omniflow/backups`, so the defaults work unchanged under
-compose. The same key is also read directly — before any configuration loading — by
+The schedule, the interval, and the retention can also be set in the panel's **Backups** section,
+which then takes precedence. The key and the directory come from the environment only.
+
+The bot and worker images are built with the PostgreSQL client tools included, and `api`, `bot`, and
+`worker` mount the same `backup-data` volume at `/var/lib/omniflow/backups`, so the defaults work
+unchanged under compose. The api has no client tools: it only accepts a backup file uploaded in the
+panel and deletes old ones. The same key is also read directly — before any configuration loading — by
 `worker --decrypt-backup`, which turns an encrypted dump back into a `pg_restore` input using
 nothing but the binary, the key, and the file.
 
@@ -421,11 +444,10 @@ Retention only removes disposable operational data. Financial, audit, consent, i
 entitlement history is append-only for the life of the installation and is never deleted by a sweep.
 Only the worker runs retention, so an installation running just the API and the bot never cleans up.
 
-The outbox window currently deletes nothing. Omniflow writes `outbox_events` rows for `order.paid`,
-`wallet.credited`, and `addon.purchased`, but no process marks one as published, and the delete
-statement only matches published rows. Expect the outbox to grow and expect
-`GET /v1/admin/outbox` to report a rising pending count; see
-[Jobs and queues](/operations/jobs-and-queues).
+The outbox window counts only published rows. The worker marks events published every 15 seconds,
+but only when it has `APP_DATA_ENCRYPTION_KEY`; without the key nothing is published, nothing is
+deleted, and `GET /v1/admin/outbox` reports a pending count that keeps growing. See
+[Jobs and queues](/operations/jobs-and-queues#the-transactional-outbox).
 
 <Warning>
   `APP_SUPPORT_ATTACHMENT_DIR` is absent from `.env.example`, and `compose.yaml` mounts no volume
@@ -436,8 +458,9 @@ statement only matches published rows. Expect the outbox to grow and expect
   on both processes and mount one shared volume there.
 </Warning>
 
-Attachments uploaded through Telegram are unaffected: their bytes stay with Telegram and Omniflow
-stores only the reference. See [Support desk](/operations/support-desk).
+Files customers send in Telegram are not affected. Without an object store their bytes stay with
+Telegram and Omniflow keeps only the reference; with `APP_S3_ENDPOINT` set, the bot also copies them
+into the store. See [Support desk](/operations/support-desk).
 
 ## Anonymous telemetry
 
@@ -455,7 +478,8 @@ logs either `anonymous telemetry enabled` with `disable_with=APP_TELEMETRY_ENABL
 <Note>
   The panel's telemetry preview under **Settings** reads a stored settings document rather than the
   running configuration, so a default installation shows the preview as disabled while the API is in
-  fact sending heartbeats. Treat `APP_TELEMETRY_ENABLED` as the answer to whether telemetry is on.
+  fact sending heartbeats. Saving that section with telemetry off does stop the heartbeat; it cannot
+  start one while `APP_TELEMETRY_ENABLED=false`.
 </Note>
 
 The exact payload is on [Telemetry](/operations/telemetry).
@@ -467,7 +491,7 @@ The exact payload is on [Telemetry](/operations/telemetry).
 | `APP_METRICS_ENABLED` | `true` | api, worker | no | no | Whether the Prometheus registry is constructed. `false` removes the `/metrics` route and the HTTP metrics middleware on that process |
 | `APP_METRICS_TOKEN` | — | api | no | **yes** | When set, `GET /metrics` on the API listener answers only to `Authorization: Bearer <token>` and is `401` otherwise. Empty leaves it open and logs a warning at startup; block it at the proxy in that case. The worker and bot serve metrics on their own internal listeners and ignore it |
 | `APP_WORKER_HTTP_ADDR` | `:8081` | worker | no | no | Worker's `/livez`, `/readyz`, `/healthz`, and `/metrics` listener |
-| `APP_BOT_METRICS_ADDR` | — (empty means no HTTP) | bot | no | no | Bot's `/livez`, `/readyz`, `/healthz`, and `/metrics` listener |
+| `APP_BOT_METRICS_ADDR` | — (empty means no HTTP); `compose.yaml` and `.env.example` set `:8083` | bot | no | no | Bot's `/livez`, `/readyz`, `/healthz`, and `/metrics` listener |
 
 Three details differ from what the variable names suggest, and each has caught operators out:
 
@@ -480,19 +504,42 @@ Three details differ from what the variable names suggest, and each has caught o
   treated as unset and falls back to `:8081`. Keep the port off the public network at the proxy or
   firewall instead.
 
-The bot has no probe endpoint out of the box, because `APP_BOT_METRICS_ADDR` is unset by default.
-Set it if you want `/readyz` on all three processes. Both bundled reverse-proxy examples return 404
+Under compose all three processes answer `/readyz`. If you run the bot binary yourself, set
+`APP_BOT_METRICS_ADDR`, or it has no probe endpoint. Both bundled reverse-proxy examples return 404
 for `/metrics` and `/readyz` on the public API host. See
 [Observability](/operations/observability).
 
 ## Tracing
 
 Omniflow instruments inbound HTTP, Telegram updates, fulfillment jobs, PostgreSQL queries, and
-outbound HTTP with OpenTelemetry spans, but **no Omniflow process installs a tracer provider and no
-`OTEL_*` variable is read anywhere in the code**. With no provider installed the global one is a
-no-op, so setting `OTEL_EXPORTER_OTLP_ENDPOINT` or any other standard SDK variable changes nothing
-today. There is no configuration that turns tracing on. Metrics and structured logs are the
-supported operational signals.
+outbound HTTP with OpenTelemetry spans. Export is off until you name a collector; then `api`, `bot`,
+and `worker` send traces over OTLP/HTTP and log `trace export enabled`.
+
+| Variable | Default | Read by | Required | Secret | What it changes |
+| --- | --- | --- | --- | --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | — (tracing off) | api, bot, worker | to export traces | no | Address of an OTLP/HTTP collector, for example `http://otel-collector:4318` |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | — | api, bot, worker | no | no | The same for traces alone; either variable turns export on |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | one root trace in ten | api, bot, worker | no | no | The standard OpenTelemetry sampler and its argument |
+
+The other standard `OTEL_EXPORTER_OTLP_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS` for a
+collector that wants a token, are read by the exporter itself. The processes report themselves as
+`omniflow-api`, `omniflow-bot`, and `omniflow-worker`. An exporter that cannot be built is logged and
+the process runs without tracing.
+
+## Variables documented with their feature
+
+Each group is optional. The linked page lists the variables with their defaults and explains them.
+
+| Variables | What they configure | Page |
+| --- | --- | --- |
+| `APP_CRYPTOBOT_ASSETS`, `APP_CRYPTOBOT_INVOICE_EXPIRES_HOURS`, `APP_YOOKASSA_SBP_ENABLED`, `APP_YOOKASSA_TEST_MODE`, `APP_YOOKASSA_RECEIPT*`, `APP_YOOKASSA_VAT_CODE`, `APP_YOOKASSA_PAYMENT_*` | CryptoBot assets and invoice life; YooKassa SBP, test mode, and fiscal receipts | [Payment providers](/integrations/payments) |
+| The credentials of the other providers, `APP_PAYMENT_SERVICE_NAME`, `APP_PAYMENT_*_TEMPLATE` | Which other providers exist, and the payment description a customer sees | [More payment providers](/integrations/payment-providers) |
+| `APP_RENEWAL_RETRY_HOURS`, `APP_RENEWAL_NOTIFY_FROM_ATTEMPT`, `APP_RENEWAL_LOW_BALANCE_WARNING_HOURS` | Retries of a failed renewal and the notices about it | [Recurring payments](/commerce/recurring-payments) |
+| Other `APP_REMNAWAVE_*` | How Omniflow signs in to Remnawave, its timeout and request ceiling, username and description templates, the webhook | [Remnawave](/integrations/remnawave) |
+| `APP_REMNAWAVE_AUTO_IMPORT_HOURS` | Repeating the customer import on a schedule | [Customers and imports](/commerce/customers-imports) |
+| `APP_NOTIFY_*`, `APP_WINBACK_*`, `APP_TRIAL_WINBACK_*` | Expiry and traffic reminders, win-back discounts | [Notifications and consent](/customer/notifications) |
+| `APP_CONNECT_*`, `APP_SUBSCRIPTION_MIRRORS`, `APP_SUBSCRIPTION_REVOKE_*`, `APP_BOT_MENU_BUTTON_*` | How a customer gets the access link, link re-issue, and the bot's menu button | [Connection catalogue](/operations/connection-catalogue) |
+| `APP_TRAFFIC_MONITOR_*`, `APP_DEVICE_OVERFLOW_REPORT`, `APP_SERVER_STATUS_ENABLED` | Traffic alerts, the device overflow report, and the public server status | [Traffic reporting](/operations/traffic-reporting) |
 
 ## Bedolaga migration tool
 
@@ -523,17 +570,19 @@ The Next.js app in `apps/web` reads its own variables. They are set on the `web`
 Browser-side requests are same-origin by default; a cross-origin deployment sets the client's base
 URL explicitly rather than through an environment variable.
 
-## Settings the panel stores but does not apply
+## Settings the panel can change
 
-The operator panel writes an `installation_settings` document per section — branding, Remnawave, the
-bot, the operator group, maintenance, notifications, telemetry, backups, session policy. Those
-documents are read back only by the panel's own settings screen and the telemetry preview. **No
-running process reads a section document or its sealed secrets**, so saving one changes no
-behaviour: the Remnawave URL and token, the bot token, the operator group, maintenance policy,
-telemetry enablement, and the backup schedule all come from the environment variables above, read
-once at startup. Treat `.env` as the source of truth and the settings screen as a record of
-intent until that changes. [Installation settings](/operations/installation-settings) documents the
-screen and this boundary.
+The operator panel saves an `installation_settings` document per section: branding, the bot, the
+operator group, maintenance, alerting, telemetry, backups, session policy, and more. The processes
+read those documents through a one-minute cache, so a saved value applies without a restart. A field
+nobody has saved falls back to the variable in the tables above.
+
+Some values come from the environment only and have no field in the panel: the Remnawave address and
+token, the bot token and webhook, `APP_PUBLIC_URL`, the backup key and directory, the telemetry
+endpoint, and payment credentials. Top-up and subscription limits are the exception described in
+[the note above](#wallet-top-up-and-subscription-limits): the panel stores them, and the environment
+enforces them. [Installation settings](/operations/installation-settings) lists every field, the
+process that reads it, and its fallback.
 
 ## Secrets
 
@@ -542,7 +591,9 @@ password), `APP_REMNAWAVE_TOKEN`, `APP_OPERATOR_TOKEN`, `APP_TELEGRAM_TOKEN`,
 `APP_TELEGRAM_WEBHOOK_SECRET`, `APP_CRYPTOBOT_TOKEN`, `APP_YOOKASSA_SECRET`, the three
 `fragment_direct` secrets `APP_FRAGMENT_COOKIES`, `APP_FRAGMENT_WALLET_MNEMONIC`, and
 `APP_FRAGMENT_TON_API_KEY` — the mnemonic spends real money — and the two AES keys
-`APP_DATA_ENCRYPTION_KEY` and `APP_BACKUP_ENCRYPTION_KEY`. Never commit `.env` or a production
+`APP_DATA_ENCRYPTION_KEY` and `APP_BACKUP_ENCRYPTION_KEY`. The same goes for `APP_METRICS_TOKEN`,
+`APP_RESEND_API_KEY`, `APP_SMTP_PASSWORD`, `APP_S3_SECRET_KEY`, `APP_PLAYWALLET_API_KEY`,
+`APP_NERVIXY_API_KEY`, and the key of every other payment provider you connect. Never commit `.env` or a production
 credential; the repository runs a secret scanner in CI for exactly this.
 
 Omniflow's log redactor removes bot tokens, bearer and basic credentials, card-like digit runs,

@@ -49,7 +49,7 @@ is in [the Telegram bot](/customer/telegram-bot).
 
 You do not need to configure the command menu. The bot publishes its own list on every start through
 `setMyCommands`, in English and Russian: `/start`, `/menu`, `/plans`, `/orders`, `/wallet`,
-`/settings`, `/support`, `/login`, and `/cancel`. Editing the list in BotFather would be overwritten
+`/settings`, `/support`, `/login`, `/faq`, `/paysupport`, `/terms`, and `/cancel`. Editing the list in BotFather would be overwritten
 on the next restart. `/ops` is deliberately absent from the published list — see
 [Operator tooling](#operator-tooling-in-the-chat).
 
@@ -155,7 +155,7 @@ as 401s at the proxy.
   </Step>
   <Step title="Verify">
     `GET /v1/account/auth/methods` reports what this installation actually offers:
-    `{telegram, telegramBot, magicLink, oidc[]}`. The sign-in screen renders from exactly that, so
+    `{telegram, telegramBot, magicLink, email, oidc[], appSignIn}`. The sign-in screen renders from exactly that, so
     what you see there is what the API believes is configured.
   </Step>
 </Steps>
@@ -171,7 +171,8 @@ customer's side.
 ## The operator group
 
 Operator notifications go to one Telegram group with **Topics** enabled. The bot creates and binds
-one forum topic per event kind, and recreates one that was deleted; you supply only the group.
+one forum topic per event kind, and recreates one that was deleted; you supply only the group. A group
+without topics works too: turn off **Create topics automatically** and every notice goes to the chat itself.
 Topic names are plain words; each kind's emoji is set as the topic's icon. The full list is in
 [Operator notifications](/operations/operator-notifications#the-topics).
 
@@ -185,12 +186,15 @@ Topic names are plain words; each kind's emoji is set as the topic's icon. The f
     topic creation fails and is recorded as `missing_manage_topics_permission`.
   </Step>
   <Step title="Set the chat ID">
+    Open **Settings → Integrations → Operator group** and enter it as **Operator chat ID**. It applies
+    within a minute, without a restart. The environment works as well, and the panel wins when both
+    are set:
     ```env
     APP_OPERATOR_CHAT_ID=-1001234567890
     ```
-    Restart the bot. With the value left at `0` the notifier logs
-    `operator notifications are disabled because no group is configured` and enqueueing becomes a
-    no-op — notices are not even stored, so turning the group on later does not replay history.
+    With neither, the bot logs `operator notifications are waiting for a group to be configured`.
+    Notices written meanwhile stay queued, so a group added later receives the backlog, up to the
+    volume cap.
   </Step>
   <Step title="Confirm">
     Watch for `operator topic could not be created` in the bot log, or read
@@ -210,16 +214,22 @@ published by accident. The bot creates the topics itself and saves their thread 
 shows them under **Settings → Integrations** and can recreate them.
 
 Volume is bounded: past `APP_OPERATOR_NOTIFICATION_CAP` messages of one kind per
-`APP_OPERATOR_NOTIFICATION_WINDOW_MINUTES` (defaults 30 and 5), further notices complete as
+`APP_OPERATOR_NOTIFICATION_WINDOW_MINUTES` (defaults 30 and 5; the **Operator group** section overrides both), further notices complete as
 `suppressed` with `volume_cap` and a warning is logged. A dedupe key collapses repeated triggers for
 one event — a retried webhook, a second reconciliation pass — into a single message.
 [Operator notifications](/operations/operator-notifications) covers the queue itself.
 
 ## Operator tooling in the chat
 
-Backup and restore are the only administrative actions Telegram carries, and only for explicitly
-named accounts. `APP_OPERATOR_TELEGRAM_IDS` is a comma-separated list of Telegram user IDs allowed
-to run `/ops`; leaving it empty disables the command entirely, and a malformed entry is a fatal
+Telegram carries two sets of administrative actions. Notices in the operator group have buttons that
+close a ticket, block or unblock a customer, or retry a failed delivery. They work only in that group,
+for the Telegram IDs named in the **Operator group** section, or else those in
+`APP_OPERATOR_TELEGRAM_IDS`, or else the group's administrators. See
+[Operator notifications](/operations/operator-notifications).
+
+Backup and restore are the `/ops` command, and only for explicitly named accounts.
+`APP_OPERATOR_TELEGRAM_IDS` is a comma-separated list of Telegram user IDs allowed
+to run it; leaving it empty disables the command entirely, and a malformed entry is a fatal
 configuration error rather than a silently dropped operator. The command is not in the published
 command list, so it does not appear in the menu for anyone. See
 [backup and restore](/operations/backup-restore).
@@ -243,10 +253,13 @@ sale through. Neither guesses. [Required channels](/operations/required-channels
 | `APP_BOT_HTTP_ADDR` | `:8082` | Webhook listener address |
 | `APP_BOT_METRICS_ADDR` | empty | Probes and metrics listener. Ignored when equal to `APP_BOT_HTTP_ADDR` |
 | `APP_VALKEY_URL` | none | Required by the bot. Backs rate limits and callback replay protection; the bot refuses to start without it |
-| `APP_OPERATOR_CHAT_ID` | `0` | The operator forum group. `0` disables operator notifications |
-| `APP_OPERATOR_TELEGRAM_IDS` | empty | Telegram accounts allowed to run `/ops`. Empty disables the command |
+| `APP_OPERATOR_CHAT_ID` | `0` | The operator group, unless the panel names one. `0` means none, and notices wait in the queue |
+| `APP_OPERATOR_TELEGRAM_IDS` | empty | Telegram accounts allowed to run `/ops`; empty disables the command. They are also the fallback for who may press notice buttons, and their own customer accounts are never flagged by risk checks |
 | `APP_OPERATOR_NOTIFICATION_CAP` | `30` | Messages per kind per window before the rest are suppressed |
 | `APP_OPERATOR_NOTIFICATION_WINDOW_MINUTES` | `5` | Length of that window |
+| `APP_TELEGRAM_API_URL` | `https://api.telegram.org` | A self-hosted Bot API server to use instead. Read by the bot and the worker |
+| `APP_TELEGRAM_PROXY_URL` | none | An `http://`, `https://`, or `socks5://` proxy for Bot API requests from the bot and the worker |
+| `APP_TELEGRAM_DELIVERY_RATE` | `25` | Messages a second the bot sends across all chats |
 | `APP_SUPPORT_URL` | none | Optional operator contact shown alongside in-bot support. Validated as http/https |
 | `APP_PUBLIC_URL` | none | Base for provider return links, referral links, and sign-in links. Required with YooKassa and with the sign-in link |
 | `APP_TERMS_URL` | none | Terms of service linked from plan and checkout screens |
@@ -262,13 +275,12 @@ sale through. Neither guesses. [Required channels](/operations/required-channels
 
 Nothing re-reads the environment: changing any of these means restarting the process.
 
-<Warning>
-  `/admin/settings` has a **Telegram** section with a bot username, webhook URL, a webhook-enabled
-  switch, and write-only token and webhook-secret fields, and an **Operator group** section with a
-  chat ID, a topics switch, and the notification cap and window. Both store what you type, sealed
-  with the installation key — and **no running process reads either back**. The bot is configured
-  from the environment at start. See [installation settings](/operations/installation-settings).
-</Warning>
+<Note>
+  Some of this has a panel counterpart that applies within a minute and wins over the environment: the
+  operator group with its topics, cap, and window, the support contact, and the terms address. The bot
+  token and the webhook have none; they stay in the environment. See
+  [installation settings](/operations/installation-settings).
+</Note>
 
 ## Reliability worth knowing about
 

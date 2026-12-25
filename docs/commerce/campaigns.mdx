@@ -5,7 +5,10 @@ description: Define a reviewable audience, build and schedule a send, and read w
 
 A campaign is one message template sent to one audience segment on a schedule,
 with a row per recipient recording what happened to them. It lives at
-`/admin/marketing`, which needs `marketing.read` to open.
+`/admin/marketing`, which needs `marketing.read` to open. The page has five
+sections: **Mailings** (campaigns, templates, reminders, the pinned message, and
+e-mail delivery), **Audiences** (segments and the suppression list),
+**Advertising**, **Referrals and loyalty**, and **Engagement**.
 
 The screen is built around the moment before a send. A campaign is created in
 draft with its estimated audience already visible, scheduling is a second
@@ -154,9 +157,10 @@ When Telegram refuses a message anyway, the refusal is recorded once as
 and it does not count against the customer's delivery state, because their chat
 is fine.
 
-Authoring is API-only: `PUT /v1/panel/marketing/templates` with
-`{code, class, subjectEn, subjectRu, bodyEn, bodyRu, variables}`, needing
-`marketing.write`. Bodies are 1–3500 characters, subjects may be empty and are
+Templates are written in **Marketing → Mailings → Broadcast template**, which
+needs `marketing.write` and sends `PUT /v1/panel/marketing/templates` with
+`{code, class, subjectEn, subjectRu, bodyEn, bodyRu, variables}` plus the picture
+and buttons. Bodies are 1–3500 characters, subjects may be empty and are
 capped at 200, and `class` defaults to `marketing`.
 
 ### Placeholders filled per recipient
@@ -182,12 +186,12 @@ printed, not obeyed. A [campaign preview](#previewing-a-campaign) has no
 recipient and renders every placeholder empty.
 
 <Warning>
-  **A `transactional`-class template cannot be delivered.** Delivery classifies
-  the message by passing the template's class string to the notification
+  **A template of the Service (`transactional`) kind cannot be delivered in
+  Telegram.** The notifier passes the template's class to the notification
   classifier, which knows notification *kinds*; `marketing` happens to be one and
-  `transactional` is not. A transactional template makes the notifier log
-  "campaign classification failed" and leave every recipient `queued`, which also
-  stops the campaign from ever completing. Use `marketing`, which is the default.
+  `transactional` is not, so every recipient ends as `failed` with
+  `classification_failed`. Use `marketing`, the default, for Telegram. An
+  [e-mail campaign](#e-mail-campaigns) can use either.
 </Warning>
 
 ### Pictures and buttons
@@ -197,8 +201,7 @@ buttons, one per row. A button has a label in each language and opens either a l
 `http://`, or `tg://`) or a section of the bot: plans, subscriptions, wallet, top-up, referrals,
 support, the Stars shop, gifts, offers, connection, news, or the main menu. With a picture, a body of
 up to 1024 characters becomes the picture's caption with the buttons under it; a longer body is sent
-as a message after the picture. **Marketing → Broadcast template** edits all of it; saving under an
-existing code replaces that template.
+as a message after the picture. Saving under an existing code replaces that template.
 
 ## Building and scheduling a send
 
@@ -207,13 +210,14 @@ existing code replaces that template.
     `/admin/marketing`. With `marketing.write` a dashed composer appears above
     the campaign table.
   </Step>
-  <Step title="Name it, pick a segment, pick a template">
-    The segment dropdown shows each segment's English name with its live size.
+  <Step title="Name it, pick a channel, a segment, and a template">
+    The channel is Telegram or [e-mail](#e-mail-campaigns). The segment dropdown
+    shows each segment's name in the panel's language with its live size.
     Choosing one renders an alert previewing who this reaches, in the segment's
     own generated words, before anything is created.
   </Step>
   <Step title="Create draft">
-    `POST /v1/panel/marketing/campaigns` with `{name, segmentId, templateId}`.
+    `POST /v1/panel/marketing/campaigns` with `{name, segmentId, templateId, channel}`.
     The audience is counted now and stored as `estimatedAudience`. Nothing is
     queued — a draft that had already queued its recipients would make the
     review a formality. The estimate is counted with the same compiled fragment
@@ -227,9 +231,9 @@ existing code replaces that template.
     [Previewing a campaign](#previewing-a-campaign).
   </Step>
   <Step title="Schedule it">
-    Press **Schedule**, which reveals a date and time picker — a calendar for
-    the day, then hour and minute from two lists. Days in the past are not
-    offered, and the button stays disabled until a moment is chosen. That posts
+    Choose the moment beside the campaign — a calendar for the day, then hour and
+    minute — and press **Schedule**, which stays disabled until a moment is
+    chosen. It needs `marketing.send` as well as `marketing.write`. That posts
     `{"state": "scheduled", "scheduledFor": "<ISO 8601>"}` to
     `/v1/panel/marketing/campaigns/{campaignID}/state`. Scheduling without a date
     is 422: "send immediately" and "somebody forgot the date" must not be the
@@ -244,7 +248,10 @@ existing code replaces that template.
   </Step>
   <Step title="Watch it, and stop it if it is wrong">
     The worker moves the campaign to `running` at the appointed time and expands
-    the audience. **Pause** or **Cancel** from the same control.
+    the audience. The panel can **Cancel** a campaign while it is a draft,
+    scheduled, or paused, but shows no button on a running one: to stop a send in
+    progress, post `{"state": "paused"}` to the same `state` route, then cancel
+    or reschedule it.
   </Step>
 </Steps>
 
@@ -303,6 +310,21 @@ refusing messages fills the queue rather than the chat.
 
 ### The permitted transitions
 
+The diagram shows a campaign's states and what moves it between them.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: created
+    draft --> scheduled: operator sets a date
+    scheduled --> running: worker, at that time
+    running --> paused: API, or broken segment
+    paused --> scheduled: new date
+    running --> completed: nobody left queued
+    draft --> cancelled
+    scheduled --> cancelled
+    paused --> cancelled
+```
+
 The state machine is enforced in the statement rather than in the caller: the
 update carries `AND status = ANY(allowed_from)`, so a refused transition matches
 no row and the API answers **404**, not a validation error.
@@ -315,7 +337,8 @@ no row and the API answers **404**, not a validation error.
 | `cancelled` | `draft`, `scheduled`, `paused` |
 | `completed` | `running` |
 
-A completed campaign cannot go back to running, and a cancelled one cannot be
+Moving a draft or paused campaign straight to `running` sends it now; only the
+API does that. A completed campaign cannot go back to running, and a cancelled one cannot be
 resurrected with a different audience. A running campaign cannot be cancelled
 directly — pause it first.
 
@@ -362,6 +385,23 @@ already `running`.
   queued.
 </Note>
 
+## E-mail campaigns
+
+A campaign whose channel is e-mail follows the same draft, schedule, and
+completion rules, but the worker sends it instead of the bot. It needs an e-mail
+transport; **E-mail delivery** in the same section shows whether one is
+configured and what is waiting. See [E-mail](/integrations/email).
+
+- It reaches customers with a verified, unrevoked address; everybody else is
+  recorded as `no_email`.
+- A `marketing` template needs marketing consent, obeys the suppression list,
+  shares the frequency cap with Telegram, and carries an unsubscribe link. A
+  `transactional` one needs only transactional mail to be on for the address.
+- Quiet hours do not apply.
+- The mail is plain text: the template's markup is stripped, its picture and
+  buttons are left out, and every `{{placeholder}}` renders empty. An empty
+  subject is replaced by the first line of the body.
+
 ## Delivery, and who is skipped
 
 The worker owns the audience. The bot's notifier owns delivery, because consent,
@@ -392,6 +432,7 @@ silently dropped:
 | --- | --- | --- |
 | `sent` | — | Telegram accepted the message |
 | `failed` | — | Telegram rejected it; `error_code` is `send_failed`, or `classification_failed` for a template class the policy does not know |
+| `suppressed` | `no_email` | An e-mail campaign and no verified address |
 | `suppressed` | `no_telegram` | No reachable Telegram identity; `error_code` is `account_inactive` when the account was suspended or deleted after expansion |
 | `suppressed` | `suppressed` | On the suppression list when the audience was expanded |
 | `suppressed` | `no_consent` | Marketing consent absent, or the news preference off |
@@ -408,7 +449,7 @@ bodies are never stored: the template plus the delivery record is the history,
 and copying the body into a campaigns table would duplicate customer-facing
 content into a second retention regime for no operational gain.
 
-Every recipient is evaluated against the customer's marketing switch regardless
+Every Telegram recipient is evaluated against the customer's marketing switch regardless
 of the template's class, and the resolution statement only matches a row still
 `queued`, so a retried delivery cannot overwrite a recorded outcome.
 
@@ -419,7 +460,7 @@ settings themselves, see
 ## Reading the result
 
 The campaign table shows, per campaign: the name with `segmentCode · templateCode`
-beneath it, a status badge carrying the scheduled time, the estimated audience,
+and the channel beneath it, a status badge carrying the scheduled time, the estimated audience,
 and a result triple — **sent / failed / suppressed**.
 
 Suppressed is reported beside sent rather than folded into it, because "we did

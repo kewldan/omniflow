@@ -14,7 +14,7 @@ by an event rather than by a decision to send, and they are the voice your
 customers hear from you most often — which is why leaving them compiled in was
 the wrong default.
 
-## The eleven notices
+## The notices
 
 | Notice | Sent when | Values it carries |
 | --- | --- | --- |
@@ -54,8 +54,9 @@ Everything here would otherwise become a message that fails or looks broken at
 the customer, hours later, with nobody watching:
 
 - A value the notice does not carry.
-- Markup outside `<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<pre>`, and `<a>` — the
-  subset Telegram's HTML mode accepts.
+- Markup outside `<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<pre>`, and `<a>` (and
+  their long forms `<strong>`, `<em>`, `<strike>`, `<del>`) — the subset Telegram's
+  HTML mode accepts.
 - A tag that is never closed, or a closing tag that closes nothing.
 - A link that is not `https`. A `tg://` or `javascript:` target in a message the
   installation sends on its own initiative is a link the customer has every
@@ -77,7 +78,7 @@ renders as plain text in the panel: the body is Telegram markup, this is a
 browser, and interpreting it here would show you something neither Telegram nor
 the customer produces.
 
-**Send to the operator group** puts one rendered copy into the notice-preview
+**Send to the operator group** puts one rendered copy into the **Notice previews**
 topic in your operator group. That is what shows the real thing: whether
 Telegram accepts the markup, how the emoji look on a phone, where the lines
 break.

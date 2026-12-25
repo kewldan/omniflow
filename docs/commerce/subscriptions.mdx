@@ -24,10 +24,27 @@ Nobody creates an entitlement by hand. It is written by the settlement of a paid
 | `limited` | Remnawave reports the user as limited, typically traffic exhausted |
 | `disabled` | Remnawave reports the user as disabled |
 | `expired` | Remnawave reports the user as expired |
-| `superseded` | A later entitlement on the same subscription replaced it |
+| `paused` | An operator, or the customer on a daily plan, stopped the clock — see [Pausing](#pausing) |
+| `superseded` | A later entitlement on the same subscription replaced it, or a refund or a closed subscription retired it |
 | `failed` | Remnawave reported a status this build does not recognise |
 
-Everything except `pending` and `superseded` is written from the observed Remnawave status. `superseded` is written locally, after a replacement has actually been provisioned.
+Everything except `pending`, `paused` and `superseded` is written from the observed Remnawave status. A replaced entitlement becomes `superseded` only after its replacement has actually been provisioned.
+
+The usual life of one entitlement:
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: order settled
+    pending --> active: access provisioned
+    active --> limited: traffic used up
+    limited --> active
+    active --> paused: paused
+    paused --> active: resumed
+    active --> expired: Remnawave reports the end
+    active --> superseded: renewed or changed
+    expired --> superseded: renewed
+    superseded --> [*]
+```
 
 <Note>
   An entitlement's stored status never becomes `expired` on a timer. Expiry is
@@ -207,6 +224,7 @@ A `renewal` is the renewal worker's own operation, opened from the customer's st
 | No trial for accounts that sign in only with | none | Telegram, an e-mail link, or OpenID Connect. A customer whose every way of signing in is listed is refused a trial with the reason `sign_in_method` on the web and in the bot; one who also signs in another way still qualifies |
 | Warn before a trial ends | 0 | Hours (at most 168) before a trial ends that the bot sends one extra `trial` notice with a button to the plans, on top of the day-based reminders |
 | Credit the unused remainder on a plan change | off | A `replace` upgrade or an `immediate` downgrade credits what is left of the current period, prorated by time at what the customer paid; see [Crediting the unused remainder](#crediting-the-unused-remainder) |
+| Most devices per subscription | none | A ceiling device add-ons cannot take a subscription past |
 | When a customer closes a subscription | disable | What happens to the Remnawave user of a subscription the customer closed: disabled, which keeps it for an operator to look at, or deleted |
 
 The defaults are what Omniflow did before the switches existed, so an installation that never opens the card behaves as it always has. A gift or an access code that extends a subscription follows the traffic reset switch as well.
@@ -249,7 +267,7 @@ Days left are computed on the server and **rounded up**, because a subscription 
 
 Grace is carried to the customer as `gracePeriodSeconds` on the plan payloads, and the phase ladder reports `grace` for as long as it lasts.
 
-It is also carried to Remnawave, which is what makes the promise real. The entitlement's `ends_at` stays the paid end — renewal arithmetic, reminders, and reporting read it — but the expiry the fulfillment worker pushes to Remnawave is `ends_at` plus the plan version's grace, for every operation: the first `create`, an extension, a resume after a pause, and the reconciliation sweep. Drift is measured against that same sum, so a remote expiry that carries the grace is agreement rather than a `expiry` drift. Because Remnawave then keeps the user alive through the window, a reported `EXPIRED` status means the window is truly over, and the phase ladder trusts it over the clock: an entitlement whose remote user is expired is `expired`, never `grace`.
+It is also carried to Remnawave, which is what makes the promise real. The entitlement's `ends_at` stays the paid end — renewal arithmetic, reminders, and reporting read it — but the expiry the fulfillment worker pushes to Remnawave is `ends_at` plus the plan version's grace, for every operation: the first `create`, an extension, a resume after a pause, and the reconciliation sweep. Drift is measured against that same sum, so a remote expiry that carries the grace is agreement rather than an `expiry` drift. Because Remnawave then keeps the user alive through the window, a reported `EXPIRED` status means the window is truly over, and the phase ladder trusts it over the clock: an entitlement whose remote user is expired is `expired`, never `grace`.
 
 ## Limited access after expiry or exhausted traffic
 
@@ -363,7 +381,9 @@ agreement rather than drift:
 
 A paused entitlement whose remote user is **active** is real drift: somebody
 re-enabled it in Remnawave and the customer is connecting on time nobody is
-counting. That is reported.
+counting. That is reported by a comparison an operator starts; the [scheduled
+sweep](/commerce/fulfillment#scheduled-reconciliation) does not visit paused
+entitlements.
 
 ### There is no customer-facing pause
 
@@ -488,7 +508,7 @@ What an operator can do for a customer's first subscription, from `/admin/custom
   <Step title="Confirm nothing is pending">
     Check the subscription's entitlement is `expired` or `superseded` and that no
     fulfillment operation is still `pending` or `retrying` under
-    `/admin` → System → Jobs.
+    `/admin` → **System** → **Failed jobs**.
   </Step>
   <Step title="Leave it in place">
     The subscription row remains, with no live entitlement. It occupies a
@@ -504,7 +524,8 @@ Disabling a subscription does not delete its Remnawave user. The one thing in Om
   the status, a lifecycle event, and an audit row; no part of the fulfillment
   pipeline reads customer status. A suspended customer keeps working access until
   their period ends — the one thing suspension does stop is an automatic renewal
-  charge. Disable the subscription as well if access is meant to stop now.
+  charge. Disable the subscription as well if access is meant to stop now, or tick
+  **Annul subscriptions** when banning the customer.
 </Note>
 
 ## Related pages

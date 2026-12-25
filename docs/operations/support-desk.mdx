@@ -4,7 +4,7 @@ description: Work a ticket queue, keep internal notes away from customers, and r
 ---
 
 The support desk lives at `/admin/support` and needs `support.read` to open. It
-has two tabs: **Queue**, the ticket workspace, and **Report**, the workload and
+has two tabs: **Queue**, the ticket workspace, and **Workload**, the workload and
 response-time figures.
 
 The queue is the primary view because that is the question an operator actually
@@ -33,12 +33,18 @@ ticket always has somewhere to go. Without one, creating a ticket refuses with
 503 `support_unavailable` and the customer's question would land nowhere — the
 API logs that as an installation fault rather than a customer error.
 
-Every installation is seeded with a `general` queue named "General" in English and
-"Общие вопросы" in Russian, default, sort order zero.
+Every installation is seeded with two queues: `general` ("General", «Общие
+вопросы»), the default, and `payment` ("Payment problem", «Проблема с оплатой»),
+which a customer can choose when opening a ticket.
 
 **A target of zero means the queue makes no promise and never breaches.** The
 breach predicate requires a positive target, which is a legitimate configuration
 for a queue that exists only to route.
+
+A minute-by-minute worker pass (`support_sla`) posts one notice per breached
+ticket to the operator group's **Support tickets** topic, unless **Settings →
+Integrations** turns it off (`notifySlaBreach`). Only the first-response target
+is checked: the resolution target is stored but breaching it raises nothing.
 
 ### Defining one
 
@@ -74,9 +80,9 @@ answering tickets should not be able to redefine the promises their queue makes.
 
 ## Working the queue
 
-Each queue renders as a card showing its English name, the open count, an amber
-"unassigned" badge, a red "breached" badge, and the first-response target as a
-duration. Those three counts are what an operator reads before choosing what to
+Each queue renders as a card showing its name in the operator's language, the open
+count, an amber "unassigned" badge, a red "overdue" badge, and the first-response
+target as a duration. Those three counts are what an operator reads before choosing what to
 work on: how much is here, how much nobody owns, and how much is already past
 what the queue promised. Clicking a card filters the list to that queue. The cards
 refresh every 30 seconds and the ticket list every 15.
@@ -87,7 +93,7 @@ The status filter offers all, `open` (the default), `pending`, `resolved`, and
 first, because they are answering a different question.
 
 Each row shows the subject, an unread badge, a priority badge, an "overdue" badge
-when the first-response target was breached, the assignee or "nobody", the last
+when the first-response target was breached, the assignee or "Unassigned", the last
 message date, and tag chips. The breach flag is computed in SQL, so "overdue"
 means the same thing in the list, in the queue counters, and in the report.
 
@@ -116,7 +122,8 @@ nulls it on release, and audits as `panel.support_ticket.assigned` or
 **Priority** is `low`, `normal`, `high`, or `urgent`, defaulting to `normal`, set
 from a select in the header. It deliberately does not change the SLA target,
 which belongs to the queue. Anything outside the four is 422. Customers see a
-ticket's priority but cannot set one.
+ticket's priority; the only say they have in it is **Urgent** when opening a
+ticket, which makes it `high`.
 
 **Queue** is a select that moves the ticket
 (`POST /v1/panel/support/tickets/{ticketID}/queue`).
@@ -144,8 +151,25 @@ answers 404 rather than mutating an absorbed ticket.
 | `closed` | Operator or customer | Finished |
 | `merged` | The merge action only | Folded into another ticket |
 
-`merged` cannot be set through the status route, which is why merging is its own
-action.
+The usual path of a ticket, and who moves it. A reply moves it between `open`,
+`pending`, and `resolved` by itself; only resolving is set by hand:
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: customer
+  open --> pending: operator
+  pending --> open: customer
+  pending --> resolved: operator
+  resolved --> open: customer
+  resolved --> closed: either side
+  closed --> open: Reopen
+  open --> merged: operator
+  merged --> [*]
+```
+
+An operator can set any status but `merged` directly, and a customer can close a
+ticket at any point. `merged` cannot be set through the status route, which is why
+merging is its own action.
 
 Timestamps are recorded as facts rather than computed, so "when was this first
 answered" survives a queue's target being changed afterwards:
@@ -153,7 +177,9 @@ answered" survives a queue's target being changed afterwards:
 - `first_response_at` is written by the first operator reply and **never moved**,
   so a conversation that goes back and forth for a week keeps its original
   measure.
-- Setting `resolved` or `closed` stamps `resolved_at` if it was not already set.
+- An operator setting `resolved` or `closed` stamps `resolved_at` if it was not
+  already set. A customer closing their own ticket stamps only `closed_at`, so it
+  is not counted among the resolved tickets in the workload report.
 - Moving back to `open` or `pending` when `resolved_at` was set increments
   `reopened_count` — the signal that an answer did not actually answer the
   question.
@@ -209,7 +235,7 @@ cannot be delivered because it is not in the table the delivery path reads. No
 query in the customer-facing package mentions the notes table at all.
 
 The conversation screen has two boxes with two buttons: a reply textarea with
-**Send**, and a dashed, amber-bordered note textarea with **Add note**. They are
+**Send reply**, and a dashed, amber-bordered note textarea with **Add note**. They are
 deliberately not one box with a toggle, because a toggle is a state somebody can
 be wrong about, and being wrong here means sending the customer a note about them.
 Notes render inline in the timeline on a dashed warning surface with an "internal
@@ -230,7 +256,7 @@ instead of duplicated into the panel.
 
 <Steps>
   <Step title="Insert a canned reply, optionally">
-    The **Insert canned reply** select fills the reply box with the response's
+    The **Insert a canned reply…** select fills the reply box with the response's
     body, and using one increments its usage counter.
   </Step>
   <Step title="Write and send">
@@ -329,8 +355,9 @@ already-archived response is 404.
   Two rough edges to know about. `requiresPermission` defaults to `support.write`
   and is stored as free text — it is not validated against the real permission
   list, so a typo silently hides the response from everybody. And the panel
-  inserts the **English** body regardless of the customer's locale, so an operator
-  answering a Russian-speaking customer must paste the Russian body themselves.
+  inserts the body in the **operator's** interface language, not the customer's:
+  Russian for a Russian interface, English otherwise. Check it before sending to a
+  customer who writes in the other language.
 </Note>
 
 ## Merging duplicates
@@ -458,7 +485,7 @@ directory setting and why the API and worker must agree on it.
 
 ## The workload and response-time report
 
-`/admin/support` → **Report**. Window buttons offer 7, 30, and 90 days; the default
+`/admin/support` → **Workload**. Window buttons offer 7, 30, and 90 days; the default
 is 7 and the API caps it at 90, so one request cannot ask the database to compute
 a median across every ticket ever filed.
 
@@ -468,19 +495,13 @@ about instead of acting on: "average response time" means at least three
 different things depending on who is asked, and none of them is what this
 measures.
 
-They used to be a list at the foot of the page headed *What these numbers mean*
-— six paragraphs at the furthest point from the numbers they explained, and in
-English whatever language the operator had chosen, because the API supplied the
-prose. The copy now lives in the panel's message catalogues like every other
-operator-facing string, and the payload carries only the figures.
-
 | Measure | Definition |
 | --- | --- |
-| Open tickets | Tickets in the open or pending state, whatever their queue |
+| Open | Tickets in the open or pending state, whatever their queue |
 | Unassigned | Open or pending tickets nobody has taken |
-| Breached | Open or pending tickets past their queue's first-response target with no operator reply yet. A queue with a zero target never breaches |
-| Resolved in window | Tickets that reached resolved or closed inside the window |
-| Median first response | Median time from a ticket being created to its first operator reply, over replies made inside the window. A median rather than a mean, so one very late answer does not distort the picture |
+| Overdue | Open or pending tickets past their queue's first-response target with no operator reply yet. A queue with a zero target never breaches |
+| Resolved | Tickets that reached resolved or closed inside the window |
+| Median first reply | Median time from a ticket being created to its first operator reply, over replies made inside the window. A median rather than a mean, so one very late answer does not distort the picture |
 | Replies | Operator messages written by this operator inside the window, including replies to tickets assigned to somebody else |
 
 Below the five headline figures sit replies per operator, drawn as a horizontal
@@ -497,6 +518,13 @@ was assigned to, because helping with somebody else's ticket is work.
 Operators are listed from the active admin users, ordered by display name, so
 somebody with no activity in the window still appears with zeroes rather than
 vanishing.
+
+### Customer ratings
+
+The bot asks the customer once for a mark from 1 to 5 after a ticket is resolved,
+and the web panel shows the same question under a resolved or closed
+conversation. The marks are on the same tab, over the same window — see
+[Support satisfaction](/operations/business-analytics#support-satisfaction).
 
 ## Operator unread counts
 
@@ -548,9 +576,11 @@ group hears about new tickets, customer replies, and overdue first responses.
 | Assign, move, prioritise, reply, note, tag, merge, change status, mark read | `support.write` |
 | Define queues, tags, and canned replies | `settings.write` |
 
-Reading a ticket and answering one are separate because they are separate jobs: a
-finance operator investigating a refund needs to read the conversation that led to
-it, and should not be able to reply to the customer in the desk's voice.
+Reading a ticket and answering one are separate because they are separate jobs:
+somebody investigating a refund needs to read the conversation that led to it, and
+should not be able to reply to the customer in the desk's voice. The built-in
+`finance` and `marketing` roles have neither permission; give `support.read` through a
+[custom role](/operations/admin-panel#custom-roles).
 
 Every mutation is audited: `panel.support_ticket.assigned`, `.released`, `.moved`,
 `.prioritised`, `.status_changed`, `.replied`, `.noted`, `.merged`, plus

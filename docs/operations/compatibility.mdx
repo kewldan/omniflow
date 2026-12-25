@@ -104,7 +104,8 @@ rather than being duplicated here.
 - Upgrades apply **sequentially** through released versions. There is no
   supported path that skips applying an intermediate release's migrations;
   the `migrate` service applies whatever has not yet run, in order, every time
-  the stack starts.
+  the stack starts. You may go straight from an older release to the newest
+  one: everything in between is applied in one run.
 - Applying migrations twice is always safe: Atlas records what has already
   run and a re-apply is a no-op.
 

@@ -27,7 +27,7 @@ Omniflow — это один репозиторий, в котором лежа�
 | Go | 1.27.5 | `go.mod` требует 1.27.5; CI и `build/go.Dockerfile` фиксируют 1.27.5 |
 | Bun | 1.4.5 | Объявлен как `packageManager` в `package.json`; используется для установки зависимостей и всех скриптов рабочего пространства |
 | Docker с Compose v2 | — | Поднимает PostgreSQL 19, Valkey 9, шаг миграции и три сервиса на Go |
-| Atlas CLI | 1.3.0, чтобы совпадать с образом в compose | Нужен только для создания или применения миграций вне compose |
+| Atlas CLI | 1.4.0, чтобы совпадать с образом в compose | Нужен только для создания или применения миграций вне compose |
 | Node | 26 или новее | Только чтобы запустить собранный сервер Next.js вне контейнера; скрипты выполняет Bun |
 
 Ещё вам нужна доступная установка Remnawave 3.4.11 и её токен API. API, бот и воркер отказываются
@@ -86,7 +86,8 @@ Remnawave авторитетна для всего, что выдаёт Omniflow
     make up
     ```
     Это `docker compose --profile web up --build`, что добавляет контейнер Next.js на порт 3000.
-    Личный кабинет клиента находится по адресу `/`, панель оператора — по `/admin`. При первом
+    Посадочная страница открывается по адресу `/`, личный кабинет клиента — по `/account`, панель
+    оператора — по `/admin`. При первом
     запуске API пишет одноразовый токен настройки в свой лог; активируйте его на `/admin/setup`,
     чтобы создать первую учётную запись владельца, как описано на странице
     [Панель оператора](/ru/operations/admin-panel).
@@ -195,7 +196,7 @@ SWR плюс Fetch и единый модуль схем Zod. У клиентс�
 Go форматируется `gofmt` и больше ничем. CI выполняет `gofmt -w . && git diff --exit-code`, поэтому
 неотформатированный код падает как diff, а не как сообщение линтера.
 
-TypeScript, JavaScript и CSS полностью обслуживает Biome 2.5.7 — это единственный форматтер и
+TypeScript, JavaScript и CSS полностью обслуживает Biome 2.6.8 — это единственный форматтер и
 единственный линтер, и `AGENTS.md` запрещает добавлять второй. `biome.json` задаёт отступ в два
 пробела, ширину строки 100, двойные кавычки и обязательные точки с запятой, а также исключает
 `.next`, `node_modules`, `dist`, `*.gen.*`, `test-results` и `playwright-report`.
@@ -258,11 +259,11 @@ make security   # go tool govulncheck ./... and gitleaks detect --source .
 | Задача | Проверка |
 | --- | --- |
 | Go | Перегенерирует вывод oapi-codegen и sqlc, затем `gofmt -w . && git diff --exit-code`, `go vet ./...`, `go test -race -coverprofile=coverage.out ./...`, `go tool govulncheck ./...` |
-| Web | `bun ci`, `bun run generate:api`, `git diff --exit-code`, `bun run check`, `bun run build` |
-| Сквозные тесты (Playwright) | Собирает, устанавливает Chromium и WebKit, прогоняет набор; при падении выкладывает отчёт как артефакт |
-| Миграции Atlas | `atlas migrate validate`, затем для каждой базовой точки: применить базовую точку, обновиться до head, применить head ещё раз, чтобы доказать, что это no-op |
-| Compose и обратные прокси | Копирует `.env.example` в `.env`, проверяет базовый файл compose и оверлей Traefik, проверяет Caddyfile и собирает образы `api`, `bot` и `worker` |
-| Документация Mintlify | `mint validate` и `mint broken-links --check-anchors` |
+| Web | `bun ci`, `bun run generate:api`, `git diff --exit-code`, `bun run check`, `bun --filter @omniflow/web test`, `bun run build` |
+| Сквозные тесты (Playwright) | Применяет миграции, запускает настоящий API, собирает веб-приложение, устанавливает Chromium и WebKit, прогоняет набор; при падении выкладывает отчёт как артефакт |
+| Миграции Atlas | Проверяет контрольные суммы, прогоняет все миграции на пустой базе, применяет их, применяет ещё раз, чтобы убедиться, что повтор ничего не меняет, и сверяет `database/schema.sql` (`tools/schema-snapshot.sh --check`) |
+| Compose и обратные прокси | Копирует `.env.example` в `.env`, проверяет базовый файл compose и оверлей Traefik, проверяет Caddyfile, убеждается, что данные базы переживают пересоздание контейнера (`tools/volume-drill.sh`), и собирает образы `api`, `bot` и `worker` |
+| Документация Mintlify | `mint validate`, `mint broken-links --check-anchors` и `docs/scripts/check-russian-mirror.sh` |
 | Заголовок PR в стиле Conventional | Заголовок pull request должен быть Conventional Commit |
 
 Интеграционный набор на Testcontainers в `CI` не входит: под `-race` он идёт больше двадцати минут, и

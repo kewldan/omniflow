@@ -7,8 +7,9 @@ A Remnawave subscription hands a VPN app one entry per host, and that is all a c
 with: a flat list, the same for everybody. The smart subscription turns it into something a
 customer can shape. Their app gets one group per country and a "Fastest" group that picks the
 best server on its own. The whitelist-bypass servers have no group of their own: they stand behind
-every group and take over when a mobile network only lets approved sites through. Each customer decides which countries they see at all, which ones the
-automatic choice may use, and which domains go direct, through the tunnel, or nowhere.
+every group and take over when a mobile network only lets approved sites through. Each customer
+decides which countries they see at all, which ones the automatic choice may use, and which domains
+go direct, through the tunnel, or nowhere.
 
 <Frame caption="Service rules as customers see them, each with a logo and a mode.">
   <img src="/screenshots/admin-smart-rules.png" alt="Service rules as customers see them, each with a logo and a mode." />
@@ -30,23 +31,42 @@ When an app refreshes the subscription, Omniflow asks Remnawave for it on the ap
 forwarding its User-Agent and device headers, so your response rules and the device limit apply as
 before — and rewrites what goes back:
 
-- **Xray JSON apps** (Happ, INCY, v2RayTun, Streisand, V2Box, v2rayN, FoXray, and similar) get one config
-  per group. Each group is a balancer that times its servers and picks the least loaded; when none
-  of them answers, it falls back to the whitelist-bypass servers, and then to every server. A
+- **Xray JSON apps** (Happ, INCY, v2RayTun, Streisand, V2Box, v2rayN, FoXray, and similar) get one
+  config per group. Each group is a balancer that times its servers and picks the least loaded; when
+  none of them answers, it falls back to the whitelist-bypass servers, and then to every server. A
   server counts as not answering when the check through it takes longer than five seconds: a chain
-  through a relay, or the bypass itself, needs two to three and a half from Russia.
-  In a group of several servers each subscription keeps one of them, the same on every refresh and
-  spread evenly across subscriptions, and every connection leaves through it while its check
-  answers within two seconds. Sites see one address rather than a new country on each connection;
-  when the kept server slows down or stops answering, the group's balancer takes over.
-  Every domain a rule sends direct is resolved by Yandex DNS (`77.88.8.8`), whose queries leave
-  around the tunnel too, so a Russian site gets the address it would give at home. The addresses
-  phones and browsers fetch to check for internet or a hotel login page always go direct, so a
-  slow server never makes the phone report "no internet".
+  through a relay, or the bypass itself, needs two to three and a half from Russia. In a group of
+  several servers each subscription keeps one of them, the same on every refresh and spread evenly
+  across subscriptions, and every connection leaves through it while its check answers within two
+  seconds. Sites see one address rather than a new country on each connection; when the kept server
+  slows down or stops answering, the group's balancer takes over. Every domain a rule sends direct
+  is resolved by Yandex DNS (`77.88.8.8`), whose queries leave around the tunnel too, so a Russian
+  site gets the address it would give at home. The addresses phones and browsers fetch to check for
+  internet or a hotel login page always go direct, so a slow server never makes the phone report "no
+  internet".
 - **Every other app** gets the panel's own answer, with the servers the customer hid taken out when
   it is a plain list of links.
 - An answer the module cannot rewrite — a limit or expiry notice, an encrypted or unknown format —
   reaches the app exactly as Remnawave sent it.
+
+One refresh, from the app's request to the answer it gets:
+
+```mermaid
+sequenceDiagram
+  participant App as VPN app
+  participant Omni as Omniflow
+  participant Remna as Remnawave
+  App->>Omni: Refresh the /v1/sub/ link
+  Omni->>Remna: The same request,<br/>with the app's headers
+  Remna-->>Omni: Remnawave's answer
+  alt Xray JSON app
+    Omni-->>App: A config per group,<br/>with the customer's rules
+  else Plain list of links
+    Omni-->>App: The list without<br/>the hidden servers
+  else Notice or unknown format
+    Omni-->>App: The answer unchanged
+  end
+```
 
 Hosts whose nodes are all disconnected are left out while anything else answers. Nothing about your
 hosts is copied into Omniflow; the list is read from Remnawave once a minute.
@@ -101,25 +121,27 @@ hosts is copied into Omniflow; the list is read from Remnawave once a minute.
 
 A **Make the VPN yours** card on the cabinet's home screen and on a subscription's page, **Servers
 and routing** in the desktop menu, and the same entry under **Profile → Connection** on a phone open
-the customer's own screen; from the menu, a customer with several subscriptions picks one first. The first visit opens with a three-step **How it works** card (servers, routing, save
-and refresh in the app) and the reassurance that the defaults already work; it stays closed once
-closed and comes back from **How it works** next to the title. Unsaved changes float a **Save** bar
-above the tab bar, and a save shows how to refresh the subscription in Happ, INCY, and other apps,
-since the change reaches the device only then. The screen has:
+the customer's own screen; from the menu, a customer with several subscriptions picks one first. The
+first visit opens with a three-step **How it works** card (servers, routing, save and refresh in the
+app) and the reassurance that the defaults already work; it stays closed once closed and comes back
+from **How it works** next to the title. Unsaved changes float a **Save** bar above the tab bar, and
+a save shows how to refresh the subscription in Happ, INCY, and other apps, since the change reaches
+the device only then. The screen has:
 
-- **Servers** lists their countries. **Shown** keeps a country in the subscription; **Auto** lets the
-  Fastest group use it. A country can be shown but kept out of Auto — for example, so the automatic
-  choice never lands in one country but it is still there to pick by hand. Expanding a country lists
-  its servers. The ping is measured as soon as the screen opens (**Refresh** measures again) and
-  estimates the round trip through the VPN to common sites. The browser times the way to each server's entry, which is about two round trips
-  over TCP (one for a Hysteria server); Omniflow adds the rest of the route from the same geocheck:
-  the hop from the entry node to the exit node, estimated from the distance between them (or a
-  millisecond when they share a data centre), the exit node's median round trip to common sites,
-  and a millisecond per node. It is within a few milliseconds where checked, but it is only as
-  good as the timing: with the VPN on, the timing runs through it. The whitelist bypass shows the
-  raw timing, since it is reached through a relay the panel does not list. Under each country are
-  the services Remnawave's check found: green works, amber works with limits (YouTube treating the
-  address as Russian) or on only some of the country's servers, struck out doesn't.
+- **Servers** lists their countries. **Shown** keeps a country in the subscription; **Auto** lets
+  the Fastest group use it. A country can be shown but kept out of Auto — for example, so the
+  automatic choice never lands in one country but it is still there to pick by hand. Expanding a
+  country lists its servers. The ping is measured as soon as the screen opens (**Refresh** measures
+  again) and estimates the round trip through the VPN to common sites. The browser times the way to
+  each server's entry, which is about two round trips over TCP (one for a Hysteria server); Omniflow
+  adds the rest of the route from the same geocheck: the hop from the entry node to the exit node,
+  estimated from the distance between them (or a millisecond when they share a data centre), the
+  exit node's median round trip to common sites, and a millisecond per node. It is within a few
+  milliseconds where checked, but it is only as good as the timing: with the VPN on, the timing runs
+  through it. The whitelist bypass shows the raw timing, since it is reached through a relay the
+  panel does not list. Under each country are the services Remnawave's check found: green works,
+  amber works with limits (YouTube treating the address as Russian) or on only some of the country's
+  servers, struck out doesn't.
 - **My server** pins one server: it becomes the first group in the app, falling back to the rest
   of its country and then the whitelist bypass if it stops answering. The screen tells customers
   why they might want it: one exit address means fewer captchas, fewer sign-outs and
@@ -150,7 +172,8 @@ The **Rules** tab lists the cards customers see, in the order they see them. Eac
 
 Your own rules are lists of domains, each sending them direct, through the VPN, or nowhere — a
 "Gosuslugi" card that is always on with the caption "Opens even under whitelists, no VPN needed",
-say. Five rules are built in and carry their own matchers:
+say. Five rules are built in and carry their own matchers. Until you change them, **Russian sites**
+and **AI assistants** are on by default, and the other three are off by default:
 
 - **Russian sites** — the geosite Russian category, direct. Whole zones (.ru, .su, .рф) and Russian
   IP ranges stay in the tunnel: foreign services hosted in Russia would otherwise leave directly, which
@@ -160,7 +183,8 @@ say. Five rules are built in and carry their own matchers:
   how many servers each one has. With no check on record the rule changes nothing.
 - **Torrents** — BitTorrent never goes through the VPN. Sent direct, the rule is a switch:
   on, torrents download directly at full speed; off, they are blocked, for customers who would
-  rather not show their own address to a swarm. Hidden, or set to block, torrents are blocked
+  rather not show their own address to a swarm. It starts off, so torrents are blocked until the
+  customer switches it on. Hidden, or set to block, torrents are blocked
   for everyone.
 - **Ads and trackers** — the geosite advertising category, blocked.
 - **No QUIC** — UDP 443 blocked, so browsers fall back to TCP.

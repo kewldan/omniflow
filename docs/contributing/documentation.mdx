@@ -21,11 +21,13 @@ this page, so it has its own section below.
 | `docs/index.mdx`, `docs/comparison.mdx` | The two root pages |
 | `docs/getting-started/` | Quickstart, first sale, and the environment-variable reference |
 | `docs/architecture/` | The process model, the ownership boundary, and the stack |
+| `docs/features/` | Owner guides: what each part of the product does and where to set it up |
 | `docs/customer/` | Everything a customer touches: bot, web panel, connection, notifications, privacy |
 | `docs/commerce/` | Catalogue, orders, wallet, fulfillment, gifts, campaigns, referrals |
 | `docs/integrations/` | Remnawave, payment providers, Telegram, OIDC, and the admin API |
 | `docs/operations/` | Deployment, the operator panel, observability, security, and the runbooks |
 | `docs/contributing/` | This section |
+| `docs/screenshots/` | Images the pages show |
 
 `docs.json` follows the `https://mintlify.com/docs.json` schema. Its `navigation.languages` array
 holds two entries: `en`, marked `default: true`, and `ru`. Each carries its own group names — the
@@ -88,8 +90,8 @@ similar are already in use; prefer an icon the tree already uses over a new one.
 callouts in a row: a page where everything is highlighted highlights nothing.
 
 Code blocks always carry a language (`bash`, `env`, `json`, `yaml`, `sql`, `mdx`). Mermaid diagrams
-are allowed for state machines and flows and are used on three pages today; keep them small enough
-to read without zooming.
+are allowed for state machines and flows; keep them to about 700 px wide and a dozen nodes, so they
+read without zooming.
 
 Tables are the right shape for environment variables, roles, permissions, states, providers, and any
 enumerated matrix. Keep the column set consistent with the pages that already document the same kind

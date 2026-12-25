@@ -55,9 +55,9 @@ earns — and rounded down. A programme that pays only commission is a valid pro
 
 <Steps>
   <Step title="Open the referral card">
-    Go to **Marketing → Referrals and loyalty** (`/admin/marketing?section=referrals`); the
-    referral programme is the first card. Changing it
-    needs `settings.write`, because it decides what the business pays.
+    Go to **Marketing → Referrals and loyalty** (`/admin/marketing?section=referrals`); the referral
+    programme is the first card. Changing it needs `settings.write`, because it decides what the
+    business pays.
   </Step>
   <Step title="Choose the rewards">
     Set the currency, the inviter and invitee rewards in balance or days, and the commission if you
@@ -108,8 +108,9 @@ cannot be withdrawn. The reward choice, when offered, sits in the same section. 
 the share is said to be credited to the balance and, with withdrawals on, to be withdrawable from the
 same minimum.
 
-**Settings → Marketing** can also add **🎟 I have an invite code** to a newcomer's welcome in the
-bot, so somebody who was told a code rather than sent a link can still be attributed.
+The **Marketing** section on `/admin/settings/integrations` can also add **🎟 I have an invite code**
+to a newcomer's welcome in the bot, so somebody who was told a code rather than sent a link can
+still be attributed.
 
 ## Review and reversal
 
@@ -155,6 +156,18 @@ withdrawn, inside the waiting period, or while another request is open.
   score is advice; nothing is approved or rejected automatically.
 - **Details are sealed.** The queue shows only the method; **Show details** unseals them for an
   operator with `finance.write` and writes that to the audit trail.
+
+What happens to the money at each step:
+
+```mermaid
+flowchart TD
+  ask["Customer asks for a payout"] --> held["Amount leaves the wallet<br/>and is held"]
+  held --> decide{"Operator decides"}
+  decide -->|reject| back["Amount returns<br/>to the wallet"]
+  held -->|customer cancels| back
+  decide -->|approve| pay["You pay outside Omniflow"]
+  pay --> paid["Marked paid"]
+```
 
 Deciding needs `finance.write`. A rejection needs a note to the customer, and a customer with a
 verified e-mail address is mailed each decision.
@@ -226,8 +239,9 @@ cabinet instead of the chat; see
 tags are read only from `?start=`.
 
 A customer has one inviter and one advertising campaign at most. When registration is by invitation
-(the `invite` mode under **Registration** in the installation settings), a referral link is one of
-the ways a newcomer may get in, unless referrals are excluded there. Advertising campaigns are covered on [Promotions and offers](/features/promotions-and-offers).
+(**By invitation** in the **Registration** section on `/admin/settings/integrations`), a referral
+link is one of the ways a newcomer may get in, unless referrals are excluded there. Advertising
+campaigns are covered on [Promotions and offers](/features/promotions-and-offers).
 
 ## See also
 

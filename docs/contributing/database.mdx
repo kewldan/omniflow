@@ -1,6 +1,6 @@
 ---
 title: Database changes
-description: The schema-first Atlas and sqlc workflow, how a migration is reviewed and applied, and which tables may never be rewritten
+description: The migration-first Atlas and sqlc workflow, how a migration is reviewed and applied, and which tables may never be rewritten
 ---
 
 PostgreSQL is the only durable source of truth in Omniflow. Valkey holds cache, rate limits, locks,
@@ -52,7 +52,8 @@ is a new file after it.
     export APP_DATABASE_URL=postgres://omniflow:omniflow@localhost:5432/omniflow?sslmode=disable
     make atlas-apply   # atlas migrate apply --env local
     ```
-    A migration that only compiles is unverified. Name collisions, constraint conflicts, and
+    Point the variable at a PostgreSQL 19 you can throw away: the one in `compose.yaml` publishes no
+    port on the host. A migration that only compiles is unverified. Name collisions, constraint conflicts, and
     column-order mistakes appear at apply time and nowhere else, which is why `AGENTS.md` requires
     this step before the file is committed rather than after CI reports it.
   </Step>
@@ -78,7 +79,7 @@ is a new file after it.
 </Steps>
 
 <Note>
-  `make atlas-diff` needs `atlas login`: on Atlas 1.3 the desired-state loader answers
+  `make atlas-diff` needs `atlas login`: without it the desired-state loader answers
   `extensions are available to logged-in users only`, because the schema opens with
   `CREATE EXTENSION`. Hashing, validating, and applying need no login, which is why hand-authored
   migrations are the default here.
@@ -174,10 +175,11 @@ When you add a table, decide which of these it is and write the decision into th
 A table whose mutability nobody stated becomes a table somebody edits.
 
 <Note>
-  `outbox_events` is written by three publishers — `order.paid`, `wallet.credited`, and
-  `addon.purchased` — and nothing in the repository ever sets `published_at`. The retention sweep
-  deletes only rows where `published_at IS NOT NULL`, so it removes nothing and the table grows
-  without bound. If you are adding a publisher, this is the state you are adding to.
+  `outbox_events` carries four topics: `order.paid`, `wallet.credited`, `addon.purchased`, and
+  `subscription.capacity_changed`. The worker's webhook pass runs every 15 seconds, turns new events
+  into webhook deliveries, and sets `published_at`; the retention sweep deletes only rows where it is
+  set. The pass needs `APP_DATA_ENCRYPTION_KEY` — on a worker without the key nothing is marked and
+  the table keeps growing.
 </Note>
 
 ## River's schema ships as an Atlas migration

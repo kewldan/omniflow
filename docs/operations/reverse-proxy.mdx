@@ -9,7 +9,7 @@ The proxy must provide TLS, preserve request IDs, enforce body limits, and route
 
 ## Maintained examples
 
-Both are kept working and both are validated in CI.
+CI checks that the Caddyfile is valid and that the Traefik overlay combines with the stack.
 
 | Proxy | Files |
 | --- | --- |
@@ -23,8 +23,12 @@ ACME_EMAIL=ops@example.com \
 WEB_DOMAIN=app.example.com \
 API_DOMAIN=api.example.com \
 BOT_WEBHOOK_DOMAIN=bot.example.com \
-docker compose -f compose.yaml -f deploy/proxies/traefik.compose.yaml up -d
+docker compose -f compose.release.yaml -f deploy/proxies/traefik.compose.yaml --profile web up -d
 ```
+
+<Warning>
+  Traefik does not read environment variables inside its configuration files. Replace `${ACME_EMAIL}` in `traefik.yaml` and the three `${…_DOMAIN}` placeholders in `traefik-dynamic.yaml` with your own values before the first start. The Caddyfile takes the same variables from the environment as it is.
+</Warning>
 
 The overlay also stops publishing the API and web ports on the host, since the proxy fronts them.
 
@@ -74,8 +78,13 @@ serves only `WEB_DOMAIN` works for both panels, but has nowhere to point a payme
 
 | Route | Limit | Why |
 | --- | --- | --- |
-| API | 2 MB | The application already caps JSON bodies at 1 MB; the proxy limit is the outer guard |
+| API and `/v1` on the web host | 2 MB | The application already caps JSON bodies at 1 MB; the proxy limit is the outer guard |
 | Telegram webhook | 1 MB | Telegram updates are small, and the bot caps them too |
+
+Two uploads are larger than JSON and are cut off at 2 MB:
+
+- **Support attachments** from the customer web panel, up to 5 MB each. If you accept them, raise the `/v1` limit on the web host to 6 MB: `max_size` in the `handle /v1/*` block of the Caddyfile, `maxRequestBodyBytes` (6291456) of `api-body-limit` in `traefik-dynamic.yaml`.
+- **A backup file** uploaded in the panel. Do not raise the limit for it: the API also stops reading a request after 15 seconds. Copy the file to the server and [restore it there](/operations/backup-restore#restoring-without-the-bot).
 
 ## Do not rewrite request bodies
 

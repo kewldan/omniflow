@@ -188,11 +188,16 @@ deciding its class is impossible.
 
 | Class | Kinds |
 | --- | --- |
-| Transactional | `expiry`, `traffic`, `renewal`, `grace`, `recovery`, `payment`, `fulfillment`, `support`, `incident`, `maintenance`, `announcement`, `referral`, `trial` |
+| Transactional | `expiry`, `traffic`, `renewal`, `grace`, `recovery`, `payment`, `fulfillment`, `support`, `incident`, `maintenance`, `announcement`, `referral`, `trial`, `connection`, `device`, `access`, `reminder`, `loyalty`, `server` |
 | Marketing | `news`, `marketing` |
 
 Urgent kinds are never deferred by quiet hours: `payment`, `fulfillment`,
 `support`, and `incident`. Everything else waits for the window to end.
+
+`connection`, `device`, and `access` are what the Remnawave panel reports about the
+customer's own access: a first connection, a device, a reissued link. `reminder` is a
+service reminder, `loyalty` a change of loyalty tier, and `server` a country that went
+down or came back.
 
 ### Which preference governs which kind
 
@@ -200,12 +205,13 @@ Urgent kinds are never deferred by quiet hours: `payment`, `fulfillment`,
 | --- | --- |
 | `expiry_notifications` | `expiry` |
 | `traffic_notifications` | `traffic` |
-| `renewal_notifications` | `renewal`, `grace`, `recovery`, `trial` |
+| `renewal_notifications` | `renewal`, `grace`, `recovery`, `trial`, `reminder` |
 | `news_notifications` | `news`, `announcement`, `incident`, `maintenance` |
+| `server_notifications` | `server` |
 | `marketing_enabled` | `marketing` |
-| No opt-out | `payment`, `fulfillment`, `support`, `referral` |
+| No opt-out | `payment`, `fulfillment`, `support`, `referral`, `loyalty`, `connection`, `device`, `access` |
 
-The four kinds with no opt-out carry facts a customer needs whether or not they
+The kinds with no opt-out carry facts a customer needs whether or not they
 want to hear from the business. A preference model that could silence a payment
 failure would be a way to lose access without warning.
 
@@ -217,7 +223,7 @@ failure would be a way to lose access without warning.
    next writes to or taps in the bot.
 2. The kind's preference is off — refuse, `kind_disabled`.
 3. Marketing class with no consent — refuse, `no_marketing_consent`.
-4. Marketing class already over the frequency cap — refuse, `frequency_cap`.
+4. Marketing class already at either frequency cap — refuse, `frequency_cap`.
 5. A retry-after in the future — defer until then.
 6. Not urgent and inside quiet hours — defer to the end of the window.
 7. Otherwise, allow.
@@ -244,7 +250,8 @@ hours off is expressed on both surfaces.
 | `APP_MARKETING_LONG_FREQUENCY_CAP` | `0` | A second cap over a longer window, beside the first; `0` disables it. `1` per 168 hours with `2` per 720 hours is "at most one a week and two a month" |
 | `APP_MARKETING_LONG_WINDOW_HOURS` | `720` | Length of the second window in hours — thirty days |
 
-Both are read by the bot process. The count is the number of delivery rows with
+The bot reads them for Telegram and the worker for e-mail, and both channels count against one
+allowance. The count is the number of delivery rows with
 class `marketing` and status `sent` inside the window, so a suppressed or
 deferred marketing message does not spend a customer's allowance. The bot's
 `/settings` screen shows the cap to the customer when one is configured.
@@ -286,14 +293,16 @@ clears the three final states; a `my_chat_member` block records `blocked`.
   it: a failed send is retried on the next two passes and then stops, a refusal
   Telegram calls final stops at once, a customer whose chat is known to be
   unreachable is not tried, and a notice older than seven days is not sent.
-- **Support replies bypass it too.** The reply delivery pass sends directly and
-  writes no delivery row; deduplication comes from the message's own
-  `delivered_at` instead. A support reply has no suppression record and no retry
-  accounting as a result. It would be classified urgent in any case.
-- **A customer with no Telegram identity receives no push at all.** Recipients are
-  drawn from active Telegram identities and Remnawave Telegram ids. A customer who
-  signed in only by magic link or OIDC sees replies and announcements in the web
-  panel and nothing is pushed anywhere.
+- **Support replies bypass it too.** The reply delivery pass sends directly,
+  whatever the preferences and quiet hours. Each reply leaves a `support` delivery
+  row keyed `support-message:<id>` and is given up after three failed sends. A
+  reply Telegram could not deliver, and that the customer has not read in the web
+  panel, is e-mailed to a verified address when an [e-mail
+  transport](/integrations/email) is configured.
+- **A customer with no Telegram identity receives no Telegram push.** Recipients
+  are drawn from active Telegram identities and Remnawave Telegram ids. A customer
+  who signed in only by magic link or OIDC sees announcements in the web panel;
+  what reaches them by e-mail is listed under [E-mail](/integrations/email).
 
 ## Consent is appended, never edited
 
@@ -398,9 +407,9 @@ whole sweep.
 
 ## Fortune wheel and polls
 
-As Bedolaga's wheel and polls, configured in **Marketing → Fortune wheel and
-polls** (`marketing.write`) and shown to customers on the web panel's **Invites**
-screen.
+As Bedolaga's wheel and polls, configured in **Marketing → Engagement →
+Fortune wheel and polls** (`marketing.write`) and shown to customers on the web panel's
+**Rewards** screen, `/account/bonuses`.
 
 **The wheel.** Each prize pays wallet credit, subscription days on the plan
 version you name, or nothing, and has a weight. A spin is drawn with
@@ -424,10 +433,10 @@ answered; the panel shows the counts and can close a poll early.
 
 ## Daily games
 
-Bedolaga's seven daily contests, configured in **Marketing → Daily games**
+Bedolaga's seven daily contests, configured in **Marketing → Engagement → Daily games**
 (`marketing.write`; reading needs `marketing.read`) and played in the bot —
 **🎲 Daily games** on the invitation screen, shown once a game is on — and on the
-web panel's **Invites** screen.
+web panel's **Rewards** screen.
 
 | Game | How it is decided | Chance to win |
 | --- | --- | --- |

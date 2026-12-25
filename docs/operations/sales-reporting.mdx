@@ -3,24 +3,24 @@ title: Sales and payment reporting
 description: What was sold over a period you choose, whether the money arrived, and the rules that decide which figures are ever added together
 ---
 
-`/admin/reports` answers the questions the dashboard cannot: how a quarter went,
-which plan is actually selling, how much of the money is renewals rather than new
-business, and whether the trials turn into anything.
+`/admin/reports` (**Sales** in the menu) answers the questions the dashboard
+cannot: how a quarter went, which plan is actually selling, how much of the money
+is renewals rather than new business, and whether the trials turn into anything.
 
-The dashboard's thirty-day window stays exactly where it is. A window that moves
-cannot be compared between two visits, which is the property an operations
-overview needs and the reason it was fixed in the first place. This is the screen
-where the window moves.
+The dashboard always ends now: its period is the last day, week, month, quarter, or
+year. Here the period has any start and end, so a closed month can be read again and
+gives the same figures. This page covers the **Sales** and **Payment health** tabs;
+**Subscriptions**, **Acquisition**, **Economics**, and **Usage** are in
+[Subscription and acquisition reporting](/operations/business-analytics), and
+**Channels** in [Advertising measurement](/operations/advertising-measurement).
 
 ## Three rules that decide the numbers
 
 **The period keys on when the order was paid, and that instant never moves.**
 `orders.paid_at` is written the first time an order reaches a settled state and
-never again. Before this existed, reporting keyed on `updated_at` — so recording
-a refund in March silently moved a February sale into March, and the same report
-run twice over the same closed period returned different numbers. An integration
-test now records a refund against a closed period and asserts the figures do not
-change.
+never again. Recording a refund in March therefore does not move a February sale
+into March, and the same report run twice over a closed period returns the same
+numbers.
 
 **Provider money and wallet credit are never added.** They are separate columns
 in every table on the screen. A wallet balance was already counted as revenue
@@ -88,9 +88,9 @@ sale from last month.
 ## Payment health
 
 The second tab answers a different question with the same period: not what was
-sold, but whether the money arrived. With four bundled adapters, an acquirer that
-starts refusing cards is otherwise visible as support tickets and a growing
-stuck-payment queue rather than as a number that moved.
+sold, but whether the money arrived, per payment provider. An acquirer that starts
+refusing cards is otherwise visible as support tickets and a growing stuck-payment
+queue rather than as a number that moved.
 
 **Two rates, because two things fail.**
 
@@ -130,7 +130,8 @@ worth seeing.
 
 ## The export
 
-`GET /v1/panel/reports/sales/export` takes the same four parameters and returns
+`GET /v1/panel/reports/sales/export` takes the report's four parameters — `since`,
+`until`, `timezone`, and `currency` — and returns
 one CSV with a `section` column — `operation`, `plan`, `day`, `refund`, `trial`,
 `payers`, `legacy`, `legacy_goods` — rather than separate files, because the
 breakdowns are views of one period. `payers` has a `paid` and a `returning` row;
@@ -155,7 +156,7 @@ something the reader can do knowing their own.
 
 ## Permissions
 
-Both routes need `finance.read`, the same permission the order and payment
+Every route here needs `finance.read`, the same permission the order and payment
 screens need. A sales report is money, and an installation that has decided who
 may read money has already made this decision; a permission of its own would let
 the two drift into disagreeing about the same figures.
@@ -172,7 +173,7 @@ traffic on `/admin/traffic`, see [Traffic reporting](/operations/traffic-reporti
 
 <CardGroup cols={2}>
   <Card title="Admin operations" icon="gauge" href="/operations/admin-operations">
-    The dashboard, its fixed window, and the incidents and drift beside it.
+    The dashboard, customers, finance, and the System page.
   </Card>
   <Card title="Orders and payments" icon="receipt" href="/commerce/orders-payments">
     The states an order moves through and what settles it.

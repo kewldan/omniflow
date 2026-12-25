@@ -53,9 +53,9 @@ provider.
 
 | Category | What it catches |
 | --- | --- |
-| `subscription_link` | Any `https`, `vless`, `vmess`, `trojan`, or `ss` URL with a long path |
+| `subscription_link` | Any `http`, `https`, `vless`, `vmess`, `trojan`, or `ss` address, whether or not it is one of yours |
 | `token` | Telegram bot tokens, API keys, and long opaque secrets |
-| `payment_card` | Card-shaped digit runs, spaced or not |
+| `payment_card` | Digit runs of 13 to 19 digits, spaced or not |
 | `email` | Email addresses |
 | `phone` | International phone shapes |
 | `telegram_id` | Numeric identifiers, when labelled as such |
@@ -80,7 +80,8 @@ redactor that eats normal sentences makes the feature useless.
 
 ## Seeing what would leave, before enabling anything
 
-The gateway can describe a request without making it. The preview reports the
+The gateway can describe a request without making it; no screen shows this
+preview yet. It reports the
 categories found, how many spans of each, and the size of what would be sent
 after redaction.
 

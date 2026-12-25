@@ -3,8 +3,9 @@ title: "Notifications and announcements"
 description: "How Omniflow decides whether a customer may be messaged, what a customer can turn off, and where announcements are kept"
 ---
 
-Every message Omniflow sends a customer passes through one decision function.
-It reads the notification's kind, the customer's per-kind preferences, their
+Almost every message Omniflow sends a customer passes through one decision
+function; the few that deliberately do not are
+[listed below](#what-a-customer-actually-receives). It reads the notification's kind, the customer's per-kind preferences, their
 marketing consent, their quiet window, the marketing frequency cap, and the
 health of their Telegram delivery, and it answers with one of three outcomes:
 send now, wait until a stated instant, or do not send and record why.
@@ -13,15 +14,20 @@ That function is `commerce.EvaluateDelivery`, and it refuses a kind it does not
 recognise rather than defaulting to "send". Adding a notification without
 deciding whether it is transactional or marketing is therefore impossible: the
 new kind would simply never be delivered, which is a visible failure rather than
-a silent disclosure. Delivery runs in the bot process as three loops. The
-lifecycle pass — dunning notices and every customer's lifecycle alerts — runs
-every 15 minutes, and walks **every** reachable customer in identifier order,
+a silent disclosure.
+
+Delivery runs in the bot process as three loops. The lifecycle pass — dunning
+notices, reminders, messages and tests an operator sends to one customer, and
+every customer's lifecycle alerts — runs every 15 minutes, and walks **every** reachable customer in identifier order,
 200 at a time, until the last page comes back short, so the customer whose
 identifier sorts last receives their expiry warning in the same pass as the
 first. Campaign recipients and announcements have a loop of their own: it reads
 200 of each, sends them, and reads the next batch straight away while there is
-a backlog, looking again every 30 seconds once there is none. Support replies
-have their own 30-second loop.
+a backlog, looking again every 30 seconds once there is none. Maintenance and
+server outage notices and the pinned message travel in the same loop. The third
+runs every 30 seconds with what a customer is waiting for: support replies, shop
+deliveries, gifts, events Remnawave reported, and referral, loyalty, and balance
+notices.
 
 Every message the bot sends draws from one bot-wide budget,
 `APP_TELEGRAM_DELIVERY_RATE` messages a second (25 by default; Telegram's
@@ -42,7 +48,7 @@ choice made by whoever wrote the message.
 
 | Class | Kinds |
 | --- | --- |
-| Transactional | `expiry`, `traffic`, `renewal`, `grace`, `recovery`, `payment`, `fulfillment`, `support`, `incident`, `maintenance`, `announcement`, `referral`, `trial`, `loyalty` |
+| Transactional | `expiry`, `traffic`, `renewal`, `grace`, `recovery`, `payment`, `fulfillment`, `support`, `incident`, `maintenance`, `announcement`, `referral`, `trial`, `loyalty`, `connection`, `device`, `access`, `reminder`, `server` |
 | Marketing | `news`, `marketing` |
 
 Four kinds are additionally **urgent** and are never held back by quiet hours:
@@ -67,11 +73,19 @@ message that arrives at eight the next morning.
 | Traffic warning | `traffic` | at 80% and at 100% of the traffic allowance (`APP_NOTIFY_TRAFFIC_PERCENTS`) |
 | Renewal reminder | `renewal` | 7, 3, 1, and 0 whole days before the entitlement ends — for every subscription Omniflow sold |
 | Grace notice | `grace` | while the subscription is past its end date but inside its grace period |
+| Trial ending | `trial` | once, a few hours before a trial ends; the plan sets how many |
 | Recovery offer | `recovery` | while the expired subscription is still inside the recovery window |
+| Win-back discount | `recovery` | in waves after a subscription lapses, or shortly after a trial does; see below |
 | Provisioning result | `fulfillment` | once per entitlement when provisioning succeeded, and once when it failed |
 | Support reply | `support` | when an operator answers a ticket |
 | Panel events | `connection`, `device`, `access`, `traffic` | when Remnawave reports a first connection, no connection yet, a device added or removed, a traffic reset, a re-issued link, blocked torrent traffic, or a traffic threshold — see [Remnawave webhooks](/integrations/remnawave#webhooks) |
-| Failed automatic charge | dunning | when a recurring charge is declined |
+| Failed automatic charge | `payment` | when a recurring charge is declined |
+| Balance notices | `payment` | when the wallet is credited, or is too low for the next renewal or daily charge |
+| Referral and loyalty | `referral`, `loyalty` | when an invited friend joins, a reward is earned, or a loyalty level is reached |
+| Shop delivery and gifts | `fulfillment` | when Stars or Premium are delivered, or a gift reaches its recipient |
+| Reminder | `reminder` or `marketing` | when an operator's reminder matches the customer; see below |
+| Server outage | `server` | when a country the customer uses goes down, and when it is back |
+| Maintenance | `maintenance` | when the operator announces maintenance |
 | Announcement push | the post's category | once per customer per newly published post |
 | Campaign | `marketing` | when an operator runs a campaign |
 
@@ -89,7 +103,7 @@ notice is keyed on the end date and the day count, the traffic warning on the
 threshold and the allowance — which is what stops a reminder repeating on every
 pass for a week.
 
-Two paths deliberately bypass the policy machinery:
+Some messages deliberately bypass the policy machinery:
 
 - **Support replies** are pushed by their own 30-second loop without consulting
   consent, quiet hours, or the frequency cap — a reply is something the customer
@@ -102,10 +116,13 @@ Two paths deliberately bypass the policy machinery:
   preferences and quiet hours. A customer about to lose access because a card
   was declined is not served by holding the message until morning, and there is
   no opt-out for it in the preference model.
+- **What an operator sends by hand** — a direct message to one customer, a test,
+  the pinned message — and the request to rate a support answer go out without
+  consulting preferences or quiet hours.
 
 <Warning>
-  A customer with no Telegram identity — one who signed in only with a
-  bot-delivered link or an OIDC provider — is never in the recipient set for
+  A customer with no Telegram identity — one who signed in only with an e-mail
+  link or an OIDC provider — is never in the recipient set for
   any of this. They see operator replies and announcements in the web panel when
   they open it, and none of these notices is pushed to them anywhere. There is
   no SMS sender. E-mail carries a narrower set — the sign-in link, receipts,
@@ -120,7 +137,8 @@ After a subscription lapses (end plus any grace period), the bot sends up to two
 way Bedolaga's second and third expiry waves work. By default wave 2 offers 10% for 24 hours on day 2
 and wave 3 offers 20% for 24 hours on day 5. Each wave issues a single-use personal offer backed by a
 promo code; the next purchase or renewal applies the customer's best live offer by itself, in the bot
-and on the web, and spends it. The message carries the code as a fallback. A wave is sent once per
+and on the web, and spends it. The message does not show the code; its button names the plan and the
+discounted price. A wave is sent once per
 lapsed entitlement and travels as a `recovery` message, so the customer's recovery switch and quiet
 hours govern it.
 
@@ -136,8 +154,7 @@ hours govern it.
 A trial is converted rather than renewed, so a trial that ends without a purchase gets its own offer
 instead of the expiry waves: by default two hours after the trial ends the bot sends a 20% discount on
 a first subscription, valid for 48 hours, with a button to the plans. It is a single-use personal offer
-like a wave's, applied by itself to the next purchase in the bot or on the web, and the message carries
-the code as a fallback. It is sent once per trial and only to a customer who has never paid for a
+like a wave's, applied by itself to the next purchase in the bot or on the web. It is sent once per trial and only to a customer who has never paid for a
 subscription — one who bought, on this or another subscription, has already converted. It travels as a
 `recovery` message. With the trial win-back turned off, a lapsed trial gets the expiry waves above like
 any other subscription.
@@ -186,7 +203,7 @@ as markup. Every save and deletion is audited.
 ## Setting preferences
 
 The same `bot_preferences` row backs both surfaces, so a choice made in one
-applies to the other immediately. Both write to the same four switches, the same
+applies to the other immediately. Both write to the same five switches, the same
 language field, and the same quiet window.
 
 ### In the browser
@@ -249,14 +266,14 @@ it. The web screen does not.
 | --- | --- |
 | Subscription expiry | `expiry` |
 | Traffic warnings | `traffic` |
-| Renewals and payments | `renewal`, `grace`, `recovery`, `trial` |
+| Renewals and payments | `renewal`, `grace`, `recovery`, `trial`, `reminder` |
 | Servers | `server` — a country the customer uses went down and came back ([smart subscription](/features/smart-subscription#outage-messages)) |
-| Announcements | `news`, `announcement`, `incident`, `maintenance` |
+| Announcements | `news` (which also needs marketing consent), `announcement`, `incident`, `maintenance` |
 | Offers and promotions | `marketing` |
-| No opt-out | `payment`, `fulfillment`, `support`, `referral`, `loyalty` |
+| No opt-out | `payment`, `fulfillment`, `support`, `referral`, `loyalty`, `connection`, `device`, `access` |
 
 The last row is the point of the whole model. Those kinds are consequences of
-the customer's own actions, and a preference model that let them be switched off
+the customer's own actions or facts about their access, and a preference model that let them be switched off
 would let somebody lose access quietly.
 
 A customer who has never opened a settings screen has no preferences row at all;
@@ -356,13 +373,32 @@ an entry there; adding one is an API call rather than a screen. See
 | `APP_MARKETING_LONG_FREQUENCY_CAP` | `0` | A second cap over a longer window, beside the first; `0` disables it. `1` per 168 hours with `2` per 720 hours is "at most one a week and two a month" |
 | `APP_MARKETING_LONG_WINDOW_HOURS` | `720` | Length of the second window in hours — thirty days |
 
-Both are read by the bot process. The count is taken over delivery rows with
-class `marketing` and status `sent` inside the window, so a suppressed or
-deferred message does not spend an allowance. Because `news`-category posts are
+The count is taken over delivery rows with class `marketing` and status `sent`
+inside the window, so a suppressed or deferred message does not spend an
+allowance. The cap belongs to the customer rather than to a channel: marketing
+e-mail, sent or waiting to be sent, counts too. Because `news`-category posts are
 marketing, an announcement published in that category competes for the same
 three slots a campaign does.
 
 ## The decision, in order
+
+The decision puts a message into one of these states; the checks behind it follow.
+
+```mermaid
+stateDiagram-v2
+  state "Claimed" as pending
+  state "Sent" as sent
+  state "Waiting" as deferred
+  state "Not sent, reason recorded" as suppressed
+  state "Failed" as failed
+  [*] --> pending
+  pending --> sent: Allowed
+  pending --> suppressed: Refused
+  pending --> deferred: Quiet hours or Telegram pause
+  deferred --> pending: Time has come
+  pending --> failed: Telegram error
+  failed --> pending: Fewer than 3 failures
+```
 
 `EvaluateDelivery` runs these checks in this sequence and stops at the first one
 that answers:
@@ -373,7 +409,7 @@ that answers:
 2. The per-kind preference is off → refuse, reason `kind_disabled`.
 3. The message is marketing and there is no consent → refuse, reason
    `no_marketing_consent`.
-4. The message is marketing and the cap is spent → refuse, reason
+4. The message is marketing and either cap is spent → refuse, reason
    `frequency_cap`.
 5. A Telegram flood wait is still in force → defer to that instant.
 6. The kind is not urgent and the moment falls inside quiet hours → defer to the
@@ -537,8 +573,8 @@ What each outcome means:
 | Could not be delivered | Telegram refused or was unreachable |
 
 The reasons on a held-back message point back at a control on the same page —
-`quiet_hours` at the quiet window, `no_consent` at a switch, `frequency_cap` at
-the marketing setting. That is the point of putting the two together: it turns
+`kind_disabled` at a switch, `no_marketing_consent` and `frequency_cap` at the
+marketing setting. That is the point of putting the two together: it turns
 "nothing arrived" into something the customer can change without opening a
 ticket.
 
@@ -596,8 +632,8 @@ Every test send is in the audit trail as `customer.notification.tested`.
 
 | Route | Method | Notes |
 | --- | --- | --- |
-| `/v1/account/preferences` | `GET` | The full document: language, four switches, quiet window, marketing with its evidence, contacts, suppression |
-| `/v1/account/preferences` | `PATCH` | `{locale?, notifications{expiry?,traffic?,renewal?,news?}, marketing?, quietHours?{startHour,endHour}}` — every field optional |
+| `/v1/account/preferences` | `GET` | The full document: language, five switches, quiet window, marketing with its evidence, contacts, suppression |
+| `/v1/account/preferences` | `PATCH` | `{locale?, notifications{expiry?,traffic?,renewal?,servers?,news?}, marketing?, quietHours?{startHour,endHour}}` — every field optional |
 | `/v1/account/preferences/unsubscribe` | `POST` | No body; returns the refreshed document |
 | `/v1/account/news` | `GET` | `?locale&cursor&limit` (default 20, max 50) → `{items, unreadCount, locale, nextCursor?}` |
 | `/v1/account/news/{postID}/read` | `POST` | 204; marking twice is not an error, an invisible post is 404 |

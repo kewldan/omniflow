@@ -50,7 +50,7 @@ and each one is written where the state changes, not in a caller that could be b
 | --- | --- | --- |
 | Wallet credit claimed by `draft` and `pending` orders is not available to a new one | Available balance subtracts the reservation in SQL | Two checkouts opened side by side each believing the same money is theirs |
 | The wallet is re-checked at settlement | The balance is re-read under the order lock; a shortfall becomes `wallet_unavailable` and the order does not settle | Granting an entitlement partly paid from credit that has since been spent |
-| A wallet balance never goes negative | Operator adjustments re-read the balance and refuse; credit expiry clamps the amount to what is still there | A debit or an expiry driving a customer below zero |
+| No debit but a reversed referral reward takes a wallet below zero | Operator adjustments and paid extras re-read the balance and refuse; a top-up refund is skipped; credit expiry clamps the amount to what is still there | A debit or an expiry driving a customer below zero. [The one exception](/commerce/wallet-ledger#when-a-balance-goes-negative) is deliberate |
 | A credit line is posted once, and a period's remainder is handed back once | The ledger key `order-credit:<orderID>`, the line's `credited_at IS NULL` predicate, and a partial unique index on posted `plan_remainder` lines per source entitlement; settlement re-checks that the source entitlement is still the subscription's current one | Paying the same unused days back twice, through a replayed settlement or two change orders opened side by side |
 | A credit never exceeds what was paid for what it credits | `CHECK (credit_minor <= basis_minor)` on `order_credits`, and domain arithmetic that rounds down in 128 bits | A proration handing back more than the customer spent |
 | Refund mutations serialise per intent, and pending plus succeeded refunds cannot exceed the intent | An advisory lock on the intent, and a reserve check **before** the provider is called | Two concurrent refunds each passing a check the other invalidated |
@@ -95,18 +95,14 @@ Documenting the guards without documenting their edges would be misleading.
 - **Wallet-credit expiry converges rather than applying instantly.** A balance is the plain sum of
   entries; expiry is a compensating entry written by the worker's once-a-minute `commerce_maintenance`
   pass. Until it has run, an expired credit is still spendable.
-- **The panel's refund and reconcile buttons record a decision.** They write
-  `panel.refund.issued` and `panel.payment.reconciled` and do not move money or poll a provider. The
-  refund that actually refunds is `POST /v1/admin/payments/{paymentID}/refunds`.
 - **The unique constraint on `ledger_entries` cannot deduplicate clearing rows.** It covers
   `(transaction_id, account_type, user_id, currency)`, and both clearing account types have a null
   `user_id`, which PostgreSQL treats as distinct in a unique constraint. Clearing rows rely entirely
   on their transaction being created once under its unique idempotency key — which is why every
   writer creates the transaction first and inserts entries only under it.
-- **A digital-goods delivery refund credits the quoted price**, without subtracting the promotion
-  discount, and leaves `orders.state` and `orders.refunded_minor` untouched. A customer who used a
-  promo code on a failed shop delivery is credited more than they paid, and the order still reads
-  as paid.
+- **A digital-goods delivery refund goes to the wallet, not to the order.** It credits what the
+  customer paid, the quoted price less the promotion discount, and leaves `orders.state` and
+  `orders.refunded_minor` untouched, so the order still reads as paid.
 
 ## The release-blocking list
 
@@ -116,8 +112,8 @@ A change that breaks any of these should not ship:
 2. An order satisfies `wallet + external = subtotal - discount`.
 3. Discount cannot exceed subtotal; refunded amount cannot exceed paid amount.
 4. A ledger transaction sums to zero independently for every currency.
-5. A wallet balance is derived from append-only entries, and no code path writes a movement that
-   would take one below zero.
+5. A wallet balance is derived from append-only entries, and no code path except the reversal of a
+   referral reward writes a movement that would take one below zero.
 6. Pending-order wallet reservations are subtracted from the available balance and re-checked before
    settlement.
 7. Every provider event, order mutation, refund, ledger reference, and fulfillment operation is

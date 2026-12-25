@@ -64,8 +64,9 @@ before a merge. The jobs and what each one proves are on
 point is that the gates a release depends on have already run by the time a tag
 exists:
 
-- the migration job applied every supported upgrade path against a real
-  PostgreSQL, so a released schema is one an installation can actually reach;
+- the migration job replayed every migration on an empty PostgreSQL and checked
+  that applying them again changes nothing, so the released history applies from
+  start to finish;
 - the compose job validated the shipped stack and both proxy examples against
   the committed `.env.example`, so the documented starting point still starts;
 - the docs job validated both language trees and their links.
@@ -145,10 +146,33 @@ rotate, or leak, and the signature is recorded in the public Rekor transparency
 log.
 
 The published image is then scanned again. That step is **detection, not a
-gate**: a multi-arch image cannot be scanned before `build-push-action` pushes
-it without a much more invasive two-stage build, so a finding there fails the
-workflow after the image is already at the registry. Treat that failure as a
+gate**: the scan reads the image by its digest from the registry, after the push,
+so a finding there fails the workflow when the image is already published. Treat that failure as a
 reason to publish a patch, not as a reason to assume nothing shipped.
+
+Once all the images are published, `announce.yml` posts the release to the
+project's community chat on Telegram. Do not post release notes there by hand.
+
+The order of the whole path, with the two places a release can fail:
+
+```mermaid
+flowchart TD
+  M[Merge to main] --> PR[Release pull request]
+  PR -->|merge| TAG[Tag and GitHub release]
+  TAG --> G{Source scan and CodeQL}
+  G -->|finding| STOP[Nothing is built]
+  G -->|clean| B[Build, push, and sign five images]
+  B --> S{Scan published images}
+  S -->|finding| FIX[Fix in the next patch]
+  S -->|clean| A[Announcement]
+```
+
+## Images between releases
+
+`edge.yml` builds the same five images from every commit on `main` that passes
+`CI`, tagged `sha-<commit>` with the short hash and, once all five exist, `edge`.
+They are for an installation that chooses to follow `main`. They are neither
+signed nor scanned.
 
 ## The scheduled scan is not the release gate
 

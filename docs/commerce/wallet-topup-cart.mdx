@@ -127,11 +127,11 @@ server will accept.
 
 ## Funding a wallet in Telegram
 
-**Wallet** → **Top up** offers the same presets, plus **custom** for typing an amount as an ordinary
+**Wallet** → **Top up wallet** offers the same presets, plus **Custom amount** for typing one as an ordinary
 message, then a payment method, then the order status screen. Amounts typed in the major unit are
 parsed with the same currency exponents the web panel uses.
 
-**History** lists the last ten attempts with the state each reached — the order's own state, or
+**Top-up history** lists the last ten attempts with the state each reached — the order's own state, or
 `credited` once the ledger credit is written. An attempt still pending links straight to its order,
 which is the same recovery screen a subscription purchase uses, including refresh and the
 duplicate-payment explanation.
@@ -155,9 +155,25 @@ without it.
 
 ### Automatic purchase
 
+The diagram shows what happens to a cart each time something tries to buy it:
+
+```mermaid
+flowchart TD
+    A[Top-up settled, sweep, or Buy now] --> B[Re-price the cart]
+    B --> C{Can it be bought now?}
+    C -- not on sale --> D[cart_plan_unavailable]
+    C -- maintenance --> F[cart_maintenance]
+    C -- wallet too low --> H[cart_insufficient_balance]
+    C -- yes --> I[One order under the cart's key]
+    D & F & H --> K[Cart stays saved]
+    I --> J[Cart marked purchased]
+```
+
 With automatic purchase on, the cart is charged as soon as the wallet covers it. The decision is
 evaluated in a fixed order — automatic purchase off, then expired, then maintenance, then
 insufficient balance — so the reason a customer is shown is the first one that actually applies.
+**Buy now** skips the first check: that switch says only whether the cart may be bought while the
+customer is away.
 
 Three things trigger an attempt:
 
@@ -206,17 +222,20 @@ Automatic purchase declines rather than fails, and always says why:
 | `cart_auto_purchase_off` | The customer turned automatic purchase off |
 | `cart_maintenance` | The installation is in maintenance and taking no new orders |
 
-Only the first two need the customer to act. Each failure is recorded on the cart with an
-incremented attempt count, and the cart stays saved in every case except an explicit clear.
+A plan cart can also be refused with one of the [subscription
+reasons](/commerce/subscriptions#concurrency), when the customer cannot open or change that
+subscription. `cart_plan_unavailable`, `cart_price_changed` and those reasons are recorded on the
+cart with an incremented attempt count. The others mean "not yet" and leave no trace. The cart stays
+saved until it is bought, cleared, replaced by another one, or expired.
 
 ### Using a cart in Telegram
 
 A saved plan is a Telegram feature; the web panel has no control that saves a plan. The web panel does save the other two kinds: a shop item with an operator-set price from the shop's purchase form, and a mid-period add-on from the subscription's add-ons (see below).
 
-- **Save** appears on the payment screen when the balance is short, and saves with automatic
+- **Save and top up** appears on the payment screen when the balance is short, and saves with automatic
   purchase on.
-- **Cart** shows the re-validated price, what is still missing, and the time left.
-- **Auto-purchase on/off** toggles unattended charging without discarding the cart.
+- **Saved cart** shows the re-validated price, what is still missing, and the time left.
+- **Automatic purchase on/off** toggles unattended charging without discarding the cart.
 - **Buy now** charges it immediately.
 - **Clear** discards it.
 
@@ -267,7 +286,7 @@ combination can only ever reject every amount. The full variable reference is
 [Configuration](/getting-started/configuration).
 
 <Warning>
-  `/admin/settings` shows a **Wallet top-up** card with the same fields, and saving it writes the
+  `/admin/settings/commerce` shows a **Wallet top-up** card with the same fields, and saving it writes the
   `commerce_settings` row and an audit event — but the limits the store actually enforces come from
   the environment variables above. Nothing reads `commerce_settings` back into the order path, so
   changing the numbers in the panel changes what that page displays and nothing else. Configure

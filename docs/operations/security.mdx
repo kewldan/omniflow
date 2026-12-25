@@ -14,13 +14,39 @@ control does not exist, it says so.
 
 ## The three credential surfaces
 
-The HTTP API has exactly three prefixes, and they never share middleware.
+Three kinds of credential reach the HTTP API, each on its own prefix, and the
+prefixes never share middleware.
 
 | Prefix | Credential | Gates | Scope of a compromise |
 | --- | --- | --- | --- |
-| `/v1/panel` | `__Host-omniflow_admin` session cookie (`omniflow_admin` without TLS) | security headers → session → CSRF → an RBAC permission per route | Whatever the operator's roles allow; every action is audited |
-| `/v1/admin` | `Authorization: Bearer <APP_OPERATOR_TOKEN>` | the token, and nothing else | Every endpoint on the prefix, including refunds and wallet adjustments; each mutation is audited as `operator-token`, with no person behind it |
-| `/v1/account` | `__Host-omniflow_account` session cookie (`omniflow_account` without TLS) | security headers → session → CSRF, plus recent-authentication on four routes | One customer's own account |
+| `/v1/panel` | `__Host-omniflow_admin` session cookie (`omniflow_admin` without TLS) | security headers → session → CSRF → the second-factor policy → an RBAC permission per route | Whatever the operator's roles allow; every action is audited |
+| `/v1/admin` | `Authorization: Bearer <APP_OPERATOR_TOKEN>` | the token, and nothing else | Every endpoint on the prefix open to it, including refunds and wallet adjustments; each mutation is audited as `operator-token`, with no person behind it |
+| `/v1/admin` | `Authorization: Bearer oft_…`, a [named token](/integrations/api#named-api-tokens) | the token → its own permission list | The routes on that list; every request is in the token's log and each mutation is audited as `api-token:<name>` |
+| `/v1/account` | `__Host-omniflow_account` session cookie (`omniflow_account` without TLS) | security headers → session → CSRF, plus a [recent sign-in](#step-up-authentication) on eight routes | One customer's own account |
+
+Every check in a chain has to pass before the handler runs, and the first one that
+fails answers the request:
+
+```mermaid
+flowchart TD
+  P["/v1/panel"] --> PS["Session cookie<br/>401"]
+  PS --> PC["CSRF token<br/>403"]
+  PC --> PF["Second factor,<br/>if required: 403"]
+  PF --> PP["Role permission<br/>403"]
+  A["/v1/account"] --> AS["Session cookie<br/>401"]
+  AS --> AC["CSRF token<br/>403"]
+  AC --> AR["Recent sign-in,<br/>eight routes: 401"]
+  T["/v1/admin"] --> TT["Bearer token<br/>401"]
+  TT --> TP["Permission list,<br/>named token: 403"]
+  PP --> H["Handler"]
+  AR --> H
+  TP --> H
+```
+
+A few routes sit outside the three on purpose. Payment and Remnawave webhooks prove
+themselves by the sender's signature or secret; sign-in, the plan list, the public
+server status, and the smart subscription link have to answer people without a
+session; `/v1/mcp` takes the same named tokens as `/v1/admin`.
 
 Collapsing any two of these onto one prefix would mean one silently inherits the
 other's middleware. Keeping them apart makes "a customer credential cannot reach
@@ -32,12 +58,14 @@ customer by virtue of holding a panel account, and creating one produces no
 Remnawave entitlement.
 
 <Warning>
-  `APP_OPERATOR_TOKEN` is a third operator credential with no roles and no CSRF.
+  `APP_OPERATOR_TOKEN` is an operator credential with no roles and no CSRF.
   Its mutations are audited under the actor `operator-token`, which names the
   token rather than a person. It is also a hard startup requirement for
   the API. Generate it from a cryptographic source, keep it out of the
   repository and out of chat, and rotate it by editing the environment and
-  restarting. See [Integrating with the API](/integrations/api).
+  recreating the API container. Give scripts and integrations a named token with
+  only the permissions they need instead. See
+  [Integrating with the API](/integrations/api).
 </Warning>
 
 ## Operator passwords
@@ -107,8 +135,8 @@ writes the audit row `admin.password.reset_requested` and posts a notice to the
 **Admin security** topic — at most one per account per hour — so the owner
 learns that somebody asked.
 
-There is no channel in this build that reaches one operator and nobody else: no
-email transport, and the operator Telegram group is shared. A token is therefore
+There is no channel in this build that reaches one operator and nobody else:
+email is sent to customers only, and the operator Telegram group is shared. A token is therefore
 issued only on the server, by the API binary, which prints it to the terminal
 that ran it and writes it nowhere else:
 
@@ -191,13 +219,13 @@ replayed as a fully authenticated one.
 apps. Secrets are sealed with `APP_DATA_ENCRYPTION_KEY`.
 
 <Note>
-  **Two-factor cannot be made mandatory in this build.** It is per-account and
-  voluntary. The panel's settings screen offers a `security` section with
-  `requireTotp`, `sessionIdleMinutes`, `sessionAbsoluteHours`, and
-  `allowedOrigins`; those keys are stored but nothing in the API reads them, so
-  setting them changes no behaviour. Enrolment has to be an operational
-  expectation, checked from the operator list at `/admin/operators`, which shows
-  each account's two-factor state.
+  **A second factor is optional until you require it.** Turn on **Require an
+  authenticator app** in the **Sessions and security** card at
+  `/admin/settings/brand`. From then on an operator with neither an
+  authenticator app nor a passkey can only manage their own sign-in: every other
+  panel route answers `403 second_factor_required` until they add one. A passkey
+  is enough, despite the switch's name. The operator list at `/admin/operators`
+  shows each account's two-factor state.
 </Note>
 
 ## Passkeys
@@ -317,7 +345,10 @@ logs them out over lunch simply pushes them back to the bot. The absolute
 horizon does the security work there instead of the idle one, backed by rotation
 and by re-authentication on the few actions that genuinely warrant it.
 
-Neither policy is environment-configurable. The defaults always apply.
+No environment variable changes either policy. The operator timeouts can be changed
+in the panel — **Idle timeout (minutes)** and **Absolute session length (hours)** in
+the **Sessions and security** card — and apply without a restart. The customer policy
+is fixed.
 
 ### Rotation and revocation
 
@@ -329,9 +360,10 @@ handler, so no surface can forget the check. The cookie is cleared on refusal so
 a browser stops presenting a dead session on every subsequent request.
 
 `revoked_reason` is a closed vocabulary. Operator sessions use `logout`,
-`logout_all`, `password_change`, `admin_revoked`, `expired`; customer sessions
-add `session_revoked`, `identity_unlinked`, `provider_disabled`,
-`account_suspended`, `account_deleted`.
+`logout_all`, `password_change`, `admin_revoked`, `challenge_failed`, `expired`;
+customer sessions use `logout`, `logout_all`, `expired`, `session_revoked`,
+`reauthenticated`, `identity_unlinked`, `provider_disabled`, `account_suspended`,
+`account_merged`, `account_deleted`.
 
 Both panels expose their live sessions at `/admin/security` and
 `/account/security` with the user agent, IP, and last-seen time, mark the
@@ -349,8 +381,8 @@ revocation verifies ownership by listing the caller's own sessions first.
   **Expired session rows are never purged.** Both services carry a purge routine
   and documented retention windows — 30 days for sessions and magic links, 180
   days for customer security events — but nothing calls either one. The
-  retention worker sweeps bot sessions, webhook events, support attachments,
-  outbox events, telemetry events, and drift records, and does not touch
+  retention worker sweeps bot sessions and checkouts, webhook events, support
+  attachments, outbox events, telemetry events, and drift records, and does not touch
   `admin_sessions`, `customer_sessions`, `customer_magic_links`, or
   `customer_security_events`. Those tables grow without bound. Expired sessions
   do not authenticate — validation is by deadline, not by row presence — so this
@@ -366,7 +398,7 @@ must land signed in. The CSRF token, not the cookie policy, is what actually
 defends the unsafe methods.
 
 The customer routes that **open** a session — `POST /v1/account/auth/telegram`,
-`/auth/telegram/miniapp`, and `/auth/link` — have no session token to check yet,
+`/auth/telegram/miniapp`, `/auth/link`, and the others under `/auth` — have no session token to check yet,
 so they are guarded against login CSRF by what the browser reports instead: the
 body must be `application/json` (a form cannot send it, and a cross-site fetch
 that sets it is preflighted and never approved), `Sec-Fetch-Site` must be
@@ -424,18 +456,18 @@ Go API — see [Reverse proxy](/operations/reverse-proxy).
 
 ## Step-up authentication
 
-Four customer actions require a sign-in within the last 15 minutes, or they
+These customer actions require a sign-in within the last 15 minutes, or they
 answer `401 reauthentication_required`:
 
-- unlinking a sign-in method
-- rotating a subscription access link
+- linking a sign-in method, or unlinking one
+- replacing the access link of one subscription, or of all of them at once
 - removing every device at once
+- deleting a subscription
 - requesting account deletion
 
 These are the actions a stolen but still-live cookie could otherwise use to lock
-the real owner out of their own subscription. Each is destructive, none is
-reversible from the panel, and every one is something a customer does rarely and
-deliberately. Cancelling a deletion request needs no re-authentication, because
+the real owner out of their own subscription, or to keep a way in for itself. Every
+one is something a customer does rarely and deliberately. Cancelling a deletion request needs no re-authentication, because
 cancelling only ever prevents the irreversible thing.
 
 The freshness reference is the session's **creation** time, not its last
@@ -466,8 +498,14 @@ belong:
 | `panel.settings_section` | Secrets inside an installation settings section |
 | `panel.ai_provider` | AI provider API keys |
 | `panel.mcp_server` | MCP server credentials |
+| `panel.goods_provider` | Digital-goods provider credentials |
+| `webhook_endpoint` | Signing secrets of outgoing webhooks |
+| `referral_withdrawal` | Payout details of referral withdrawals |
+| `email_outbox` | Emails waiting to be sent |
+| `guest_email`, `guest_code` | The buyer's address and the claim code of a guest purchase |
+| `self_employed_password`, `self_employed_token` | Credentials for self-employed receipts |
 
-Customer contact values are sealed with the same key. Encrypted database backups
+Customer contact values are sealed with the same key, labelled by contact kind. Encrypted database backups
 use a **separate** key, `APP_BACKUP_ENCRYPTION_KEY`, which must be stored
 outside the backup itself.
 
@@ -528,9 +566,25 @@ Limits are Valkey-backed fixed-window counters keyed
 | `admin-login-ip` | client IP | 30 | 1 minute |
 | `admin-challenge` | client IP | 15 | 1 minute |
 | `admin-reset` | client IP | 5 | 1 hour |
+| `admin-passkey` | client IP | 30 | 1 hour |
+| `admin-invitation` | client IP | 30 | 1 minute |
+| `admin-search` | operator | 60 | 1 minute |
+| `ai-provider-test` | operator | 30 | 1 hour |
+| `account_email_signin` | client IP | 10 | 1 hour |
 | `promo` | customer ID | 10 | 1 minute |
 | `account_contact` | customer ID | 10 | 1 hour |
 | `account_export` | customer ID | 3 | 1 hour |
+| `account_promo_apply` | customer ID | 20 | 1 hour |
+| `account_code_redeem` | customer ID | 10 | 1 hour |
+| `account_withdrawal` | customer ID | 10 | 1 hour |
+| `partner_apply` | customer ID | 5 | 1 hour |
+| `game_play` | customer ID | 60 | 1 hour |
+| `wheel_spin` | customer ID | 30 | 1 hour |
+| `guest_purchase` | client IP | 5 | 1 hour |
+| `client_download` | client IP | 120 | 1 hour |
+
+Support has its own budgets per customer and hour: 10 new tickets, 60 messages, and
+20 uploads. The bot limits its buttons per Telegram user the same way.
 
 Contact addition is limited because the response distinguishes "accepted" from
 "not available", which is enough to test addresses in bulk if it can be repeated
@@ -540,13 +594,14 @@ maximally sensitive to hold.
 Limits **fail closed**: if Valkey is unreachable the request is denied and a
 warning is logged, because an outage must not silently remove the protection.
 The practical consequence is that a Valkey outage blocks operator sign-in
-entirely. There is no `Retry-After` header on any `429`.
+entirely. A sign-in `429` carries no `Retry-After` header.
 
-**Customer sign-in itself is not rate limited.** The Telegram widget, the Mini
-App payload, the magic-link redemption, and both OIDC routes pass through no
-limiter. The Telegram paths are bounded by their signature checks and a
-one-minute freshness window instead, and magic links are bounded to five per
-account per hour at issue time.
+**Most customer sign-in routes are not rate limited.** The Telegram widget, the
+Mini App payload, the magic-link redemption, and both OIDC routes pass through no
+limiter. The Telegram paths are bounded by their signature checks and a freshness
+window instead — one minute for the widget, one hour for the Mini App. Asking for
+a sign-in email is limited per client IP, as above, and magic links are bounded to
+five per account or email address per hour at issue time.
 
 ## Security headers
 
@@ -677,13 +732,13 @@ them.
   at `true`.
 - Set `APP_TRUSTED_PROXIES` when the API sits behind a reverse proxy, and leave
   it empty when it does not.
-- Restrict `/metrics` at the reverse proxy; it is unauthenticated whenever
-  `APP_METRICS_ENABLED` is on.
+- Set `APP_METRICS_TOKEN` or block `/metrics` at the reverse proxy: without a
+  token the API serves it to anyone.
 - Store `APP_DATA_ENCRYPTION_KEY` and `APP_BACKUP_ENCRYPTION_KEY` outside the
   repository and outside the backups, and rotate `APP_OPERATOR_TOKEN` after any
   suspected exposure.
-- Enrol every operator in TOTP and check the state on `/admin/operators` —
-  nothing requires it.
+- Turn on **Require an authenticator app** once every operator has enrolled one or
+  added a passkey, and check the state on `/admin/operators`.
 - Grant the narrowest role that does the job. Only an owner may create an
   operator or change role grants, which is what stops a compromised
   administrator session minting itself a second account.
@@ -693,9 +748,8 @@ them.
 ## Independent security review
 
 The v1.0 release requires an independent security review, and it is an
-**external process**: it cannot be produced by changes to this repository, by
-its own tests, or by an AI assistant working on it. What the project does, and
-what an operator should expect:
+**external process**: neither changes to this repository nor its own tests can
+stand in for it. What the project does, and what an operator should expect:
 
 - **Who.** A reviewer with no commit access and no stake in the code: a
   security firm or an independent researcher engaged by the maintainers. Their

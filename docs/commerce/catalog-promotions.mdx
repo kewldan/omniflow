@@ -45,7 +45,7 @@ The call creates the plan and its first version in one serializable transaction.
 
 ### Editing a plan
 
-Open `/admin/catalog` and stay on the **Plans** tab. The table lists every plan, archived ones included, with its code, kind, current version as `v{n}`, the number of order lines that reference it, the max-per-customer cap, and a **Visible** switch.
+Open `/admin/catalog` and stay on the **Plans** tab. The table lists every plan, archived ones included, with its code, kind, current version as `v{n}`, the number of order lines that reference it, the max-per-customer cap, and the **Visible** and **Best deal** switches.
 
 Flipping **Visible** issues `PATCH /v1/panel/catalog/plans/{planID}` (`catalog.write`) carrying `visible`, `sortOrder`, and `maxConcurrentPerCustomer` together, in one transaction. They travel together so two operators editing one plan cannot each drop the other's field. The panel displays the cap but has no input for it: the current value is echoed back unchanged when the switch is flipped. Changing it means calling the endpoint directly.
 
@@ -98,7 +98,10 @@ The guarantee is doubled at the order. An order line stores `plan_version_id` **
 | Add-ons sold with this version | `addonIds` | checkboxes over the add-on catalogue, carried over from the previous version |
 | Traffic counter resets | `trafficResetStrategy` | Remnawave's `trafficLimitStrategy`: `NO_RESET` (the default), `DAY`, `WEEK`, `MONTH`, `MONTH_ROLLING` |
 | External squad | `externalSquadId` | a Remnawave external squad picked by name; empty for none |
-| Prices | `prices` | free text such as `RUB=49900, USD=599` |
+| Most traffic add-ons may add (GB) | `maxAddonTrafficBytes` | cap on add-on traffic per subscription period; empty means no cap |
+| Paid traffic reset (% of the price) | `trafficResetPriceBps` | sells a traffic-counter reset for this share of the price; empty sells none |
+| Bill daily from the balance | `dailyBilling` | needs the `day` period, a 1-day duration, and no other periods; see [Subscriptions](/commerce/subscriptions) |
+| Prices | `prices` | one row per currency, with the amount as a customer reads it, such as 499.00 |
 
 Nulls and zeroes mean different things here, and the code says so twice: an absent traffic allowance or device limit is *unlimited*, while a zero would mean a plan that permits nothing. A panel that had to guess which a zero meant would eventually advertise the wrong one, so a zero is refused instead.
 
@@ -162,7 +165,7 @@ The version editor lists every add-on that is not archived as a checkbox and sta
 
 `plan_prices` is one row per `(plan_version_id, currency)` holding an integer `amount_minor`. There is no decimal anywhere in Omniflow: money is always minor units — kopeks, cents, Stars — and a currency is validated against `^[A-Z]{3}$`.
 
-The version editor's Prices field is free text: `RUB=49900, USD=599`. Decimals are rejected outright, because "4.99" is ambiguous about which minor unit it means.
+The version editor takes one row per currency, with the amount as a customer reads it — 499.00, not 49900 — and converts it to minor units before sending. The API takes minor units only.
 
 A version may be priced in as many currencies as an operator wants, and it usually needs more than one, because the chosen payment provider fixes the order currency. The checkout shows the price beside each payment method for that reason: the same plan can cost a different number through a different provider, and hiding that until the provider's own page would be a nasty surprise.
 
@@ -178,6 +181,24 @@ A version may be priced in as many currencies as an operator wants, and it usual
 At order time, the lookup joins on the requested currency. No row means `ErrPlanUnavailable` and HTTP 404 `plan_unavailable`.
 
 `APP_DEFAULT_CURRENCY` (default `RUB`) is the settlement currency both customer surfaces browse in; use `XTR` for a Telegram-Stars-only installation. It is validated at boot. See [Configuration](/getting-started/configuration).
+
+### How a subscription order's price is put together
+
+This diagram shows the order of the steps, from the version's price to what the payment provider is asked for.
+
+```mermaid
+flowchart TD
+    A[Period price + chosen traffic] --> C[− loyalty tier %]
+    C --> D[− promo code or personal offer, on what is left]
+    D --> E[+ chosen servers with a price]
+    E --> F[+ add-ons, minus the tier's add-on discount]
+    F --> G[− unused remainder on a plan change]
+    G --> H[− wallet balance]
+    H -->|something left| J[Payment provider charges it]
+    H -->|nothing left| K[Order is paid at once]
+```
+
+Percent discounts are rounded down. A promo code or offer never touches servers and add-ons, and the loyalty tier never touches servers. The remainder is credited only when the installation prorates plan changes.
 
 ## Localisation
 
@@ -228,7 +249,7 @@ There is no retire control in the panel.
 
 ## Trials and trial abuse controls
 
-A trial is a plan with `kind = 'trial'` plus a per-version `trial_eligibility` rule. Claiming one writes a row into `trial_claims`, whose primary key is the **customer** — one trial per customer per installation, permanently, and no second trial for a second subscription.
+A trial is a plan with `kind = 'trial'` plus a per-version `trial_eligibility` rule. Claiming one writes a row into `trial_claims`, whose primary key is the **customer** — one trial per customer per installation, and no second trial for a second subscription. **Reset trial** on the customer card (`POST /v1/panel/customers/{customerID}/trial-reset`) lets one customer take it again.
 
 A free plan anyone can take repeatedly is a free VPN, so the guards are layered and each one names a different abuse:
 
@@ -249,7 +270,7 @@ The rules, as stored: `new_customer` (the default), `never_trialled`, and `any`.
 
 Eligibility is checked twice. The catalogue check is a courtesy; refusing at confirmation is the guarantee. Confirming an ineligible trial answers 422 with a `type` of `trial_` followed by the reason.
 
-The claim itself is written **inside the order's transaction** with `ON CONFLICT (user_id) DO NOTHING`. Zero rows affected rolls the whole order back and answers 409 `trial_already_used`, so a duplicate tap or a concurrent request can never mint a second trial.
+The claim itself is written **inside the order's transaction** as an upsert that takes over an existing claim only when the order behind it was cancelled or expired. Zero rows affected rolls the whole order back and answers 409 `trial_already_used`, so a duplicate tap or a concurrent request can never mint a second trial.
 
 ## The per-plan concurrency cap
 
@@ -299,8 +320,8 @@ A `promotions` row is the campaign, not the redeemable code. It carries a lowerc
 | `loyalty_tier` | Days the loyalty group named by `tier_code` is held, at most 3650 | On its own |
 | `squad_access` | Hours the squad named by `squad_id` is open, 1–720 | On its own |
 
-`percent` and `fixed` are discounts and apply on the checkout screen. The three reward kinds work the
-way Bedolaga's promo codes do: the customer enters the code under **🔑 Redeem a code** in the bot or
+`percent` and `fixed` are discounts and apply on the checkout screen. The other seven kinds are
+rewards and work the way Bedolaga's promo codes do: the customer enters the code under **🔑 Redeem a code** in the bot or
 **Promo or gift code** on the web rewards screen (`POST /v1/account/codes/redeem`), and it applies at
 once, through a zero-amount order of operation `code` so it shows in the order history.
 
@@ -332,7 +353,7 @@ Dates, eligibility, the promotion's and the code's total limits, and the per-cus
 at checkout, and the redemption, its order, and the reward commit together. A discount code entered
 there is refused and belongs at checkout; reward codes are not listed on the plan page.
 
-Percent arithmetic is `subtotal × value ÷ 10000` with integer truncation, so rounding falls in the customer's favour. A fixed discount is `min(value, subtotal)`, so it can never exceed the price; the order layer refuses a discount above the subtotal and the database enforces `discount_minor <= subtotal_minor` as well.
+Percent arithmetic is `subtotal × value ÷ 10000` with integer truncation, so the discount is rounded down and the fraction stays in the price. A fixed discount is `min(value, subtotal)`, so it can never exceed the price; the order layer refuses a discount above the subtotal and the database enforces `discount_minor <= subtotal_minor` as well.
 
 ### Eligibility
 
@@ -389,13 +410,18 @@ curl -X POST https://example.com/v1/admin/promotions \
 
 One serializable transaction creates the promotion, its plan scope rows, and its promo codes. `code` upserts, so re-posting an existing code attaches to the existing promotion.
 
-`/admin/catalog` → **Promotions** is a read-mostly table: code, the reward rendered in its own unit, a `Stacks`/`Exclusive` badge with the precedence number, redemptions used against the limit, the total discount given, and an **Active** switch. Flipping it issues `PATCH /v1/panel/catalog/promotions/{promotionID}` (`catalog.write`, 204, audit `panel.promotion.updated`, category `marketing`) re-sending every editable field.
+`/admin/catalog` → **Promotions** is a read-mostly table: code, the reward rendered in its own unit, a `Stacks`/`Exclusive` badge with the precedence number, redemptions used against the limit, the total discount given — a dash for a percent promotion, which has no currency — and an **Active** switch. Flipping it issues `PATCH /v1/panel/catalog/promotions/{promotionID}` (`catalog.write`, 204, audit `panel.promotion.updated`, category `marketing`) re-sending every editable field.
 
 `Kind` is deliberately absent from the update payload. Changing a live promotion from a percentage discount into a wallet credit would silently change what every unredeemed code is worth; a different reward is a different promotion.
 
-The service refuses `value` of zero or less, a `perCustomerLimit` below 1, and an end that is not after the start, all with 422. The database adds: `value > 0`; `percent` implies `value <= 10000`; `fixed` and `wallet_credit` imply a currency; `days` and `trial` imply `value <= 3650`, because ten years of granted days is far beyond any legitimate promotion and is the shape a mistyped value takes.
+The service refuses `value` of zero or less, a `perCustomerLimit` below 1, and an end that is not after the start, all with 422. The database adds: `value > 0`; `percent` implies `value <= 10000`; `fixed` and `wallet_credit` imply a currency; `days`, `trial`, `balance_days`, and `loyalty_tier` imply `value <= 3650`, `traffic` at most 100 000, and `squad_access` 1–720, because ten years of granted days is far beyond any legitimate promotion and is the shape a mistyped value takes.
 
-A promotion's plan scope is write-once. It is set at creation and there is no endpoint, screen, or query that reads it back or changes it afterwards.
+A promotion's plan scope is write-once. It is set at creation and there is no endpoint or screen that reads it back or changes it afterwards.
+
+<Warning>
+  A discount with no plan ticked applies to **every** plan. The hint in the
+  promotion form says the opposite; tick the plans the discount is meant for.
+</Warning>
 
 ## Promo codes
 
@@ -421,7 +447,8 @@ The plan page lists a promotion's existence but never its codes. A code is a bea
 | --- | --- |
 | `promo_invalid` | The string fails normalisation — wrong characters, shorter than 3, longer than 64 |
 | `promo_unknown` | No code row matches, or the code is inactive, or its promotion is inactive |
-| `promo_ineligible` | The promotion is scoped to goods; or scoped to plans and this is not one of them; or the customer fails the eligibility rule; or the code is outside its validity window; or a `fixed` reward is in a different currency than the order; or the code is a reward code (`wallet_credit`, `days`, `trial`), which is redeemed on its own rather than at checkout |
+| `promo_ineligible` | The promotion is scoped to goods; or scoped to plans and this is not one of them; or the customer fails the eligibility rule; or the code is outside its validity window; or a `fixed` reward is in a different currency than the order; or the period is shorter than the promotion's `minimumPeriodDays`; or the code is a reward code (any kind but `percent` and `fixed`), which is redeemed on its own rather than at checkout |
+| `promo_daily_limit` | The customer has used the allowed number of different codes in 24 hours; see [the daily limit](#daily-limit-of-distinct-codes) |
 | `promo_exhausted` | The promotion's global limit, the code's own limit, or the customer's per-customer limit is reached |
 | `promo_below_cost` | **Shop orders only**: the discount would take the price under the provider's cost, or the cost is unknown |
 
@@ -571,7 +598,7 @@ Taking an offer does not mark it redeemed. A customer who opens the catalogue an
 
 Dismissal is final, and the update predicate includes the customer, so an offer identifier from callback data — which the customer controls — cannot dismiss somebody else's offer. The bot's listing enforces the validity window in its own query rather than trusting the sweeper, so an offer never outlives its expiry on screen even if the sweeper is behind. Expiry itself is swept every five minutes by default.
 
-The offer shows the promotion's first active promo code by creation order. A promotion with no code produces an offer with no code, and there is nothing for the customer to enter.
+The offer shows the promotion's first active promo code by creation order. A promotion with no active code produces an offer with no code: there is nothing to enter, and checkout cannot apply it either.
 
 <Note>
   Checkout applies the customer's best live offer by itself when no code is
@@ -619,7 +646,7 @@ Each send is recorded in `offer_sends` and audited as `panel.offer_template.sent
 
 Two of these panel routes — the add-on save and the add-on version retire — are implemented but absent from `api/openapi.yaml`, so they do not appear in the generated client or the published API reference. See [Integrating with the API](/integrations/api) for how to authenticate against them.
 
-The panel forms all require a reason and send it as `X-Operator-Reason`, but no catalog or offer service actually checks for one. A direct API call publishes a plan version, saves an add-on, edits a promotion, or creates an offer with a null reason on the audit event.
+The version, add-on, and offer forms ask for a reason and send it as `X-Operator-Reason`. The table switches and plan settings send none, and creating a promotion records a fixed `promotion created`. Only moving subscriptions onto new squads refuses a request without a reason. A direct API call publishes a plan version, saves an add-on, edits a promotion, or creates an offer with a null reason on the audit event.
 
 ## The unauthenticated catalogue feed
 

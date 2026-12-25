@@ -26,7 +26,7 @@ carry them out.
 | Go | 1.27.5 | `go.mod` requires 1.27.5; CI and `build/go.Dockerfile` both pin 1.27.5 |
 | Bun | 1.4.5 | Declared as `packageManager` in `package.json`; used for installs and every workspace script |
 | Docker with Compose v2 | — | Runs PostgreSQL 19, Valkey 9, the migration step, and the three Go services |
-| Atlas CLI | 1.3.0 to match the compose image | Only needed to author or apply migrations outside compose |
+| Atlas CLI | 1.4.0 to match the compose image | Only needed to author or apply migrations outside compose |
 | Node | 26 or newer | Only to run a built Next.js server outside a container; Bun runs the scripts |
 
 You also need a reachable Remnawave 3.4.11 installation and its API token. The API, bot, and worker
@@ -85,7 +85,7 @@ from the same contract.
     make up
     ```
     That is `docker compose --profile web up --build`, which adds the Next.js container on port
-    3000. The customer account is at `/` and the operator panel at `/admin`. On first start the API
+    3000. The landing page is at `/`, the customer account at `/account`, and the operator panel at `/admin`. On first start the API
     writes a one-time setup token to its log; redeem it at `/admin/setup` to create the first owner
     account, as described in [Admin panel](/operations/admin-panel).
   </Step>
@@ -190,7 +190,7 @@ with JSON tags, a `Querier` interface, and empty slices instead of nil.
 Go is formatted by `gofmt` and nothing else. CI runs `gofmt -w . && git diff --exit-code`, so
 unformatted code fails as a diff rather than as a lint message.
 
-TypeScript, JavaScript, and CSS are handled entirely by Biome 2.5.7 — it is the only formatter and
+TypeScript, JavaScript, and CSS are handled entirely by Biome 2.6.8 — it is the only formatter and
 the only linter, and `AGENTS.md` forbids adding a second. `biome.json` sets two-space indentation, a
 line width of 100, double quotes, and mandatory semicolons, and excludes `.next`, `node_modules`,
 `dist`, `*.gen.*`, `test-results`, and `playwright-report`.
@@ -251,11 +251,11 @@ runs cancelled per ref.
 | Job | Gate |
 | --- | --- |
 | Go | Regenerates oapi-codegen and sqlc output, then `gofmt -w . && git diff --exit-code`, `go vet ./...`, `go test -race -coverprofile=coverage.out ./...`, `go tool govulncheck ./...` |
-| Web | `bun ci`, `bun run generate:api`, `git diff --exit-code`, `bun run check`, `bun run build` |
-| End-to-end (Playwright) | Builds, installs Chromium and WebKit, runs the suite; uploads the report as an artefact on failure |
-| Atlas migrations | `atlas migrate validate`, then per baseline: apply the baseline, upgrade to head, apply head again to prove it is a no-op |
-| Compose and reverse proxies | Copies `.env.example` to `.env`, validates the base compose file and the Traefik overlay, validates the Caddyfile, and builds the `api`, `bot`, and `worker` images |
-| Mintlify docs | `mint validate` and `mint broken-links --check-anchors` |
+| Web | `bun ci`, `bun run generate:api`, `git diff --exit-code`, `bun run check`, `bun --filter @omniflow/web test`, `bun run build` |
+| End-to-end (Playwright) | Applies the migrations, starts a real API, builds the web application, installs Chromium and WebKit, runs the suite; uploads the report as an artefact on failure |
+| Atlas migrations | Validates the checksums, replays every migration on an empty database, applies them, applies head again to prove it is a no-op, and checks that `database/schema.sql` matches (`tools/schema-snapshot.sh --check`) |
+| Compose and reverse proxies | Copies `.env.example` to `.env`, validates the base compose file and the Traefik overlay, validates the Caddyfile, checks that database data survives recreating the container (`tools/volume-drill.sh`), and builds the `api`, `bot`, and `worker` images |
+| Mintlify docs | `mint validate`, `mint broken-links --check-anchors`, and `docs/scripts/check-russian-mirror.sh` |
 | Conventional PR title | The pull request title must be a Conventional Commit |
 
 The Testcontainers integration suite is not part of `CI`: it takes over twenty minutes under

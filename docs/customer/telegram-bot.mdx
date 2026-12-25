@@ -30,9 +30,10 @@ then with the result. Re-rendering a screen that has not changed is not treated
 as an error — Telegram's "message is not modified" answer is swallowed, because
 nothing went wrong from the customer's point of view.
 
-Five things send a **new** message rather than editing: `/start` and `/menu`,
-each command that opens a screen, the Telegram Stars invoice, the confirmation
-of any free-text flow, and every push notification.
+These send a **new** message rather than editing: `/start` and `/menu`, each
+command that opens a screen, the welcome and pinned messages, the referral QR
+code, the Telegram Stars invoice, the confirmation of any free-text flow, and
+every push notification.
 
 ### Private chats only
 
@@ -40,11 +41,14 @@ of any free-text flow, and every push notification.
 when the chat is not a private one. Account screens carry subscription state,
 expiry dates, and payment amounts, and a group chat is an audience.
 
-### Nothing can be forwarded
+### Messages can be forwarded
 
-Every message the bot sends is marked protect-content and has link previews
-disabled. This applies to all messages, not only account ones, so a screenshot
-is the only way to move a screen out of the chat.
+The bot does not use Telegram's protected content, so a customer can forward a
+message, save it, and take screenshots — which is what support usually asks for.
+A screen with a subscription link on it can be forwarded too, and the link works
+for whoever receives it. The web sign-in message is the exception in
+practice: it is deleted once the link in it has been used. Link previews are off
+everywhere except the cover picture of a news post.
 
 ### Languages
 
@@ -60,19 +64,21 @@ offered codes (`RU`, `EN`, and any extra ones) to override it — the current
 choice is marked `●` and the others `○`. With a single language offered the
 switch disappears and every message is in that language.
 
-Dates always render in UTC in every language, in the form
-`02 Jan 2026, 15:04 UTC`. A missing date renders as `—`. Telegram Stars render
+Dates render in the customer's own time zone and language, with the zone named:
+`02 Jan 2026, 15:04 UTC` in English, `3 июля 2026, 18:04 МСК` in Russian. A
+customer who has not chosen a zone gets the installation's
+(`branding.timezone`). A missing date renders as `—`. Telegram Stars render
 as `⭐ 250`; every other currency uses its own minor-unit exponent and drops the
 fraction when it is zero. Russian durations use proper plural forms.
 
 ## Commands
 
-Nine commands are published to Telegram's command menu; a tenth is deliberately
-hidden.
+Twelve commands are published to Telegram's command menu; a thirteenth, `/ops`,
+is deliberately hidden.
 
 | Command | What it opens |
 | --- | --- |
-| `/start` | A new home message. Accepts one deep-link argument: `ref_<code>` records referral attribution before anything is rendered, `login` behaves exactly like `/login`, `pay_<orderID>` resumes a Telegram Stars payment begun in the browser, and `c_<code>` (or a bare code) attributes a new customer to an advertising campaign — see [Deep links](#deep-links) |
+| `/start` | A new home message. Accepts one deep-link argument — see [Deep links](#deep-links) |
 | `/menu` | The same home message |
 | `/plans` | The plan catalogue |
 | `/orders` | Order and payment history |
@@ -80,36 +86,37 @@ hidden.
 | `/settings` | Language, notifications, quiet hours |
 | `/support` | The ticket list |
 | `/login` | A one-time sign-in link for the web panel |
-| `/faq` | A link to the installation's published pages (instructions and answers) |
+| `/faq` | The published information pages, read inside Telegram — see [Rules, offer, and FAQ](#rules-offer-and-faq-inside-the-bot) |
 | `/paysupport` | Where to go with a payment problem; Telegram requires it of bots that sell for Stars |
-| `/terms` | The terms of service: `APP_TERMS_URL`, or the published pages; also required for Stars |
+| `/terms` | The terms of service: the terms link from the branding section, else `APP_TERMS_URL`, else the published pages; also required for Stars |
 | `/cancel` | Abandons whatever free-text flow is open and returns home |
 | `/ops` | Operator backup and restore. Unpublished, and silent for everybody else |
 
 Any other message beginning with `/` opens the menu rather than producing an
 error. `/cancel` exists because every free-text step — a promo code, a support
-message, a top-up amount, a subscription name, a gift note, a gift code, a shop
-recipient or promo code, an amount of Stars — is a state a customer has to be able to escape.
+message, a top-up amount, a subscription name, a traffic volume, a gift's
+recipient or note, a gift or invite code, a shop recipient or promo code, an
+amount of Stars — is a state a customer has to be able to escape.
 Tapping **any** button while such a step is open escapes it too: the prompt's
 own `Cancel`, a menu entry, a push notification's button. A customer who walks
 away from a prompt and later types "500" gets the menu, not a top-up method
 screen. The state would otherwise have lived for thirty minutes.
 
-<Note>
-  The Russian command list published to Telegram omits `/login`, so a
-  Russian-locale client sees eight entries where an English one sees nine. The
-  command itself works in both languages.
-</Note>
+
 
 ### Deep links
 
 A `t.me/<bot>?start=<payload>` link opens the chat and sends `/start <payload>`.
-Three payloads are understood; anything else opens the menu.
+These payloads are understood; anything else opens the menu.
 
 | Payload | What happens |
 | --- | --- |
 | `ref_<code>` | Referral attribution is recorded, then the home screen is sent. See [Referrals](#referrals) |
-| `login` | Exactly what `/login` does: a one-time web sign-in link is minted and sent. The web sign-in page's "Sign in through the bot" button points here |
+| `login` | Exactly what `/login` does: a one-time web sign-in link is minted and sent. The web sign-in page's **Sign in with Telegram** button points here |
+| `c_<code>`, or a bare code | A new customer is credited to an advertising campaign |
+| `coupon_<code>` | The code is redeemed, as `🔑 Redeem a code` on the gift screen does |
+| `utm_<source>__<medium>__<campaign>`, `yclid_<id>`, `gclid_<id>` | The advertising tags are stored with a new customer. The first ones win; the medium and campaign may be left out |
+| `ref<code>` with no underscore | An invite link of the previous bot: credited to the inviter when the code is known, and otherwise tried as a campaign code |
 | `pay_<orderID>` | For your own order that is still open, priced in Telegram Stars, with an amount left to pay and no payment settled against it, the Stars invoice is sent into the chat and the order screen follows. In any other state only the order screen is shown. The web panel sends you here for a Stars payment started in the browser, because only the bot can send an invoice |
 
 The order identifier has to be a well-formed UUID, and an order that is not yours
@@ -153,6 +160,25 @@ link, and never guesses — every alternative to an exact ID match is a way to
 claim somebody else's subscription. Linking an existing Remnawave account is an
 operator action.
 
+### What the operator can put in front of the menu
+
+The marketing section of the installation settings adds three things to
+`/start`, all off until they are filled in:
+
+- **A welcome.** A text for a customer's first `/start`, where `{name}` and
+  `{service}` are filled in, and a picture or video sent on every `/start`. A button for
+  entering a friend's invite code can come with it, for people who were told
+  a code and not sent a link.
+- **Terms to accept.** Until the customer presses the accept button, every
+  menu, command, and button answers with the documents to read. `/terms`,
+  `/paysupport`, `/faq`, `/support`, `/login`, and `/cancel` keep working, and
+  a referral or campaign link is credited before the gate appears.
+- **Tips.** One line picked at random and shown as `💡` under the menu.
+
+A pinned message can also be shown on `/start`. The fields are described in
+[Shaping the bot](/features/telegram-bot-and-web#shaping-the-bot) and
+[Terms acceptance](/features/telegram-bot-and-web#terms-acceptance).
+
 ## The main menu
 
 The home screen shows the account status, a traffic bar, the expiry date, and —
@@ -175,11 +201,19 @@ unconfigured screen teaches customers the bot is unreliable.
 | 3 | `🧾 My orders` and `👛 Wallet` | Always |
 | 4 | `➕ Top up wallet`, `🛍 Saved cart` | Top-up is enabled; an open plan cart exists |
 | 5 | `⭐ Buy Stars` | A custom-amount Telegram Stars product is on sale. It opens the Stars flow: recipient, amount, confirmation — see [Gifts and digital goods](/commerce/gifts-and-goods) |
-| 5 | `🛍 Shop`, `🎁 Gifts` | At least one product is published; gifts always |
+| 5 | Steam top-up | A Steam top-up product is on sale and its provider's key is configured |
+| 5 | `🛍 Shop`, `🎁 Gifts` | At least one Telegram Premium or Stars product is published; gifts always |
 | 6 | `✨ Your offer` | At least one personal offer is active |
 | 7 | `💬 Support` and `📰 News` | Always, each with `· N new` only when unread |
-| 8 | `🎁 Invite` and `⚙️ Settings` | Always |
-| 9 | `🔄 Refresh` | Always |
+| 8 | `📄 Rules and FAQ` | Always |
+| 9 | `🎁 Invite` and `⚙️ Settings` | Always |
+| 10 | `🔄 Refresh` | Always |
+
+This is the default order. An operator can rearrange the rows, hide entries,
+colour the buttons, and add buttons of their own, including one that opens the
+web panel as a Mini App. `♻️ Restore subscription` always stays first and
+`🔄 Refresh` last. See
+[Shaping the bot](/features/telegram-bot-and-web#shaping-the-bot).
 
 <Note>
   A customer whose Remnawave user has not been provisioned yet cannot reach the
@@ -211,6 +245,10 @@ told what it costs before they confirm. `🔐 Rotate private link` shows:
 > The current link will stop working immediately. You will need to re-add the
 > subscription on your devices.
 
+An operator can turn re-issuing off, or set a least time between two re-issues
+of one subscription; the bot then says so and, for the pause, when to come back
+— see [Re-issuing the link](/operations/connection-catalogue#re-issuing-the-link).
+
 Confirming revokes the link in Remnawave and re-renders the subscription screen
 with the new one. From the per-subscription screen, rotation returns the
 **connect** screen instead, so the new link can be added straight away. Rotation
@@ -224,12 +262,24 @@ Linux — and each platform leads to a three-step guide: install the recommended
 app, tap the add-profile button, confirm, connect. Every guide ends with "Never
 share your subscription link."
 
-Each documented client is offered as a **copy-text** button carrying its import
-deep link, not as a URL button. Telegram inline buttons accept only `http`,
-`https`, and `tg` URLs, and a desktop browser may have no handler registered for
-`happ://` at all — so a deep link that is copied works everywhere a button would
-not. Below them sit `📋 Copy link` with the raw subscription URL and
-`🔗 Open subscription` as a real URL button.
+Each documented client gets a `📲 Add to <app>` button that imports the
+subscription in one tap. Telegram inline buttons accept only `http`, `https`,
+and `tg` URLs, so the button opens the installation's own `/open` page, which
+hands the browser over to the application; the link travels in the URL fragment
+and never reaches the server. Without an `https` `APP_PUBLIC_URL` there is no
+such page, and the same button copies the import link instead.
+
+Next to it are the client's downloads: `⬇️` buttons for the vendor's address and
+for installers the installation serves itself, `🛍` for store pages. Below sit
+`📋 Copy link` with the raw subscription URL, `🔗 Open subscription`, and a `🪞`
+button per configured mirror. An operator who hides the raw link leaves only the
+import buttons.
+
+`🚀 Connect` can also skip the picker. With `APP_CONNECT_BUTTON_MODE` set to
+`miniapp`, `link`, or `happ` it leads straight to the web panel, the
+subscription page, or a one-tap import into Happ, and
+`📖 All apps and instructions` opens the picker. See
+[How the link is handed over](/operations/connection-catalogue#how-the-link-is-handed-over).
 
 The client list is shared with the web panel, so the two surfaces cannot
 recommend different apps. When there is no subscription link yet, the screen says
@@ -239,7 +289,7 @@ the link appears once access is active and offers no copy buttons at all. See
 ## Devices
 
 `📱 Devices` shows `In use: <total> / <limit or ∞>`, then one row per device as
-`• <model or platform> · <last seen date>`, then:
+`• <model or platform> · <last seen, date and time>`, then:
 
 > For your privacy, the bot never displays HWIDs or IP addresses.
 
@@ -272,6 +322,13 @@ one gives plan name, phase, valid-until, and — once provisioned — `🚀 Conn
 `📱 Devices`, `🔄 Rotate link`, alongside `♻️ Renew`, `🧩 Add-ons` where the plan
 offers any, `♻️ Auto-renew`, and `✏️ Rename`.
 
+Some buttons depend on what the plan sells: `🔄 Reset traffic · <price>`,
+`📶 Traffic package`, `📱 Fewer devices`, and `🌍 Server add-ons` give capacity
+or take it back mid-period — see
+[Add-ons and the configurator](/commerce/addons-configurator). A plan billed by
+the day has `⏸ Pause`, which stops the charges and switches access off, and
+`▶️ Resume`.
+
 A subscription's `📱 Devices` screen works like the one above, and every one of
 its buttons — each removal, its confirmation, refresh, and back — names that
 subscription, so a removal acts on that subscription's own VPN user. They used
@@ -280,8 +337,8 @@ VPN user, and a customer with two subscriptions removed a device from the wrong
 one.
 
 Phase badges are `No subscription`, `⚙️ Activating`, `🟢 Active`,
-`🟡 Expiring soon`, `🟠 Grace period`, `🟠 Limit reached`, `⚪️ Disabled`,
-`🔴 Expired`, and `⚠️ Activation unfinished`.
+`🟡 Expiring soon`, `🟠 Grace period`, `🟠 Limit reached`, `⏸ Paused`,
+`⚪️ Disabled`, `🔴 Expired`, and `⚠️ Activation unfinished`.
 
 `✏️ Rename` opens a free-text step: send a new name of 1 to 40 ordinary
 characters. Anything longer, or containing control characters, is refused with
@@ -303,11 +360,28 @@ A lapsed subscription is revived, not duplicated. Where concurrency is enabled,
 `🛒 Buy` on a plan the customer already holds on an expired subscription opens
 a renewal of that subscription rather than a new slot beside it — otherwise
 every expiry would mint a new subscription, a new Remnawave user, and a new
-link, until the account hit its limit and could buy nothing. Only
-`➕ Add a subscription` opens a new slot: the catalogue it shows carries that
+link, until the account hit its limit and could buy nothing. Buying a different
+plan fills the lapsed subscription for the same reason: the apps already hold
+its link. Only `➕ Add a subscription` always opens a new slot: the catalogue it shows carries that
 intent through to the checkout, and its plan pages offer `🛒 Buy` alone.
 
 ## Buying a plan
+
+The diagram shows the path from a plan to working access. The period and
+location steps appear only when the plan offers a choice.
+
+```mermaid
+flowchart TD
+  plan["Open a plan, choose the period,<br/>locations, and payment method"] --> summary[Summary: promo code, wallet, add-ons]
+  summary -->|Save and top up| cart[Saved cart]
+  summary -->|Pay| gate{Channels joined?}
+  gate -->|No| join[Join, then press again]
+  join --> gate
+  gate -->|Yes| order{Wallet covers it all?}
+  order -->|No| pay[Payment page or Stars invoice]
+  order -->|Yes| ready[Worker sets up access]
+  pay --> ready
+```
 
 <Steps>
   <Step title="Open the catalogue">
@@ -320,7 +394,8 @@ intent through to the checkout, and its plan pages offer `🛒 Buy` alone.
     A plan with no price in the settlement currency, or no text for the chosen
     language, is omitted entirely rather than shown as unavailable. When nothing
     remains, the empty state names the currency: "No plans are available in USD
-    right now."
+    right now." A plan the operator highlighted is marked as the best deal, and a
+    customer in a loyalty group sees the plans that group may buy.
   </Step>
   <Step title="Read the plan">
     The detail screen adds the description, the upgrade, downgrade, and
@@ -346,6 +421,11 @@ intent through to the checkout, and its plan pages offer `🛒 Buy` alone.
     account is not eligible for shows the reason — already used, a
     subscription is active, the account is too new, and so on — and no button.
   </Step>
+  <Step title="Choose the period, if the plan sells several">
+    `🗓 For how long?` lists the plan's own period and the further ones it sells,
+    each with its price; the one the operator highlighted is marked
+    `🔥 best price`. The summary keeps a `🗓 Change the period` button.
+  </Step>
   <Step title="Choose locations, if the plan offers them">
     A plan whose version exposes selectable squads asks before it asks for money;
     a required selection collected after payment is a refund. Each squad is a
@@ -356,9 +436,10 @@ intent through to the checkout, and its plan pages offer `🛒 Buy` alone.
   </Step>
   <Step title="Choose a payment method">
     Only configured adapters that can actually settle this plan's currency are
-    listed, each labelled with the price it would charge:
-    `⭐ Telegram Stars`, `🪙 CryptoBot`, `🏦 YooKassa`, `🧾 Manual payment`.
-    Offering one that cannot settle would move the failure past the point of
+    listed, each labelled with the price it would charge — for example
+    `⭐ Telegram Stars`, `🪙 CryptoBot`, `🏦 YooKassa`, `🧾 Manual payment`. The
+    operator can rename a method, and one with several ways to pay opens a list
+    of them. Offering one that cannot settle would move the failure past the point of
     commitment. If none can, the screen says so and points at support.
 
     Choosing the method is also what fixes the order currency, which is why it
@@ -371,8 +452,10 @@ intent through to the checkout, and its plan pages offer `🛒 Buy` alone.
     reads `Total due: 0 — the wallet covers this order in full.`
 
     Controls: `💳 Pay`, the promo row, `👛 Use wallet` when there is any balance,
-    `🧩 Add-ons` when the plan has any, `🛍 Save and top up` when an external
-    amount remains, `💱 Change method`, and `Cancel`.
+    `🧩 Add-ons` when the plan has any, `📶 Change traffic` when the plan sells
+    other volumes, `🛍 Save and top up` when an external amount remains,
+    `💱 Change method`, and `Cancel`. A loyalty discount and the credit for time
+    left on the plan being replaced have lines of their own.
 
     `💱 Change method` reopens the method list for **this** checkout and its
     `‹ Back` returns to the summary. The promo code, add-ons, wallet toggle,
@@ -411,7 +494,9 @@ where it comes from: the wallet when the balance covers it — in which case
 `✅ Confirm` applies the add-on at once — or the wallet for what it can cover
 and a payment method you choose next for the rest. That method screen is the
 same one every order with an amount left to pay gets, listing every configured
-method that can settle the currency, priced at what is owed. See
+method that can settle the currency, priced at what is owed. When the balance is
+short, `🛍 Buy after a top-up` saves the add-on and applies it once the wallet
+covers it. See
 [Add-ons and the configurator](/commerce/addons-configurator).
 
 ### The channel gate
@@ -453,8 +538,8 @@ provider, or `⭐ Pay in Telegram` for Stars.
 
 Telegram Stars settle in the chat: `⭐ Pay in Telegram` sends a real invoice, and
 Telegram then asks the bot a pre-checkout question. The bot approves only when
-the order belongs to this customer, the currency matches, the amount matches to
-the minor unit, and the order is still open — otherwise it answers "This order is
+the order belongs to this customer, the amount in Stars is exactly the one
+quoted for it, and the order is still open — otherwise it answers "This order is
 no longer active. Please start again."
 
 Refusals at confirmation each get their own screen: maintenance, a rejected
@@ -558,7 +643,9 @@ refuses negatives. Then a payment method is chosen, the order screen appears, an
 the credit lands when the payment settles. `📜 Top-up history` lists the last ten
 with their states and reopens a pending one. Over- and underpayment are resolved
 in the ledger: Omniflow credits exactly what the provider settled. See
-[Wallet top-up and cart](/commerce/wallet-topup-cart).
+[Wallet top-up and cart](/commerce/wallet-topup-cart). With support top-ups on,
+`💬 Top up through support` opens the support contact for a customer no payment
+method suits.
 
 ## The saved cart
 
@@ -646,19 +733,27 @@ offers for digital goods.
 
 `🎁 Gifts` lists the gifts you have sent, each as the last four characters of its
 code with the kind and status beside them, capped at ten. It offers
-`🎁 Gift a subscription`, `👛 Gift wallet credit`, and `🔑 Redeem a gift`. The
+`🎁 Gift a subscription`, `👛 Gift wallet credit`, and `🔑 Redeem a code`. The
 recipient does not need an Omniflow account beforehand.
 
 Gifting a subscription uses the ordinary plan catalogue rather than a separate
 gift catalogue, because two price lists can disagree. Gifting credit uses the
 operator's configured top-up amounts; with none configured the screen says so and
-points at support. Either way the bot then asks for a short note of up to 200
-characters. The note is optional: `🎁 Give without a note` under the prompt buys
+points at support.
+
+The bot then asks **who the gift is for**: a Telegram `@username`, an e-mail
+address, or `🎟 Just a code`. A named recipient gets the gift by itself once it is
+paid — in the bot when they are a customer here, otherwise by e-mail — and the
+sender is told. A `@username` the bot has never heard from waits for that
+person's first message, until the gift expires. E-mail needs
+`APP_DATA_ENCRYPTION_KEY` in the bot; without it only `@username` is offered.
+
+Next comes a short note of up to 200 characters. The note is optional: `🎁 Give without a note` under the prompt buys
 the gift straight away, and sending a lone `-` does the same. A longer note is
 refused with "The note is longer than 200 characters", and the prompt stays open
 under the same gift, so the shortened note completes it.
 
-The claim code is then shown **once**:
+The claim code is then shown **once**, whether or not a recipient was named:
 
 > The code is shown once and not stored — save it and pass it on yourself.
 
@@ -672,13 +767,14 @@ for thirty days, so the sender's money is not held against an outcome
 indefinitely.
 
 Each gift flow is one gift. The flow is given its own idempotency key when the
-note is asked for, so a note Telegram delivers twice lands on the same order —
+recipient is asked for, so a note Telegram delivers twice lands on the same order —
 and a second gift of the same plan to somebody else is a second order, not a
 replay of the first. Should a replay ever reach the screen, it says "This gift
 already exists", names the code's last characters, and links to the order; it
 never renders an empty code.
 
-`🔑 Redeem a gift` takes the code and answers either "`<amount>` was added to
+`🔑 Redeem a code` takes a gift code or a promo code that gives a reward. For a
+gift it answers either "`<amount>` was added to
 your wallet" or "Your subscription is being activated — this takes under a
 minute."
 
@@ -697,18 +793,22 @@ five are listed, each with a countdown in whole days — "Expired", "Last day", 
 as information. Opening one shows its terms and its promo code, plus "The offer
 can be used once. Enter the promo code at checkout."
 
-The code is shown rather than applied silently, so the customer can see what is
-being taken off and the checkout stays the single place a discount is computed.
-Opening an offer does not consume it: a customer who opens the catalogue and
-changes their mind has not used anything. `Not interested` dismisses an offer
+The code is a fallback: the checkout applies the customer's best live offer by
+itself, and the summary shows what is taken off. Opening an offer activates it: a
+timed one starts its clock, and one with a balance bonus credits it, once. It
+does not consume the discount: a customer who opens the catalogue and changes
+their mind has not used anything. `Not interested` dismisses an offer
 permanently.
 
 ## Support
 
 `/support` or `💬 Support` lists up to ten conversations as
-`• <subject> · <status> · <date> · N new`, with `✍️ New request`, an optional
+`• <subject> · <status> · <date> · N new`, with `✍️ New request`,
+`💳 Payment problem` (goes to its own queue), `🔥 Urgent` (raises the priority), an optional
 direct-contact button when the operator configured a support URL, `🔄 Refresh`,
-and `‹ Back`. The subject is the first line of the first message, truncated.
+and `‹ Back`. The subject is the first line of the first message, truncated. An
+operator can replace tickets with a direct contact, and can close support to one
+customer; that customer reads "Support is not available for your account."
 
 Composing shows the rules before the message is written:
 
@@ -724,11 +824,11 @@ dropped. A message with an attachment and no text is stored with the body
 neither is refused.
 
 <Note>
-  Omniflow never downloads or stores the file. Only Telegram's file reference and
-  safe metadata — kind, filename, MIME type, size — are kept, and those
-  references are purged after 90 days. A file uploaded through the web panel is
-  held by the installation instead, which is why that surface needs a writable
-  directory and the bot does not.
+  The bot records Telegram's file reference and safe metadata: kind, filename,
+  MIME type, size. With S3-compatible storage configured (`APP_S3_ENDPOINT`), it
+  also copies the file there within about half a minute, so the operator desk and
+  the web panel can open it. Without that storage the file stays in Telegram.
+  References and copies are purged after 90 days.
 </Note>
 
 A thread shows the subject, status, last update, and up to twenty messages
@@ -781,33 +881,38 @@ from the right thread.
 An operator reply arrives as a push message titled `🛟 Support reply` with the
 subject and body and an `💬 Open request` button. The unread counter is raised
 only after Telegram accepted the message, so a retried delivery cannot
-double-count. See [Support desk](/operations/support-desk).
+double-count. A change to the request itself arrives as `⚙️ Request updated`, and
+once a request is resolved the bot asks for a rating from 1 to 5. See
+[Support desk](/operations/support-desk).
 
 ## News
 
 `📰 News` is a read-tracked inbox of operator posts, categorised as `📰 News`,
-`📢 Announcement`, `🚨 Incident`, or `🛠 Maintenance`. An announcement pushed into
+`📢 Announcement`, `🚨 Incident`, or `🛠 Maintenance`, or under a category the
+operator named. An announcement pushed into
 the chat and then lost in scrollback cannot be re-read; the inbox makes it
 durable, and its read state drives the menu badge.
 
 Up to ten posts are listed newest first, each as `🔵 <title>` with its category
-and date. Opening one marks it read. A newly published post also arrives as a
-push message with a `📰 Read` button, at most once per customer. A post that was
+and date; a featured one is marked `📌`. Opening one marks it read. A newly
+published post also arrives as a push message with its whole text and cover
+picture, at most once per customer. A post that was
 withdrawn, expired, or has no text in the customer's language is invisible, and
 opening one from an old button answers "That post is no longer available."
 
 ## Settings and notifications
 
 `/settings` holds every communication control a customer owns: the language
-switch, five per-kind notification toggles, marketing consent, quiet hours, and a
-shortcut to auto-renew. `✅` means on, `☑️` means off.
+switch, five notification toggles, marketing consent, quiet hours with the time
+zone, and a shortcut to auto-renew. `✅` means on, `☑️` means off.
 
 | Toggle | Default | Covers |
 | --- | --- | --- |
-| Subscription expiry | on | Remnawave expiry warnings at 7, 3, 1, and 0 days |
+| Subscription expiry | on | Expiry warnings for a subscription not bought through Omniflow, at 7, 3, 1, and 0 days |
 | Traffic limit | on | Crossing 80% and 100% of the allowance |
-| Renewal reminders | on | Entitlement renewal, grace, and recovery notices |
-| Service news | on | Published news posts |
+| Renewal reminders | on | Renewal, grace, trial-ending, and recovery notices, and win-back offers |
+| Service news | on | Announcements, incidents, maintenance, and news |
+| Server outages | on | A country the customer uses went down, and is back |
 | Marketing messages | **off** | Campaigns, and service news |
 
 The switches are per kind so that turning off traffic warnings does not also turn
@@ -816,9 +921,10 @@ change appends an immutable consent record naming the purpose, the policy
 version, and the fact that it came from the bot.
 
 <Warning>
-  Service news is classified as marketing. A customer with `Service news` on and
-  `Marketing messages` off receives no news posts. Announcement, incident, and
-  maintenance posts are transactional and arrive regardless.
+  Posts in the `news` category are classified as marketing. A customer with
+  `Service news` on and `Marketing messages` off does not receive them.
+  Announcement, incident, and maintenance posts are transactional and need only
+  the `Service news` switch.
 </Warning>
 
 **Quiet hours** offers three choices only — `22:00–08:00`, `23:00–09:00`, and
@@ -888,6 +994,10 @@ is the default, and its status, under the notice:
 > We store only a reference issued by the payment provider — no card number and
 > no expiry date are kept.
 
+Turning auto-renew on also asks for the period to renew for: the one last bought,
+or another the plan sells. Turning it off asks why, and the question can be
+skipped.
+
 Removing the last method promotes nothing, falls the funding source back to the
 wallet, and suspends auto-renew while keeping the consent record. Turning
 auto-renew off clears the plan, provider, currency, and consent but deliberately
@@ -897,8 +1007,12 @@ the same as asking for a card to be forgotten. See
 
 ## Referrals
 
-`🎁 Invite` shows your referral code, the number of people invited, and the
-sentence "Rewards are configured by the service administrator." `📨 Share invite`
+`🎁 Invite` shows your referral code, what each side gets, the numbers of people
+invited and qualified, what you have earned, and, where there is a cap, how many
+rewarded invitations are left. `📜 Reward history` lists the rewards. The partner
+programme and the daily games have buttons here while the operator runs them.
+
+`📨 Share`
 opens Telegram's share sheet with a `t.me/<bot>?start=ref_<code>` link, and the
 second button copies the full link rather than the bare code. `📷 QR code` sends
 the same link as a QR code photo, with the link in the caption; the code is drawn
@@ -916,10 +1030,10 @@ startup, the share, copy, and QR buttons are omitted rather than pointing at a l
 that cannot work.
 
 <Note>
-  The bot's referral screen shows the code and the invited count only. Qualified
-  counts, earned rewards, remaining reward slots, and the programme's terms are
-  on the [web panel](/customer/web-panel). **Loyalty tiers are not in the bot at
-  all** — there is no loyalty screen, badge, or command. See
+  Loyalty has no screen of its own in the bot. The tier's discount is a line on
+  the checkout summary, and a change of tier arrives as a message; the ladder and
+  the progress towards the next tier are on the
+  [web panel](/customer/web-panel). See
   [Referrals and loyalty](/commerce/referrals-loyalty).
 </Note>
 
@@ -982,7 +1096,8 @@ top-up, add-on, gift, or shop purchase shows:
 > 🛠 Maintenance — Purchases and activation are paused. Orders you already paid
 > for and active subscriptions are untouched, and your access keeps working.
 
-with the expected return time when the operator supplied one, `🔄 Try again`, and
+or the operator's own notice in place of that text, with the expected return
+time when the operator supplied one, `🔄 Try again`, and
 `💬 Support`. The notice appears at the entry point rather than at the payment
 step, so a customer is told before they choose anything. Browsing is never
 blocked: order history, support, news, wallet, and existing access all keep
@@ -1000,14 +1115,14 @@ again."
 | --- | --- | --- |
 | Navigation | 40 | Every button press |
 | Messages | 20 | Every text message and `/start` |
-| Checkout | 6 | `💳 Pay`, and the free-text top-up amount |
+| Checkout | 6 | `💳 Pay`, choosing a method for an order, and the free-text top-up amount |
 | Promo codes | 5 | Promo-code entry |
-| Gift claims | 5 | Gift redemption |
+| Gift claims | 5 | Redeeming a code, and a typed invite code |
 | Web sign-in | 40 | `/login` |
 
-A rate-limiter outage fails **closed** for money-moving actions and **open** for
-navigation, so an infrastructure incident degrades browsing instead of allowing
-unbounded checkout attempts.
+A rate-limiter outage fails **open** for navigation and **closed** for every other
+scope, so an infrastructure incident leaves the buttons working instead of
+allowing unbounded checkout attempts.
 
 Separately, every consequential button — paying, cancelling an order, choosing a
 provider, toggling the wallet, sending a Stars invoice, deleting devices,
@@ -1034,7 +1149,7 @@ ten minutes reaches the same order even if a duplicate got past the claim.
 | Answer in a group or channel | Account screens carry subscription state, and a group is an audience |
 | Let a customer link their own Remnawave account | Matching is by exact Telegram ID; anything else is a way to claim somebody else's subscription |
 | Show a HWID, IP address, token, or secret — on screen, in callback data, or in a log | A hardware ID identifies a person's machine |
-| Store the bytes of a support attachment | Only Telegram's file reference and safe metadata are kept |
+
 | Accept a video, round video note, animation, or sticker | The accepted set is photos, documents, voice messages, and audio |
 | Tell a gift claimant why a code failed | The difference between failures tells an attacker which codes exist |
 | Recover a lost gift code | Only the SHA-256 is stored — the deliberate trade |
@@ -1048,13 +1163,14 @@ ten minutes reaches the same order even if a duplicate got past the claim.
 | Hold a payment, activation, support, or incident message for quiet hours | The customer is mid-transaction or actively affected |
 | Keep retrying a blocked or deleted Telegram account | Wasted retries and a permanently failing queue |
 | Confirm that `/ops` exists to anyone who is not an operator | Silence, not an error message |
-| Send the web sign-in link as a button | The in-app browser has a different cookie jar |
+
 | Write to Remnawave storage or manage Xray | Remnawave stays authoritative for the VPN user |
 
 ## /ops — the one operator command
 
-Telegram carries operator notifications and backup and restore actions only;
-every other administrative control lives in the web panel. `/ops` is here because
+In Telegram an operator gets notices, the
+[buttons under them](/operations/operator-notifications), and backup and
+restore; every other administrative control lives in the web panel. `/ops` is here because
 backup and restore are what an operator needs when the web panel is the thing
 that is broken.
 

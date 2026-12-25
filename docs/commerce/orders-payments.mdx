@@ -13,7 +13,7 @@ second and a third place to get idempotency wrong, and the migration comments sa
 What differs between operations is only what settlement produces: an entitlement, wallet credit, a
 delivery row, or a claimable gift. Everything before that point is shared.
 
-## One record, nine operations
+## One record, every operation
 
 `orders.operation` names what is being bought. The set is a table CHECK, so an unknown operation
 cannot be written at all.
@@ -32,6 +32,8 @@ cannot be written at all.
 | `traffic_change` | a bigger or smaller traffic package mid-period | the old packs released, the new one applied, one `set_limits` |
 | `device_reduction` | bought device slots given back mid-period | nothing charged, the slots' remainder credited, one `set_limits` |
 | `squad_removal` | a paid server add-on removed mid-period | nothing charged, its remainder credited, the squads it alone granted taken off, one `set_limits` |
+| `traffic_reset` | the used-traffic counter set back to zero mid-period | one `reset_traffic` |
+| `code` | a subscription redeemed with a wholesale access code | entitlement + fulfillment operation; the order is born `paid` at zero |
 
 `renewal` was split out of `extension` on purpose. Support answers "why was I charged?" from this
 column, and the honest answer differs between a change a customer asked for and a charge that
@@ -136,7 +138,7 @@ the provider did withdraw is marked `cancelled` with a `status_changed` payment 
 
 | Provider | Window | Why |
 | --- | --- | --- |
-| CryptoBot, YooKassa, Telegram Stars, or not yet chosen | 1 hour | a hosted checkout is paid in minutes or abandoned, and an open order holds a wallet reservation |
+| any hosted provider, Telegram Stars, or not yet chosen | 1 hour | a hosted checkout is paid in minutes or abandoned, and an open order holds a wallet reservation |
 | `manual` | 72 hours | a bank transfer lands when the bank processes it and an operator confirms it when they next look; three days covers a weekend |
 | a renewal cycle's order | 76 hours | every attempt of the dunning schedule settles the same order — see [Recurring payments](/commerce/recurring-payments) |
 | `goods` | the gateway quote's validity | the price was quoted by the delivery gateway and must not be paid after the quote lapsed |
@@ -203,20 +205,23 @@ The steps, in order:
 1. Resolve the plan version for the requested currency. A version that is archived, retired, or
    carries no price in that currency yields `plan_unavailable`.
 2. Check the operation against the plan's upgrade and downgrade policies.
-3. Read the available wallet balance — the total minus what the customer's own `draft` and
+3. Work out the plan price: the period and traffic size the customer chose, then the customer's
+   loyalty tier discount.
+4. Read the available wallet balance — the total minus what the customer's own `draft` and
    `pending` orders have already claimed.
-4. Resolve the promotion, if a code was given, taking `FOR UPDATE` on the promotion row so two
-   customers racing for the last use of a limited code serialise instead of both succeeding.
-5. Resolve the squad selection against the plan version's selection policy.
-6. Price any add-ons at full catalogue price, because an add-on bought with the plan covers the
+5. Resolve the promotion, taking `FOR UPDATE` on the promotion row so two customers racing for the
+   last use of a limited code serialise instead of both succeeding. It discounts what the tier
+   discount left. With no code given, the customer's best personal offer applies by itself.
+6. Resolve the squad selection against the plan version's selection policy.
+7. Price any add-ons at full catalogue price, because an add-on bought with the plan covers the
    whole first period.
-7. Split what is due into a wallet part and an external part.
+8. Split what is due into a wallet part and an external part.
 
 A refused promo code does not break the checkout. `POST /v1/account/checkout/promo` answers **200**
 with a `promoRejection` field rather than an error, and the quote is recomputed without the code, so
 the customer can try another one without losing their basket. The stable reasons are
-`promo_unknown`, `promo_ineligible`, `promo_exhausted`, `promo_invalid`, and — for the shop —
-`promo_below_cost`. See [Catalogue and promotions](/commerce/catalog-promotions).
+`promo_unknown`, `promo_ineligible`, `promo_exhausted`, `promo_invalid`, `promo_daily_limit` (too
+many different codes in a day), and — for the shop — `promo_below_cost`. See [Catalogue and promotions](/commerce/catalog-promotions).
 
 On the bearer-token order route, promo attempts are rate-limited to ten per minute per customer
 through Valkey. If the limiter itself is unreachable the request answers `503`, because failing
@@ -354,6 +359,23 @@ idempotency key, a snapshot of the adapter's declared capabilities, and non-secr
 `receipt_metadata` — which is where regional fiscalization fields live, so an adapter can satisfy
 them without leaking provider fields into the order model.
 
+The status follows what the provider reports. These are the usual paths; settling the order is a
+separate step, taken once the intent reaches `succeeded`:
+
+```mermaid
+stateDiagram-v2
+    [*] --> processing: provider asked to create it
+    processing --> requires_action: customer has to pay
+    processing --> pending: provider is waiting
+    requires_action --> cancelled: cancelled
+    requires_action --> expired: lapsed
+    requires_action --> succeeded: paid
+    pending --> succeeded: paid
+    processing --> succeeded: saved card charged
+    pending --> failed: provider refused
+    succeeded --> [*]: payment classified
+```
+
 Creating one:
 
 1. The idempotency key is validated (8 to 128 characters).
@@ -371,7 +393,7 @@ Creating one:
 
 | Caller | Idempotency key |
 | --- | --- |
-| Customer web and Telegram | `order-{orderID}-{provider}` |
+| Customer web and Telegram | `order-{orderID}-{provider}`, plus `-{method}` when the customer picked one of the provider's methods and `-save` when they asked to save the card |
 | Renewal worker | `renewal:{cycleKey}:{attempt}` |
 | `POST /v1/admin/orders/{orderID}/payments` | the caller's `Idempotency-Key` header |
 
@@ -392,11 +414,15 @@ something different to the person reading it:
 ## The provider contract
 
 Every adapter implements one interface: name, capabilities, create, poll, refund, verify webhook.
-Four optional interfaces refine it — charge a saved method, recover an invoice by merchant
-reference, restrict the settlement currencies, and probe the credentials without moving money.
+Optional interfaces refine it, among them: charge a saved method, recover an invoice by merchant
+reference, withdraw an open checkout, restrict the settlement currencies, confirm an unsigned
+notification by polling, and probe the credentials without moving money.
 Capabilities are `{refunds, partialRefund, recurring, webhooks, polling}` and are snapshotted onto
 every intent the adapter creates, so a capability that changes later cannot rewrite the history of
 what an intent was.
+
+These are the four base adapters. The rest implement the same contract and are listed on [Payment
+providers](/integrations/payments).
 
 | Adapter | Currencies | Webhooks | Polling | Refunds | Recurring |
 | --- | --- | --- | --- | --- | --- |
@@ -442,19 +468,47 @@ notifications are a few kilobytes, and the route is open to anyone.
    `omniflow_provider_webhooks_total{outcome="signature_invalid"}`, and answers `400`.
 4. The event is inserted into `provider_webhook_events` on `(provider, provider_event_id)`. If the
    stored row already reads `processed` or `ignored`, the request returns `duplicate` and stops.
-   **This is the deduplication guard.**
-5. For YooKassa only, the referenced payment is re-fetched over the authenticated API and the
-   polled status and amount replace the notification's — YooKassa does not sign its callbacks, so
-   authenticity is established by asking the provider directly. The re-fetch is made **only for a
+   **This is the deduplication guard.** A row left `failed` does not stop the provider's next
+   delivery of the same event: it is processed again.
+5. For the providers whose callbacks carry no signature Omniflow relies on — YooKassa, HOT Pay,
+   MulenPay, Overpay and CisPay — the referenced payment is re-fetched over the authenticated API and
+   the polled status and amount replace the notification's. The re-fetch is made **only for a
    payment intent this installation opened**: a notification naming an unknown payment completes as
-   `failed` with `payment_not_found` without calling YooKassa, so a stranger posting well-formed
+   `failed` with `payment_not_found` without calling the provider, so a stranger posting well-formed
    bodies cannot make the API spend provider requests. A failed re-fetch completes the row as
    `failed` with `reconciliation_failed` and applies nothing.
-6. A verified event that is not a success is completed as `ignored`, not as a failure.
+6. A refund or chargeback goes to [its own path](#refunds-and-chargebacks-the-provider-reports). Any
+   other verified event that is not a success is completed as `ignored`, not as a failure.
 7. The intent is found by provider reference, falling back to the order carried in the merchant
-   reference. No match completes the row as `failed` with `payment_not_found`.
+   reference, and for a provider that names only the payer, to that Telegram account's open intent
+   for exactly this amount. No match completes the row as `failed` with `payment_not_found`.
 8. The payment is applied through the shared settlement path, and the row is completed as
    `processed` carrying the classification.
+
+The same steps as a picture, from the callback to the settled order:
+
+```mermaid
+flowchart TD
+    A[Provider callback] --> B{Signature valid?}
+    B -- no --> C[Row without body, 400]
+    B -- yes --> D{Event already handled?}
+    D -- yes --> E[duplicate, stop]
+    D -- no --> F{Callback unsigned?}
+    F -- yes --> G[Ask the provider API]
+    F -- no --> H{Status}
+    G --> H
+    H -- not a success --> I[ignored]
+    H -- refund or chargeback --> J[Reverse the payment]
+    H -- success --> K[Find intent, classify, settle]
+```
+
+The provider is answered `400` for a rejected notification, `413` for one that is too large, and
+`503` when something here failed, so that it delivers the event again.
+
+**Payments the previous bot opened.** After a move from Bedolaga, a YooKassa notification can name a
+payment opened there. For 30 days after the last import Omniflow looks such a payment up at YooKassa
+and either credits the customer's wallet or queues it for review on the **Previous bot** tab of
+`/admin/finance`. See [Migrate from Bedolaga](/operations/migrate-from-bedolaga).
 
 A verified row keeps the raw body, its SHA-256, and a **redacted** header projection — `content-type`
 and `user-agent` only. Retaining an authorization or signature header would put a provider
@@ -480,7 +534,7 @@ from two status values.
 | Classification | Condition | Order settles? |
 | --- | --- | --- |
 | `paid` | the amount equals `external_minor`, inside the payment window | yes |
-| `late` | the amount matches but the window had elapsed, or the order had already expired | yes |
+| `late` | the amount matches, but the order had already expired, or a webhook arrived after the window even though the expiry sweep had not run yet | yes |
 | `paid_after_cancellation` | the amount matches but the order had been cancelled | yes, and an operator is told |
 | `replay` | the same payment intent already settled this order, and the success is reported again | no — nothing is left to do |
 | `duplicate` | the order is already paid, fulfilled or refunded, and the money arrived through a different intent | no |
@@ -501,15 +555,16 @@ reaching a settled order through a *different* intent, which is a second charge 
 refund.
 
 `payment_events.type` is a closed set, and the mapping renames `paid` to `status_changed`,
-`currency_mismatch` to `amount_mismatch`, `replay` to `reconciled`, and `paid_after_cancellation` to `late`; every event's
-`details` carries the classification and the order's state before the payment, so the timeline still
+`currency_mismatch` to `amount_mismatch` and `replay` to `reconciled`, and stores
+`paid_after_cancellation`, `stale_quote`, `limit_exceeded` and `subscription_unavailable` as `late`;
+every event's `details` carries the classification and the order's state before the payment, so the timeline still
 distinguishes a late payment from one that landed on a cancelled order. The row is unique on
 `(payment_intent_id, provider_event_id, type)` with nulls not distinct, so the same provider event
 cannot append the same event twice.
 
 **Top-ups are the exception.** A top-up owes nothing beyond the money itself, so an over- or
-underpayment on `operation = 'topup'` is forced to `paid` and the wallet is credited with exactly
-what arrived. The mismatch is still recorded as a payment event and still reaches the operator
+underpayment on `operation = 'topup'` still moves the order to `paid`, and the wallet is credited with
+exactly what arrived. The mismatch is still recorded as a payment event and still reaches the operator
 top-up notice.
 
 ### When a payment does not settle
@@ -517,8 +572,7 @@ top-up notice.
 A non-settling classification still commits. The payment event is durable and the order keeps its
 state, so nothing is silently dropped.
 
-Every one of them — `duplicate`, `underpayment`, `overpayment`, `currency_mismatch`, and
-`wallet_unavailable` — also queues an operator notice in the same transaction, under the
+Every one of them except `replay` also queues an operator notice in the same transaction, under the
 `incident` kind, carrying the order, the provider, the classification, and the amount class. It is
 deduplicated per payment intent and classification, so a replayed webhook adds nothing. The same
 notice is queued for `paid_after_cancellation`, which does settle. See
@@ -540,16 +594,21 @@ Settlement runs inside the transaction that recorded the payment, and branches o
 
 | Operation | Produces |
 | --- | --- |
-| `topup` | wallet credit only. No entitlement, no referral qualification |
+| `topup` | wallet credit only. No entitlement and no referral qualification; the inviter can still earn a commission when the programme counts top-ups |
 | `addon` | revenue movement, add-on capacity folded into the live entitlement, one `set_limits` fulfillment operation, order set `fulfilled` |
 | `goods` | revenue movement and one delivery row. Nothing is pushed to Remnawave |
 | `traffic_change` | the credit line posted, revenue movement, the replaced packs released and taken off the live entitlement, the new pack applied, one `set_limits` operation keyed `order:<id>:change`, order set `fulfilled` |
+| `device_reduction`, `squad_removal` | the same as `traffic_change` with nothing new to apply |
+| `traffic_reset` | revenue movement, one `reset_traffic` operation keyed `order:<id>:reset`, order set `fulfilled` |
 | `gift` | revenue movement and the gift marked deliverable. Nothing for the buyer |
 | everything else | the full subscription path below |
 
+Whatever the operation, paying for something on a subscription first ends its [limited access
+period](/commerce/subscriptions), if it is in one.
+
 The subscription path, in order:
 
-1. The double-entry revenue movement.
+1. The order's credit line is posted, if it has one, and then the double-entry revenue movement.
 2. The entitlement schedule is computed from the operation and the plan's policies: a purchase
    starts now; an extension or renewal ends at `max(now, current end) + duration`; an upgrade either
    replaces or stacks; a downgrade takes effect immediately or at the current end.
@@ -560,8 +619,9 @@ The subscription path, in order:
    Remnawave state.
 6. An `outbox_events` row with topic `order.paid` is written.
 7. An operator notice is queued, deduplicated on the order.
-8. Referral rewards are granted, in this same transaction, so a retried webhook can never credit
-   twice.
+8. Referral rewards and the inviter's commission are granted, in this same transaction, so a retried
+   webhook can never credit twice.
+9. The background job that will run the fulfillment operation is enqueued.
 
 The point of doing all of this in one transaction is that the ledger movement, the entitlement, the
 operator notice and the durable provisioning intent commit together or not at all. That is what
@@ -577,7 +637,7 @@ ordering convention.
 
 Two deliberate exceptions:
 
-- A mid-period add-on whose subscription disappeared between purchase and settlement does **not**
+- A mid-period add-on or traffic reset whose subscription disappeared between purchase and settlement does **not**
   roll the money back. The order stays paid, an audit event `addon.no_active_entitlement` is written
   with category `financial` and outcome `failure`, and an operator notice is queued. Refunding
   automatically would be deciding on the customer's behalf what they wanted.
@@ -623,15 +683,12 @@ classified `late`.
 Payment history is never rewritten. A refund is a new `refunds` row plus a new balanced ledger
 transaction, so the record of what was charged survives intact.
 
-<Warning>
-  There is exactly one endpoint that actually refunds money:
-  `POST /v1/admin/payments/{paymentID}/refunds`, on the bearer-token surface. The panel's own
-  **Refund** form on `/admin/finance/{orderId}` posts to
-  `POST /v1/panel/finance/orders/{orderID}/refund`, which writes the audit event
-  `panel.refund.issued` and nothing else: no provider call, no `refunds` row, no ledger movement,
-  no change of order state. Treat the panel form as recording an operator's decision, and issue the
-  refund itself through the API.
-</Warning>
+Two routes refund money, and both run the same code: `POST /v1/admin/payments/{paymentID}/refunds` on
+the bearer-token surface, and `POST /v1/panel/finance/orders/{orderID}/refund`, which the panel's
+**Refund** form on `/admin/finance/{orderId}` calls with `finance.write`. The panel route takes the
+order, finds its successful payment, and answers `200` when the money is back or `202` when the
+provider has not confirmed yet. It refuses with `refund_unsupported`, `refund_partial_unsupported`,
+`nothing_to_refund`, or `refund_rejected`.
 
 The working path, step by step:
 
@@ -707,7 +764,13 @@ Provider-specific limits:
   adapter.
 - **CryptoBot** has no refund API.
 - **YooKassa** supports full and partial refunds.
-- **Manual** returns a pending refund record; the money moves however the operator sent it.
+- **Manual** counts as returned at once: the operator sends the money by hand before recording it.
+
+A refund the provider accepts but has not finished keeps the status `pending` with its reference. The
+reconciler asks about it every ten minutes for 30 days, and a provider notification finishes it
+sooner; then the ledger, the order and the access change as for an immediate refund. Until then the
+amount stays reserved. A refund that succeeded but was not posted because the process stopped is
+posted by the same pass.
 
 Customers see refunds read-only: `GET /v1/account/orders/{orderID}` includes up to ten refunds
 against the order's intents. Cancelling is the only order mutation a customer has, and it is refused
@@ -719,10 +782,10 @@ Money can also go back without anybody in the panel asking: an operator refunds
 from the provider's own dashboard, the payer's bank refunds, or a payment is
 disputed and charged back. Adapters that are told about it report the payment
 as `refunded` or `chargeback` instead of a plain failure, and the payment
-service then records it exactly as an operator refund would be recorded — a
-`refunds` row (reason `provider_refund` or `provider_chargeback`, already
-`succeeded`), the ledger reversal, and the same take-back of what the payment
-bought, in one commit.
+service writes a `refunds` row (reason `provider_refund` or
+`provider_chargeback`, already `succeeded`), and then records it exactly as an
+operator refund would be recorded: the ledger reversal and the same take-back
+of what the payment bought, in one commit.
 
 Only the part not already recorded is applied. The provider's report names the
 total returned so far (or, with no amount, the whole payment); Omniflow
@@ -761,7 +824,9 @@ can run beside a webhook without double-crediting.
 | `POST /v1/admin/payments/{paymentID}/reconcile` | an operator, bearer token |
 
 The reconciler picks intents that are `pending` or `processing`, belong to `cryptobot` or
-`yookassa`, carry a provider reference, and have not been touched for a minute. Reconciling refuses
+`yookassa`, carry a provider reference, and have not been touched for a minute. The other providers
+are not polled in the background: a lost callback of theirs waits for their own retry, the
+customer's **Refresh**, or an operator. Reconciling refuses
 unless the adapter declares polling; if the remote status is a success the payment is recorded with
 the event ID `reconcile:{providerReference}`, and the intent's status, reference and checkout URL
 are updated either way.
@@ -770,18 +835,16 @@ The customer **Refresh** button only acts while the phase is `pending` or `await
 swallows an unsupported-adapter error. For Telegram Stars, which cannot be polled at all, Refresh
 therefore does nothing — the payment settles from the bot's own update stream or not at all.
 
-`/admin/finance` → **Stuck** lists intents in flight for more than two hours, with their age.
+`/admin/finance` → **Stuck payments** lists intents in flight for more than two hours, with their age.
 
-<Warning>
-  The panel's **Reconcile** button posts to
-  `POST /v1/panel/finance/payments/{paymentIntentID}/reconcile`, which writes the audit event
-  `panel.payment.reconciled` and does not poll the provider. The reconciliation that actually
-  re-polls is the background reconciler, the customer's Refresh, and the bearer-token route above.
-</Warning>
+The panel's **Reconcile** button posts to
+`POST /v1/panel/finance/payments/{paymentIntentID}/reconcile`, which polls the provider the same way
+and records `panel.payment.reconciled`. A provider that cannot be polled answers `422`, one that did
+not respond `502`.
 
 ## What an operator sees
 
-`/admin/finance` has three tabs, because they are the same question at three stages: money
+`/admin/finance` has four tabs. The first three are the same question at three stages: money
 expected, money stuck, money that did not arrive.
 
 - **Orders.** Filter by state, operation, and payment provider, and search by an order or customer
@@ -793,11 +856,13 @@ expected, money stuck, money that did not arrive.
   newest attempt, and the API returns it as `paymentProvider` and `paymentMethod`. A row opens
   the order.
   `GET /v1/panel/finance/orders` — permission `finance.read`.
-- **Stuck.** The reconciliation queue described above.
-- **Charges.** Failed automatic renewal attempts with attempt number, funding source, outcome and
+- **Stuck payments.** The reconciliation queue described above.
+- **Failed charges.** Failed automatic renewal attempts with attempt number, funding source, outcome and
   failure code. It is a review surface only: nothing re-triggers a charge from here, because the
   customer has already been told to renew and charging them again from a panel click would be an
   attempt they did not ask for.
+- **Previous bot.** Payments opened in Bedolaga that settled after the move: credited to a wallet, or
+  waiting for an operator to resolve them with a note.
 
 The order detail page shows all six amounts, every payment intent with its ordered event timeline,
 every refund, a **Reconcile** button per intent and a **Refund** form capped at
@@ -811,9 +876,9 @@ permissions are declared where the routes are mounted, not inside the handlers, 
 return cannot skip them.
 
 <Note>
-  `renewal` is missing from the finance browser's operation filter, so renewal orders cannot be
-  filtered by operation in `/admin/finance` even though the column carries the value. They still
-  appear unfiltered and in the CSV export.
+  The operation filter in `/admin/finance` offers `purchase`, `upgrade`, `downgrade`, `extension`,
+  `topup`, `addon`, `gift` and `goods`. The other operations, `renewal` among them, cannot be
+  filtered for; their orders still appear unfiltered and in the CSV export.
 </Note>
 
 The CSV export streams as an attachment named `orders.csv` with a stable column order — a later
@@ -834,7 +899,7 @@ Two counters cover money, and both label only bounded values — an identifier n
 | `omniflow_payments_total` | `provider`, `operation`, `classification` |
 | `omniflow_provider_webhooks_total` | `provider`, `outcome` |
 
-`outcome` is either `signature_invalid` or the settlement classification, which makes a run of
+`outcome` is `signature_invalid`, `payment_not_found`, or the classification of what was applied, which makes a run of
 rejected signatures and a run of duplicate deliveries two different lines on the same graph. See
 [Observability](/operations/observability).
 

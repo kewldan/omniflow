@@ -24,6 +24,21 @@ description: Перенос клиентов, балансов, подписок
 
 ## Самый быстрый безопасный путь
 
+Репетиция и переключение выполняют один и тот же импорт, отличаются только базы:
+
+```mermaid
+flowchart TD
+  prep["Развернуть Omniflow,<br/>описать сопоставление"] --> snap["01 снимок,<br/>02 временная копия"]
+  snap --> plan["03 план"]
+  plan --> apply["04 применение, дважды"]
+  apply --> verify{"05 проверка<br/>прошла?"}
+  verify -->|"нет: исправить сопоставление"| plan
+  verify -->|"да"| cut["06 переключение:<br/>стоп Bedolaga, импорт,<br/>проверка, перевод трафика"]
+  cut --> live["Omniflow работает"]
+  cut -->|"что-то не так"| back["07 откат:<br/>Bedolaga снова запущена"]
+  live -->|"что-то не так"| back
+```
+
 <Steps>
   <Step title="Подготовьте Omniflow">
     Разверните Omniflow с применёнными миграциями, создайте версию плана для каждого тарифа Bedolaga,
@@ -335,6 +350,26 @@ Omniflow — **Отвечено**), приоритетом и датами. Со
   docker build -f build/go.Dockerfile --build-arg TARGET=migrate-bedolaga -t omniflow-migrate-bedolaga .
   ```
 
+  Скрипты вызывают бинарник, поэтому укажите в `MIGRATE_BEDOLAGA` путь к собранному файлу.
+- **Адреса баз, доступные с хоста.** Скрипты работают на хосте, где имена Compose `postgres` и
+  `remnawave_bot_db` не разрешаются, а Compose-файлы Omniflow порт PostgreSQL наружу не публикуют.
+  На Linux-сервере укажите в `APP_DATABASE_URL` и `APP_BEDOLAGA_DATABASE_URL` адрес самого
+  контейнера:
+
+  ```bash
+  docker inspect -f '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' omniflow-postgres-1
+  ```
+
+  Адрес может измениться, когда контейнер пересоздаётся, поэтому перед переключением узнайте его
+  заново.
+- **Бот и воркер Omniflow созданы, но не запущены**, если вы хотите, чтобы их запускали и
+  останавливали скрипты. `06-cutover.sh` выполняет `docker start` для `OMNIFLOW_BOT_CONTAINER` и
+  `OMNIFLOW_WORKER_CONTAINER`, а для этого контейнеры должны существовать:
+
+  ```bash
+  docker compose -f compose.release.yaml create bot worker
+  ```
+
 - **Роль только для чтения** в базе Bedolaga для финального импорта. Читатель и так ничего не пишет;
   роль, которой разрешён только `SELECT`, делает это верным дважды:
 
@@ -432,12 +467,12 @@ sh deploy/migration/00-convert-env.sh /root/remnawave-bedolaga-telegram-bot/.env
 | `REMNAWAVE_API_KEY` | `APP_REMNAWAVE_TOKEN` | Отправляется как bearer-токен |
 | `REMNAWAVE_AUTH_TYPE`, `REMNAWAVE_USERNAME`, `REMNAWAVE_PASSWORD`, `REMNAWAVE_CADDY_TOKEN`, `REMNAWAVE_SECRET_KEY` | `APP_REMNAWAVE_AUTH_TYPE`, `APP_REMNAWAVE_USERNAME`, `APP_REMNAWAVE_PASSWORD`, `APP_REMNAWAVE_CADDY_TOKEN`, `APP_REMNAWAVE_SECRET_KEY` | Те же режимы и заголовки; см. [Remnawave](/ru/integrations/remnawave) |
 | `REMNAWAVE_API_TOTAL_TIMEOUT`, `REMNAWAVE_API_REQUESTS_PER_MINUTE` | `APP_REMNAWAVE_TIMEOUT_SECONDS`, `APP_REMNAWAVE_REQUESTS_PER_MINUTE` | |
-| `REMNAWAVE_USER_USERNAME_TEMPLATE`, `REMNAWAVE_USER_DESCRIPTION_TEMPLATE` | `APP_REMNAWAVE_USERNAME_TEMPLATE`, `APP_REMNAWAVE_DESCRIPTION_TEMPLATE` | Не переносятся: задайте вручную, подстановки другие. В Omniflow есть `{telegram_id}`, `{short_id}`, `{slot}`, `{customer_id}`, `{label}`; имён клиентов Omniflow не хранит |
+| `REMNAWAVE_USER_USERNAME_TEMPLATE`, `REMNAWAVE_USER_DESCRIPTION_TEMPLATE` | `APP_REMNAWAVE_USERNAME_TEMPLATE`, `APP_REMNAWAVE_DESCRIPTION_TEMPLATE` | **Перепишите вручную.** Скрипт копирует значения как есть, а подстановки другие. В Omniflow есть `{telegram_id}`, `{short_id}`, `{slot}`, `{customer_id}` и, только в описании, `{label}`; имён клиентов Omniflow не хранит. В шаблоне имени обязательно должно быть `{short_id}` или `{telegram_id}`, иначе он отвергается как ошибка конфигурации. Чтобы остаться на значениях Omniflow по умолчанию, удалите обе строки |
 | `YOOKASSA_SHOP_ID` | `APP_YOOKASSA_SHOP_ID` | |
 | `YOOKASSA_SECRET_KEY` | `APP_YOOKASSA_SECRET` | Ссылки возврата строятся из `APP_PUBLIC_URL`; у `YOOKASSA_RETURN_URL` соответствия нет |
 | `CRYPTOBOT_API_TOKEN` | `APP_CRYPTOBOT_TOKEN` | |
 | `CRYPTOBOT_TESTNET` | `APP_CRYPTOBOT_TESTNET` | В Omniflow по умолчанию `true` — для настоящих платежей задайте `false` |
-| `TELEGRAM_STARS_ENABLED`, `TELEGRAM_STARS_RATE_RUB` | — | Звёзды работают через токен бота; план можно оплатить звёздами, если у его версии есть цена в `XTR`. См. [Платежи](/ru/integrations/payments) |
+| `TELEGRAM_STARS_ENABLED`, `TELEGRAM_STARS_RATE_RUB` | — | Звёзды работают через токен бота; план можно оплатить звёздами, если у его версии есть цена в `XTR`, а рублёвые цены — когда это разрешено в **Выплаты → Курсы валют**. См. [Платежи](/ru/integrations/payments) |
 | `HELEKET_*`, `PLATEGA_*`, `FREEKASSA_*`, `CLOUDPAYMENTS_*`, `LAVA_*`, … (25 провайдеров) | `APP_<ИМЯ>` | То же имя с префиксом `APP_`: 140 из 156 переменных провайдеров совпадают с Bedolaga дословно. Остальные (выбор способа оплаты, клиентский сертификат Overpay, IP сервера FreeKassa) перечислены в разделе [Другие платёжные провайдеры](/ru/integrations/payment-providers) |
 | `FRAGMENT_*`, `STARS_SHOP_*` (форк Omniflow) | `APP_FRAGMENT_*`, `APP_GOODS_VPN_OFFER_ENABLED` | Переносит `00-convert-env.sh`, если `STARS_SHOP_ENABLED=true`. Цена за звезду, лимиты и пресеты задаются в `/admin/shop` → Звёзды. См. [Подарки и цифровые товары](/ru/commerce/gifts-and-goods) |
 | `POSTGRES_*`, `DATABASE_URL` | `APP_BEDOLAGA_DATABASE_URL` | Только для импортёра. Своя база Omniflow — в `APP_DATABASE_URL` |
@@ -485,7 +520,9 @@ sh deploy/migration/00-convert-env.sh /root/remnawave-bedolaga-telegram-bot/.env
     sh deploy/migration/04-apply.sh     # попросит ввести: apply
     sh deploy/migration/04-apply.sh     # второй запуск не должен ничего записать
     ```
-    `APPLY_LIMIT=100` делает поэтапный первый проход, который останавливается после ста записей.
+    `APPLY_LIMIT=100` делает поэтапный первый проход, который останавливается после ста записей. Перед
+    переключением уберите эту переменную: проход, остановившийся раньше, завершается с кодом `3`, и
+    `06-cutover.sh` на этом останавливается.
   </Step>
   <Step title="Проверка">
     ```bash
@@ -522,6 +559,7 @@ sh deploy/migration/00-convert-env.sh /root/remnawave-bedolaga-telegram-bot/.env
 | `user_not_imported`, `referrer_not_imported`, `referee_not_imported` | Следствие конфликта у пользователя |
 | `entitlement_owned_by_omniflow` | Обновление отклонено: Omniflow уже действовал с этим правом доступа |
 | `duplicate_campaign_code` | Две кампании Bedolaga с кодами, различающимися только регистром; не переносится ни одна |
+| `trial_plan_missing` | Заявкам на пробный период не на что сослаться: добавьте правило `trial: true` или план вида `trial` |
 
 Предупреждения ничего не блокируют: `expiry_differs_from_panel`, `telegram_differs_from_panel`,
 `panel_status_differs`, `plan_kind_mismatch`, `plan_version_retired`, `language_defaulted`,
@@ -553,10 +591,14 @@ sh deploy/migration/06-cutover.sh
 1. **Предусловия.** Репетиция с этим сопоставлением прошла, Omniflow развёрнут, бот и воркер Omniflow
    не запущены, клиенты предупреждены.
 2. **Обслуживание.** `docker stop` для бота Bedolaga (и `BEDOLAGA_EXTRA_CONTAINERS`, например
-   кабинета). Его база продолжает работать. Время записывается в `MIGRATION_DIR/cutover-at`.
+   кабинета). Его база продолжает работать. Время записывается в `MIGRATION_DIR/cutover-at`. Затем
+   скрипт показывает, сколько платежей YooKassa, открытых за последние два дня, ещё не оплачено; см.
+   [платежи во время переключения](#платежи-которые-идут-во-время-переключения).
 3. **Финальный снимок** через `01-snapshot-bedolaga.sh` — архив всего, что не переносится.
 4. **Финальный импорт.** `04-apply.sh` против боя с `APP_BEDOLAGA_DATABASE_URL` на боевой базе бота,
-   затем `05-verify.sh`. Расхождение останавливает переключение.
+   затем `05-verify.sh`. Если импорт оставил ошибки или незаконченную работу либо проверка нашла
+   расхождение, переключение останавливается до перевода трафика. Bedolaga в этот момент не работает:
+   устраните причину и запустите скрипт снова или выполните `07-rollback.sh`.
 5. **Telegram.** Показывает текущий вебхук; в режиме polling удаляет его; запускает бота Omniflow с тем
    же токеном, и тот сам регистрирует вебхук; снова показывает регистрацию. Отправьте `/start` с
    аккаунта, который был в Bedolaga.
@@ -565,15 +607,15 @@ sh deploy/migration/06-cutover.sh
 7. **Ссылки подписки.** Менять нечего: ими владеет Remnawave. Если задан `SAMPLE_SUBSCRIPTION_URL`,
    скрипт проверяет одну ссылку до и после.
 8. **Воркер.** Последним запускается воркер Omniflow; с этого момента Omniflow сверяет импортированные
-   права доступа. Через пятнадцать минут в **/admin → System → Drift** не должно быть ничего
+   права доступа. Через пятнадцать минут в **/admin → Система → Расхождения** не должно быть ничего
    неожиданного.
 
 ### Перед первой рассылкой
 
 Bedolaga помечает пользователя `blocked`, только когда её собственная рассылка нашла закрытый чат, а
 многие установки ни одной не запускали, поэтому `blockedUsers: bot_blocked` обычно переносит мало
-закрытых чатов. Когда финальный импорт применён, запустите **Moderation → Scan now** («Модерация →
-Сканировать») и дождитесь окончания: скан спрашивает Telegram о каждом клиенте и помечает закрытые
+закрытых чатов. Когда финальный импорт применён, запустите **Модерация →
+Сканировать** и дождитесь окончания: скан спрашивает Telegram о каждом клиенте и помечает закрытые
 чаты, которые затем пропускают оценка охвата кампании и проходы доставки. Пока после последнего
 импорта не завершён ни один скан, Omniflow не даёт запустить или запланировать Telegram-кампанию
 (`blocker_scan_required`), так что доля заблокировавших в первой рассылке измеряет сообщение, а не

@@ -30,13 +30,11 @@ browser session that carried the advertising platform's click identifier is
 long gone. The platform sold you a click tagged `gclid` or `yclid` and has no
 way of learning that the click turned into money.
 
-That is why the roadmap said *no advertising channel can be attributed at all*,
-and it was true even for an installation that had pasted a counter in.
 
 So the identifier is carried:
 
-1. A visitor arrives on a link carrying `gclid`, `yclid`, `fbclid`, `msclkid`,
-   `ttclid`, `twclid`, or `utm_*` parameters.
+1. A visitor arrives on a link carrying `gclid`, `gbraid`, `wbraid`, `yclid`,
+   `fbclid`, `msclkid`, `ttclid`, `twclid`, or `utm_*` parameters.
 2. If they have agreed to measurement, the browser holds those parameters
    first-party for thirty days. First write wins — somebody who lands from an
    advertisement, thinks for a week, and returns through a friend's link was
@@ -141,8 +139,7 @@ says it happened.
 
 A campaign that runs inside Telegram — a post in a channel, a broadcast from another bot — has no web
 visit to carry a UTM tag. For those, **Marketing → Advertising campaigns (/start)** creates a code and
-a link `t.me/<bot>?start=c_<code>`; the bare code (`?start=<code>`) works too, the way Bedolaga links
-are written. While the bot has a main Mini App, the table also shows `?startapp=c_<code>`, which opens
+a link `t.me/<bot>?start=c_<code>`; the bare code (`?start=<code>`) works too. While the bot has a main Mini App, the table also shows `?startapp=c_<code>`, which opens
 the customer panel instead of the chat. It is credited by the same rules when the customer signs in,
 from the launch data Telegram signed, and the bonus is granted without a message from the bot.
 

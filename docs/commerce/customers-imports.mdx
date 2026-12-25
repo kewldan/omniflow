@@ -157,12 +157,12 @@ Two further things to expect:
 - **Imported customers are always created with locale `ru`.** The locale is hard-coded in the apply
   path regardless of anything in the Remnawave record. A customer can change it themselves in the bot
   or the web panel afterwards.
-- **Imports write no audit event.** The import tables are the record of what happened; the audit
-  trail described in [Admin operations](/operations/admin-operations) does not cover them.
+- **Only the panel's steps are audited.** An import run with the operator token or on a schedule
+  writes no event to the [audit trail](/operations/admin-operations); the import tables are its record.
 
 ## Running an import
 
-From the panel, an operator holding `customers.write` runs the whole import on the **Imports** card at
+From the panel, an operator holding `customers.write` runs the whole import on the **Import and export** card at
 `/admin/customers`:
 
 - **Preview from Remnawave** stages every Remnawave user, five hundred per request, until the run is
@@ -214,11 +214,11 @@ scripts:
 
 | Method and path | Auth | Permission |
 | --- | --- | --- |
-| `POST /v1/admin/imports/remnawave/preview` | Operator token | — |
-| `POST /v1/admin/imports/remnawave/{importID}/resume` | Operator token | — |
-| `POST /v1/admin/imports/remnawave/{importID}/apply` | Operator token | — |
+| `POST /v1/admin/imports/remnawave/preview` | Operator token | `customers.write` |
+| `POST /v1/admin/imports/remnawave/{importID}/resume` | Operator token | `customers.write` |
+| `POST /v1/admin/imports/remnawave/{importID}/apply` | Operator token | `customers.write` |
 | `GET /v1/panel/imports` | Operator session | `customers.read` |
-| `GET /v1/panel/customers/export` | Operator session | `customers.read` |
+| `GET /v1/panel/customers/export` | Operator session | `customers.read` and `customers.export` |
 | `POST /v1/panel/imports/remnawave/preview` | Operator session | `customers.write` |
 | `POST /v1/panel/imports/file` (multipart `file` or a CSV body) | Operator session | `customers.write` |
 | `POST /v1/panel/imports/{importID}/apply` | Operator session | `customers.write` |
@@ -235,7 +235,7 @@ Refusals to expect:
 
 `APP_REMNAWAVE_AUTO_IMPORT_HOURS` (1–168, unset by default) makes the worker run the whole Remnawave
 import on its own every that many hours: preview every page, then apply every clean record. A user an
-operator created directly in the panel becomes a customer without anybody pressing **Import**. It uses
+operator created directly in the panel becomes a customer without anybody opening the panel. It uses
 the same staging and the same rules as a manual run — a user already mapped, or whose Telegram ID already
 belongs to a customer, is staged as a conflict and left for an operator — so running it again changes
 nothing. Each run appears in the import list like a manual one, and with several worker replicas it runs
@@ -243,11 +243,11 @@ once per interval.
 
 ## Watching a run in the panel
 
-Open `/admin/customers` and read the **Imports** card. It polls `GET /v1/panel/imports` every five
+Open `/admin/customers` and read the **Import and export** card. It polls `GET /v1/panel/imports` every five
 seconds, because a run in progress moves while an operator watches it, and shows per run:
 
 - the first eight characters of the run ID and a status badge;
-- a **resumable** badge whenever a cursor is stored — a run interrupted at record forty thousand does
+- a **Resumable** badge whenever a cursor is stored — a run interrupted at record forty thousand does
   not start again at one;
 - the four counters: total, valid, conflicts, invalid;
 - the start time and, once finished, the completion time;
@@ -255,17 +255,19 @@ seconds, because a run in progress moves while an operator watches it, and shows
   no Telegram identifier, not to scroll past 812 identical lines.
 
 <Note>
-  The error summary is only ever empty or the single entry `{"code":"remnawave_unavailable"}`. The
-  card is built to render per-code counts, but the import service never populates them, so a failed
-  run shows one pair naming the panel failure rather than a breakdown by validation code. The
-  breakdown you can rely on is the three counters.
+  The error summary holds one of two things: `{"code":"remnawave_unavailable"}` after a failed
+  Remnawave read, or the number of rows in an uploaded file whose identifiers could not be parsed
+  (`unreadable_row`). It never breaks conflicts down by validation code; for those, rely on the
+  counters.
 </Note>
 
 ## Customer CSV export
 
-Beside the import history is an **Export** button, which is a plain link to
-`GET /v1/panel/customers/export` and needs `customers.read`. It streams a CSV of the customer list,
-optionally filtered with `?status=`.
+The same card has a **Download customer CSV** button, a plain link to
+`GET /v1/panel/customers/export`. It needs `customers.export` on top of `customers.read`, because one
+file with every customer is not what looking up a customer is for; the owner and administrator roles
+have it. Each download is written to the audit trail as `panel.customers.exported`. The file lists
+all customers; the API can filter it with `?status=`.
 
 | Column | Contents |
 | --- | --- |
@@ -296,7 +298,9 @@ actually occurs: a customer buys in Telegram, later signs in on the web through
 a provider the first account never carried, and holds an empty second account
 with their subscription on the other one.
 
-`/admin/customers/{id}` has it, below the tabs. **The account you are looking at
+`/admin/customers/{id}` has it, below the tabs, as **Merge into another account**: find the account
+that survives by ID, Telegram ID, @username, or e-mail. The preview needs `customers.read`, the merge
+`customers.write`. **The account you are looking at
 is the one being absorbed** — that direction is fixed and stated, because "merge
 A and B" is ambiguous in exactly the way that matters.
 

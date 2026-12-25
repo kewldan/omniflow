@@ -46,8 +46,8 @@ Valkey stay on the internal Compose network.
 ## Configure the installation
 
 All project-owned configuration is environment variables with an `APP_` prefix, read once at
-startup. There is no config file and no live reload: changing a value means restarting the process
-that reads it.
+startup. There is no config file and no live reload of the environment: changing a variable means
+restarting the process that reads it.
 
 <Steps>
   <Step title="Copy the example file">
@@ -92,7 +92,7 @@ that reads it.
     | --- | --- |
     | `api` | Nothing, if `APP_DATABASE_URL` is empty — but then it serves only the probes and `/metrics`. With a database URL set it requires `APP_OPERATOR_TOKEN`, a 32-byte `APP_DATA_ENCRYPTION_KEY`, `APP_REMNAWAVE_URL`, `APP_REMNAWAVE_TOKEN`, and `APP_VALKEY_URL`, or it exits with `commerce requires APP_OPERATOR_TOKEN, APP_DATA_ENCRYPTION_KEY, APP_REMNAWAVE_URL, APP_REMNAWAVE_TOKEN, and APP_VALKEY_URL` |
     | `bot` | `APP_DATABASE_URL`, `APP_VALKEY_URL`, `APP_REMNAWAVE_URL`, `APP_REMNAWAVE_TOKEN`. Valkey is not optional here: it is what provides rate limits and callback replay protection, and both guard actions that move money |
-    | `worker` | `APP_DATABASE_URL`, `APP_REMNAWAVE_URL`, `APP_REMNAWAVE_TOKEN`. `APP_DATA_ENCRYPTION_KEY` is optional; without it the worker logs `digital goods delivery disabled` and runs everything else |
+    | `worker` | `APP_DATABASE_URL`, `APP_REMNAWAVE_URL`, `APP_REMNAWAVE_TOKEN`. `APP_DATA_ENCRYPTION_KEY` is optional, but without it the worker delivers no digital goods, sends no e-mail and no outgoing webhooks, and skips bulk actions, loyalty, and risk checks |
 
     Other values are validated the same way: `APP_DEFAULT_CURRENCY` must match `^[A-Z]{3}$` after
     uppercasing, `APP_TELEGRAM_WEBHOOK_URL` must be HTTPS, and `APP_TELEMETRY_ENDPOINT` must be an
@@ -120,8 +120,9 @@ docker compose up --build postgres valkey migrate api bot worker
 ```
 
 `migrate` runs first and exits; `api`, `bot`, and `worker` start once it has completed successfully
-and Valkey reports healthy. Then start the web application, which serves both the customer account
-and the operator workspace:
+and Valkey reports healthy. The command stays in the foreground and prints the logs; add `-d` to run
+it in the background, or open a second terminal. Then start the web application, which serves both
+the customer account and the operator workspace:
 
 ```bash
 docker compose --profile web up --build
@@ -130,7 +131,8 @@ docker compose --profile web up --build
 Afterwards:
 
 - API — `http://localhost:8080`
-- Customer account — `http://localhost:3000`
+- Public landing page — `http://localhost:3000`
+- Customer account — `http://localhost:3000/account`
 - Operator workspace — `http://localhost:3000/admin`
 
 `make dev` is the first command without `migrate` in the argument list, `make up` is everything
@@ -150,8 +152,8 @@ authenticate, and an endpoint that handed the token out would hand it to anyone 
     docker compose logs api | grep setup
     ```
 
-    ```
-    level=WARN msg="no administrator exists yet; redeem this one-time setup token at /admin/setup" token=… expires_in=30m0s
+    ```json
+    {"time":"…","level":"WARN","msg":"no administrator exists yet; redeem this one-time setup token at /admin/setup","token":"…","expires_in":"30m0s"}
     ```
 
     The token is valid for 30 minutes and can be redeemed once. Restarting the API while no owner
@@ -187,12 +189,12 @@ authenticate, and an endpoint that handed the token out would hand it to anyone 
 
 ## Enable two-factor authentication
 
-The first owner holds every permission in the installation, including the only role that can create
-other operators. Give the account a second factor before you do anything else with it.
+The first owner holds every permission in the installation and the only role that can create other
+operators. Give the account a second factor before you do anything else with it.
 
 <Steps>
   <Step title="Start enrolment">
-    Open `/admin/security` and press **Enable**. The response carries a TOTP secret and an
+    Open `/admin/security` and press **Set up two-factor**. The response carries a TOTP secret and an
     `otpauth://` URI. The secret is shown as text as well as in the QR code, because an
     authenticator running on the same device cannot scan the screen it is on.
 
@@ -219,7 +221,12 @@ an attacker holding a hijacked session would try. Changing the password ends eve
 and **Sign out everywhere else** deliberately spares the session you are using to secure the account.
 
 Sessions are governed by three numbers: a 30-minute idle timeout that slides, a 12-hour absolute
-timeout that never moves, and token rotation every 15 minutes.
+timeout that never moves, and token rotation every 15 minutes. The first two are defaults: the
+**Sessions and security** section of [Installation settings](/operations/installation-settings) changes them.
+
+If an operator is locked out, the way back is a command on the server rather than a page:
+`docker compose exec api /app help` lists the ones that clear a lockout, issue a password reset
+token, or reopen password sign-in.
 
 ## Prove that it works
 
@@ -260,8 +267,8 @@ Which probes each process registers differs, and it matters:
 | --- | --- | --- |
 | `api` with a database configured | `postgres`, `valkey`, `remnawave` | `APP_HTTP_ADDR`, default `:8080` |
 | `api` with `APP_DATABASE_URL` empty | none — `/readyz` answers `200` with an empty `checks` array | same |
-| `worker` | `postgres` | `APP_WORKER_HTTP_ADDR`, default `:8081`; an empty value disables the listener |
-| `bot` | `postgres`, and only when a pool exists | `APP_BOT_METRICS_ADDR`, **empty by default**, so the bot has no HTTP endpoint at all out of the box |
+| `worker` | `postgres` | `APP_WORKER_HTTP_ADDR`, default `:8081`; an empty value falls back to the default |
+| `bot` | `postgres` | `APP_BOT_METRICS_ADDR`, `:8083` in `compose.yaml` and `.env.example`; set it empty and the bot has no HTTP endpoint |
 
 <Warning>
   An API started without `APP_DATABASE_URL` reports itself ready while serving almost nothing. If
@@ -269,7 +276,7 @@ Which probes each process registers differs, and it matters:
   container.
 </Warning>
 
-Signed in as an operator, the same information is on `/admin` under **System → Health**
+Signed in as an operator, the same information is at `/admin/system` on the **Health** tab
 (`GET /v1/panel/overview/health`, permission `system.read`), together with payment-provider and
 digital-goods-provider health that the HTTP probe does not cover.
 
@@ -283,10 +290,10 @@ your installation is broken.
   the outbox counters on the dashboard and at `GET /v1/admin/outbox` grow and
   `APP_RETENTION_OUTBOX_DAYS` deletes nothing — see
   [Jobs and queues](/operations/jobs-and-queues#the-transactional-outbox).
-- **There is no tracer provider.** The code opens spans across HTTP, Telegram updates, jobs, and
-  SQL, but no exporter is installed and no `OTEL_*` variable is read anywhere in the repository.
-  Setting the standard OpenTelemetry variables changes nothing; the global provider stays a no-op.
-  Metrics and logs are what an installation actually emits — see [Observability](/operations/observability).
+- **Traces go nowhere until you name a collector.** The code opens spans across HTTP, Telegram
+  updates, jobs, and SQL, and exports them over OTLP/HTTP only when `OTEL_EXPORTER_OTLP_ENDPOINT` or
+  `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set — see
+  [Configuration](/getting-started/configuration#tracing).
 - **A locally built binary reports `"version":"dev"`.** The release workflow stamps the version
   into the published images, but `compose.yaml` builds from source without a `VERSION` build
   argument, so a fresh clone's processes, its diagnostics bundle, and its telemetry heartbeat say

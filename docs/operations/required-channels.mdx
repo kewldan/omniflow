@@ -4,9 +4,32 @@ description: Requiring Telegram channel membership, and the rules that stop it p
 ---
 
 An operator may require customers to be members of one or more Telegram
-channels. It is a marketing mechanism, and it is the only thing in Omniflow that
-can suspend a paying customer for a reason unrelated to payment. Every part of
-it is therefore reversible, warned about first, and auditable afterwards.
+channels. It is a marketing mechanism, and it can take access away from a paying
+customer for a reason unrelated to payment. Every part of it is therefore
+reversible, warned about first, and auditable afterwards.
+
+<Warning>
+  This has no screen in the panel and no API route. Channels, exemptions, and the
+  two settings at the end of this page are set only in the database, by whoever
+  runs the server. Without a row in `required_channels` nothing is checked.
+</Warning>
+
+## Adding a channel
+
+Make the bot an administrator of the channel — without that Telegram does not
+answer who is a member — and add a row:
+
+```sql
+INSERT INTO required_channels
+  (telegram_chat_id, username, title, invite_url, enabled,
+   require_for_purchase, require_for_activation)
+VALUES
+  (-1001234567890, 'example_channel', 'Example news',
+   'https://t.me/example_channel', true, true, false);
+```
+
+`enabled` is off unless you set it, `require_for_purchase` is on, and
+`require_for_activation` is off.
 
 ## An unknown answer is never absence
 
@@ -36,17 +59,26 @@ The purchase requirement is applied on both surfaces, by the same rule. The bot
 checks it when the customer presses **Pay**, asking Telegram live when its
 cached answer is older than five minutes. The web checkout checks it when the
 customer presses **Confirm**, but the API process has no Telegram transport of
-its own, so it reads only the memberships the worker has recorded: an answer
+its own, so it reads only the memberships the bot has recorded: an answer
 older than twenty-four hours, or no answer at all, is *unknown*, and unknown
 never blocks. A customer the web refuses is shown the channels with a join
-button for each; once they join, the worker's next sweep — or **I joined** in
-the bot — records the new state and the confirmation goes through. A customer
+button for each; once they join, the next pass — or **I have subscribed** in the bot — records the new state and the confirmation goes through. A customer
 with no Telegram identity cannot be in a Telegram channel and is not asked.
 
 ## Leaving is warned about before it costs anything
 
 The sequence is compliant → warned → suspended, and it is driven by a grace
-period the operator configures.
+period the operator configures. The check runs in the bot process every ten
+minutes, on the customers whose last answer is older than the re-check setting.
+
+```mermaid
+stateDiagram-v2
+  [*] --> compliant
+  compliant --> warned: left the channel
+  warned --> compliant: rejoined
+  warned --> suspended: grace period ran out
+  suspended --> compliant: rejoined
+```
 
 The first check that finds a customer absent warns them and starts the clock.
 Nothing else happens until the clock runs out. The warning fires once per lapse
@@ -69,7 +101,7 @@ stops unless they rejoin before it. The suspension says access is off and that
 rejoining brings it back at the next check. The restoration says it is back.
 Nothing is sent on a check that changes nothing.
 
-Suspension and restoration are not written to Remnawave directly. The worker
+Suspension and restoration are not written to Remnawave directly. The check
 enqueues a `disable` fulfillment operation for every entitlement still inside
 its paid period, and an `enable` for every one Remnawave reports disabled when
 the customer returns, under an idempotency key that names the entitlement and
@@ -113,16 +145,18 @@ Membership answers are cached for a configurable window, six hours by default.
 screen would make the bot slower for everybody in order to enforce a marketing
 rule.
 
-The worker re-verifies in bounded batches, so a large installation is re-checked
+The bot re-verifies in bounded batches, so a large installation is re-checked
 over many passes rather than in one burst that gets the bot throttled.
 
 ## Turning it off
 
-Disabling every channel stops enforcement immediately. The worker reads the
+Disabling every channel stops enforcement at the next pass. It reads the
 enabled set first and returns without doing anything when it is empty, rather
 than continuing until some configuration cache expires.
 
 ## Settings
+
+Both are columns of the single `commerce_settings` row.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

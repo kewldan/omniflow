@@ -9,28 +9,24 @@ concurrency — is stored in the database. The declarative **installation sectio
 stored, versioned, audited, and read by the running processes. Two cards are read-only:
 the telemetry preview and the backup and restore history.
 
-It is an index rather than a page of forms. Everything used to render in one column —
-commerce and its payment providers, all ten sections, the telemetry preview, the backup
-history, the diagnostics bundle, and every customer sign-in provider — so finding the
-maintenance notice meant scrolling past the payment providers, and opening the screen
-fetched all of it whether or not you were looking at any of it.
+It is an index rather than a page of forms: each area opens on its own screen.
 
 | Area | Holds |
 | --- | --- |
-| `/admin/settings/commerce` | Currency, top-up limits, subscription policy, payment providers |
-| `/admin/settings/integrations` | Remnawave, the Telegram bot, the operator group, support, registration, moderation |
-| `/admin/settings/operations` | Maintenance, notifications, backups, telemetry — plus the telemetry preview and backup history |
-| `/admin/settings/brand` | Branding, [appearance](/operations/branding), and the security section |
+| `/admin/settings/commerce` | Currency, top-up limits, subscription policy, payment buttons, manual payments, payment providers |
+| `/admin/settings/integrations` | Remnawave, the Telegram bot, the operator group, support, registration, moderation, [marketing](#marketing-settings), [inactive customers](#inactive-customers) |
+| `/admin/settings/operations` | Maintenance, notifications, scheduled reports, backups, telemetry — plus the telemetry preview and backup history |
+| `/admin/settings/brand` | **Brand and security**: branding, [appearance](/operations/branding), and operator sessions |
+| `/admin/settings/smart-subscription` | [Smart subscription](/features/smart-subscription): servers by country, the fastest-server group, whitelist bypass, and routing |
 | `/admin/settings/connect` | [Connection guidance](/operations/connection-catalogue): the platforms and applications customers are told to install |
 | `/admin/settings/notices` | [Message wording](/operations/message-wording): the transactional notices the installation sends on its own |
 | `/admin/settings/analytics` | [Advertising measurement](/operations/advertising-measurement): counters, site verification, and the click identifier carried into an order |
 | `/admin/settings/sign-in` | The customer sign-in providers |
 | `/admin/settings/ai` | Model providers, per-feature enablement, budgets, MCP connections |
 
-The diagnostics bundle moved to [`/admin/system`](/operations/admin-operations). Its
-route has always been behind `system.read` rather than `settings.read` — a bundle
-describes the running installation rather than configuring it — and it used to render on
-a page an operator holding only `system.read` could not open.
+The diagnostics bundle is on [`/admin/system`](/operations/admin-operations), behind
+`system.read` rather than `settings.read`: it describes the running installation rather
+than configuring it.
 
 The distinction that matters is not visible on the screen, so it is stated here first.
 
@@ -126,11 +122,6 @@ it rendered from and when it was last written.
     not selecting the secret column, rather than by a filter somebody has to remember to
     apply.
   </Step>
-  <Step title="Type a secret only if you are rotating it">
-    A secret field is always blank, because the API never returns a stored value. Leaving
-    it blank keeps what is stored. The panel strips blank secrets from the payload before
-    sending, so re-saving a card cannot clear a credential by accident.
-  </Step>
   <Step title="Save">
     The request is `PUT /v1/panel/settings/{section}` carrying
     `{"document": {...}, "version": <n>, "secrets": {...}}`. On success the card
@@ -154,7 +145,9 @@ Every save appends `settings.section.saved` in category `configuration`, targeti
 Remnawave token on Tuesday" is the auditable fact, and it is the one an incident review
 needs.
 
-Secrets are sealed with `APP_DATA_ENCRYPTION_KEY` under a per-section label, so a
+No section on these screens has a secret field today; the API still accepts one in
+`secrets`, never returns it, and keeps the stored value when it is left out. Secrets are
+sealed with `APP_DATA_ENCRYPTION_KEY` under a per-section label, so a
 ciphertext moved from one section's row to another fails to open rather than decrypting
 somewhere it does not belong.
 
@@ -173,6 +166,8 @@ somewhere it does not belong.
 | `branding` | `serviceName`, `supportContact`, `termsUrl`, `defaultLocale`, `timezone` | — |
 | `remnawave` | `reconcileIntervalMinutes`, `importExcludedUsernames`, `importExcludedSquads` | — |
 | `bot` | `languages`, `miniAppUrl`, `cabinetOnly`, `miniAppFullscreen`, `miniAppLite`, `hiddenMenu`, `buttons`, `texts`, `menuLayout`, `menuStyles` | — |
+| `access` | `mode`, `allowReferrals`, `allowedCampaigns`, `inviteCodes` | — |
+| `moderation` | `filterDisplayNames`, `blockedNamePatterns` | — |
 | `support` | `mode`, `introRu`, `introEn`, `notifyNewTicket`, `notifyCustomerReply`, `notifySlaBreach`, `notifyIncludeText` | — |
 | `operator_group` | `chatId`, `createTopics`, `actionTelegramIds`, `locale`, `notificationCap`, `windowMinutes`, `disabledKinds` | — |
 | `reports` | `periods`, `time` | — |
@@ -183,7 +178,8 @@ somewhere it does not belong.
 | `security` | `sessionIdleMinutes`, `sessionAbsoluteHours`, `requireTotp` | — |
 | `theme` | The palette, corner and spacing scales, offered modes, default mode — see [White-label appearance](/operations/branding) | — |
 | `analytics` | `enabled`, counter identifiers per provider, webmaster verification tags — see [Advertising measurement](/operations/advertising-measurement) | — |
-| `lifecycle` | `dormancyEnabled`, `inactiveDays`, `deleteAfterDays` — see [Inactive customers](#inactive-customers) | dormancy off |
+| `ai`, `mcp` | Set on `/admin/settings/ai` — see [AI governance](/operations/ai-governance) and [MCP](/operations/mcp) | — |
+| `lifecycle` | `dormancyEnabled`, `inactiveDays`, `deleteAfterDays` — see [Inactive customers](#inactive-customers) | — |
 | `marketing` | `promoDailyCodeLimit`, `requireTerms`, `termsVersion`, `welcomeTextRu`, `welcomeTextEn`, `startPhotoUrl`, `startVideoUrl`, `tipsRu`, `tipsEn`, `referralCodePrompt`, `disableBlockedSubscriptions`, `blockedGraceHours` — see [Marketing settings](#marketing-settings) | — |
 | `telegram`, `required_channels` | Kept for history; nothing reads them (see above) | — |
 
@@ -204,14 +200,14 @@ later upgrade improve a default nobody has touched.
 
 ## Marketing settings
 
-**Settings → Marketing** holds what Bedolaga configures in its marketing admin.
+The **Marketing** card is in **Settings → Integrations** (`/admin/settings/integrations`).
 
 | Field | Effect |
 | --- | --- |
 | `promoDailyCodeLimit` | How many different promo codes one customer may use in 24 hours; `0` or empty is no limit. See [Catalog and promotions](/commerce/catalog-promotions#daily-limit-of-distinct-codes) |
 | `requireTerms` | Hold the bot's menu and the web panel until the customer accepts the terms |
 | `termsVersion` | The version a customer accepts; `1` when empty. Changing it asks every customer again |
-| `welcomeTextRu`, `welcomeTextEn` | Bedolaga's editable welcome: sent once, on a customer's first `/start`, before the menu. HTML as in other wording; `{name}` is their Telegram first name (escaped) and `{service}` the branding service name |
+| `welcomeTextRu`, `welcomeTextEn` | The welcome message: sent once, on a customer's first `/start`, before the menu. HTML as in other wording; `{name}` is their Telegram first name (escaped) and `{service}` the branding service name |
 | `startPhotoUrl`, `startVideoUrl` | A logo or a video (an `https` link) sent on every `/start` before the menu, carrying the welcome as its caption on the first one. The video wins when both are set |
 | `tipsRu`, `tipsEn` | One tip per line; the main menu shows one at random under its text |
 | `disableBlockedSubscriptions`, `blockedGraceHours` | The worker's `blocked_bot_subscriptions` pass (every 15 minutes) disables the live subscriptions of a customer who has blocked the bot for longer than `blockedGraceHours` (24 by default) through the fulfillment pipeline, records them in `blocked_bot_disables`, and enables exactly those again once the bot hears from the customer. Off by default. It complements the blocker scan and clean-up under [Moderation](/operations/admin-operations#moderation), which handle blocked customers who hold no live access |
@@ -234,9 +230,10 @@ settings section requires nothing: a settings outage does not lock customers out
 
 ## Commerce settings
 
-The two cards at the top of the screen are backed by a `commerce_settings` row rather
-than by a section document, and they are the one part of this screen with real
-validation.
+**Settings → Commerce** (`/admin/settings/commerce`) holds the cards **Wallet top-up**,
+**Concurrent subscriptions**, **Plan changes and resets**, **Manual payments**, **Payment
+buttons**, and **Payment providers**. The first two are described here; they are backed by
+a `commerce_settings` row rather than by a section document.
 
 The row is seeded from the environment the first time the API starts with an empty table,
 so an operator upgrading finds the limits they had already configured rather than schema
@@ -264,8 +261,8 @@ against `settings:commerce`.
 
 ## Inactive customers
 
-The `lifecycle` section is Omniflow's version of Bedolaga's `INACTIVE_USER_DELETE_MONTHS`, in two
-steps instead of one.
+The `lifecycle` section marks customers who stopped using the service and, only if asked, deletes
+them later.
 
 1. **Dormant.** With `dormancyEnabled` on, the worker marks a customer dormant once they have done
    nothing for `inactiveDays` (default 180) — no sign-in, no message or button in the bot — and have
@@ -306,7 +303,7 @@ small enough to identify an installation is an identifier.
 
 ## Backups and restores
 
-A read-only table of recent backups — when, kind, status, size, verified — with the
+A read-only table of recent backups — when, kind, status, verified — with the
 restore history directly beneath it. A backup nobody has ever restored is a backup nobody
 knows works, which is why the two sit on one card rather than on separate screens.
 
@@ -316,7 +313,7 @@ encrypted backup file. See [Backup and restore](/operations/backup-restore#from-
 
 ## The diagnostics bundle
 
-Press **Generate** and the card fetches `GET /v1/panel/settings/diagnostics`, which needs
+On **System → Health**, press **Generate bundle** and the card fetches `GET /v1/panel/settings/diagnostics`, which needs
 `system.read` rather than `settings.read` — it describes the running installation rather
 than its settings, and the people who need it are the people already looking at system
 health.
@@ -394,8 +391,9 @@ it.
 
 Russian and English are complete in the bot and the web panel. Ukrainian
 (`uk`), Chinese (`zh`), and Persian (`fa`) are offered only when listed in the
-bot section's `languages`. Their catalogues cover every string of the bot and
-both web panels, and are **machine translations marked for review**: keys,
+bot section's `languages`. Their catalogues cover almost every string of the bot
+and both web panels (an untranslated one appears in English), and are **machine
+translations marked for review**: keys,
 placeholders, plurals, and markup are checked against English, but the wording
 has not yet been read by a native speaker. Persian pages render right to left. Content an
 operator writes per language — plans, pages, templates, offers — stays Russian

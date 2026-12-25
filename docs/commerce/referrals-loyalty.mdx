@@ -4,7 +4,7 @@ description: Configure what an invite pays, understand exactly when a referral q
 ---
 
 Two schemes sit side by side here and are deliberately unrelated. A **referral**
-pays a customer wallet credit for bringing somebody who then buys. A **loyalty
+pays a customer wallet credit or subscription days for bringing somebody who then buys. A **loyalty
 tier** places a customer on a ladder derived from what they have already spent,
 ordered, or how long they have been around. One moves money, the other does not.
 
@@ -36,6 +36,9 @@ that cost the installation money.
 | `rewardExpiryDays` | Optional expiry on the wallet credit granted |
 | `termsUrl` | Programme terms shown to customers |
 
+`rewardExpiryDays`, `termsUrl`, `currency`, and `qualification` have no field on the card; it sends back the
+values it read. Change them with `PUT` on the programme route.
+
 An installation that never configured a programme reads back the disabled
 defaults — `RUB`, `first_paid_order`, 90 days validity, no cap — rather than a
 missing-row error.
@@ -50,7 +53,8 @@ evidence rather than against a guess.
   free-text field would be a promise nothing enforces.
 - A currency that is not exactly three upper-case letters.
 - A negative reward on either side.
-- **Enabled with both rewards at zero.** That would be a scheme that promises
+- **Enabled with nothing to pay** — no money, no days, and no commission rate.
+  That would be a scheme that promises
   customers something and pays nothing, which is worse than having no scheme:
   the invites still go out. The panel shows a red "pays nothing" alert and
   disables Save, so an operator learns this before pressing the button rather
@@ -284,19 +288,36 @@ customer and the reason is what an operator quotes to them.
   is visible, explicable from the ledger, and recoverable.
 </Warning>
 
-A reversal also returns the inviter's cap slot, because the count that drives the
-cap only sees live rewards. The decision is audited as `panel.referral.reviewed`
+A reversal does not return the inviter's cap slot: the count behind
+`inviterRewardCap` includes reversed rewards. The decision is audited as `panel.referral.reviewed`
 under the risk category, with the state and the note.
 
 ## Withdrawing referral earnings
 
 A customer can ask to be paid out what their invitations earned, as in
-Bedolaga. It is off until an operator switches it on in **Payouts**, where the
-rules live: the currency, the minimum amount, the number of days between
-requests, and whether only referral earnings may leave (the default) or the
-whole wallet.
+Bedolaga. It is off until an operator turns on **Withdrawals on** in **Payouts**
+(`/admin/payouts`), where the rules live: the minimum amount, the number of days
+between requests, and **Only referral earnings** — on by default; off, the whole
+wallet may leave.
 
-The customer requests a withdrawal on the web panel's **Invites** screen with an
+This diagram follows a reward from the invitation to the payout, and shows the
+two points where money goes back.
+
+```mermaid
+flowchart TD
+    A[Friend arrives by the link] --> B[Attribution recorded]
+    B --> C[Friend's payment settles]
+    C --> D[Reward or commission credited to the inviter]
+    D -->|pair rejected in review| X[Credit reversed]
+    D --> E[Inviter requests a withdrawal]
+    E --> F["pending: amount leaves the wallet"]
+    F -->|operator rejects or customer cancels| G[Amount credited back]
+    F -->|operator approves| H[approved]
+    H -->|operator pays outside Omniflow| I[paid]
+```
+
+The customer requests a withdrawal on the web panel's **Invite a friend** screen
+(`/account/referrals`) with an
 amount, a payout method (card, SBP, crypto, or other), and the details to pay
 to. The request is refused below the minimum, above what may be withdrawn,
 inside the cooldown, or while another request of theirs is waiting.
@@ -304,14 +325,17 @@ inside the cooldown, or while another request of theirs is waiting.
 **The amount is held at once.** The request and a wallet debit are written in
 the same serializable transaction, so money promised for a payout cannot also be
 spent on a subscription, and two requests racing for one balance cannot both
-succeed. Rejecting the request, or the customer cancelling it while it waits,
-posts the matching credit back. Approving it and marking it paid move no ledger
+succeed. While the request waits, the operator can reject it or the
+customer can cancel it, and either posts the matching credit back. An approved
+request can only be marked paid. Approving it and marking it paid move no ledger
 money, because the payout itself happens outside Omniflow, by whatever means the
 operator uses.
 
 What may be withdrawn is the wallet's available balance, capped — when only
-referral earnings may leave — by unreversed inviter rewards minus what earlier
-requests already took. A reward an operator reverses during
+referral earnings may leave — by unreversed inviter rewards and commissions, in
+the withdrawal currency, minus earlier requests that are waiting, approved, or
+paid. Days, the friend's own welcome reward, second-level shares, and contest
+prizes do not raise that cap. A reward an operator reverses during
 [referral review](#referral-review-and-reversal) therefore stops being
 withdrawable.
 
@@ -335,8 +359,9 @@ customer has a verified e-mail address, each decision is mailed to them.
 
 Both are configured in **Marketing → Second level and referral contests** and
 follow [decision 0009](/architecture/decisions#referral-withdrawals): every
-payout is a ledger posting, so it is withdrawable and reversible like any
-referral reward.
+payout is a ledger posting into the wallet. While **Only referral earnings** is
+on, that money can be spent but does not count towards a
+[withdrawal](#withdrawing-referral-earnings).
 
 **Second level.** When an inviter is credited a money reward, their own inviter
 receives the configured share of it (1–50 %), as a `referral_reward` ledger
@@ -351,7 +376,7 @@ Day rewards have no second level, and there is no third.
 **Contests.** A contest has titles, a window, and a prize per place (up to ten).
 The leaderboard counts each inviter's referrals that qualified inside the window
 and were not rejected by the review; ties go to whoever got there first.
-Customers see running contests on the **Invites** screen: the top ten places and
+Customers see running contests on the **Invite a friend** screen: the top ten places and
 their own, never who the others are. Once the window has closed, an operator
 with `finance.write` presses **Finish and pay**: the prizes are credited to the
 wallets, the winners are recorded, and the contest cannot be finished again.
@@ -363,7 +388,7 @@ community — applies, and an operator answers with a personal commission rate. 
 [personal rates](#commission-on-every-payment) the commission path already reads, not beside them:
 approval writes `referral_inviter_terms` and nothing else pays a partner.
 
-- **Applying.** On the web panel's **Invites** screen, **Partner programme** takes where the
+- **Applying.** On the web panel, **Partner programme** (`/account/referrals/partner`) takes where the
   customer will promote the service (up to 200 characters) and anything else for the operator (up to
   1000); in the bot, **🤝 Partner programme** on the invitation screen applies in one tap. One
   application may wait at a time (a unique index keeps it so when two taps race), and a current

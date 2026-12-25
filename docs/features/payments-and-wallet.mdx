@@ -43,7 +43,8 @@ Twenty-five more providers carried over from Bedolaga — among them Platega, Fr
 CloudPayments, Lava, Heleket, Cashera, Antilopay, WATA, and HOT Pay — are configured the same way:
 each reads its own `APP_<SLUG>_*` variables. Setting none of a provider's variables leaves it off;
 setting only some is a start-up error, so a half-configured provider is caught before the first
-checkout. Restart the API and the worker after changing them. Providers that need a callback address
+checkout. Restart the api, the bot, and the worker
+after changing them. Providers that need a callback address
 use `https://<APP_PUBLIC_URL>/v1/payments/webhooks/<slug>`.
 
 Once a provider is configured, **Settings → Commerce** in the panel controls how it is shown:
@@ -117,8 +118,8 @@ Top-up limits are environment variables, read at start-up:
 | `APP_WALLET_TOPUP_WINDOW_HOURS` | `24` | Length of the rolling window |
 
 <Warning>
-  The **Wallet top-up** card in `/admin/settings` saves the same fields, but the limits actually
-  enforced come from the variables above. Change the environment and restart.
+  The **Wallet top-up** card in `/admin/settings/commerce` saves the same fields, but the limits
+  actually enforced come from the variables above. Change the environment and restart.
 </Warning>
 
 A customer who is short of money can **save the purchase** instead of paying the difference through
@@ -127,7 +128,9 @@ has risen is not charged. Carts last `APP_CART_TTL_HOURS` (30 days by default).
 
 From a customer's profile in `/admin/customers`, an operator with `finance.write` can **Adjust
 balance** — a credit or debit with a reason the customer will see — or **Record as a payment** to
-book money received outside a provider as a proper top-up. A balance never goes negative.
+book money received outside a provider as a proper top-up. An
+adjustment cannot take a balance below zero; only a [reversed referral
+reward](/features/referrals-and-partners#review-and-reversal) can.
 
 ## Paying with the balance
 
@@ -149,8 +152,9 @@ consent. Operators cannot turn it on for anyone.
 
 The charge comes from the **wallet** by default. A customer can instead save a card and renew from
 it, where both conditions hold: the provider can store a payment method — today **YooKassa** and
-**HOT Pay** — and you have enabled recurring for your merchant account after a passing capability
-test (`POST /v1/panel/settings/providers/{provider}/recurring`). The customer then sees **Save this
+**HOT Pay** — and you have switched saved-card charging on for your merchant account:
+**Settings → Commerce → Payment providers**, open the provider, and press **Passed — enable
+charging** once a test charge has gone through. The customer then sees **Save this
 card for automatic renewal** on the web payment screen, or a "save the card" variant of the method
 button in the bot.
 
@@ -162,10 +166,10 @@ triggers a low-balance warning `APP_RENEWAL_LOW_BALANCE_WARNING_HOURS` (default 
 charge. Failed charges are listed for review under **Finance → Failed charges**; nothing there
 charges anyone again.
 
-After a Bedolaga migration, **Finance → Previous bot** lists the YooKassa payments customers opened in
-Bedolaga and paid after the cutover: credited to the customer's wallet automatically, or queued for
-you when they could not be attributed, until you resolve them with a note. See
-[Payments in flight at the cutover](/operations/migrate-from-bedolaga#payments-in-flight-at-the-cutover).
+After a Bedolaga migration, **Finance → Previous bot** lists the YooKassa payments customers opened
+in Bedolaga and paid after the cutover: credited to the customer's wallet automatically, or queued
+for you when they could not be attributed, until you resolve them with a note. See [Payments in
+flight at the cutover](/operations/migrate-from-bedolaga#payments-in-flight-at-the-cutover).
 
 <Note>
   Providers that run their own subscription billing — Platega, Lava, Cashera, CisPay — are used for
@@ -174,17 +178,18 @@ you when they could not be attributed, until you resolve them with a note. See
 
 ## Refunds
 
-A refund never rewrites history: it is a new record, and it takes back what the money bought. A
-full refund of a subscription order removes the period it paid for; a refund of a top-up removes the
+A refund never rewrites history: it is a new record, and it takes back what the money bought. A full
+refund of a subscription order removes the period it paid for; a refund of a top-up removes the
 credit from the wallet; a partial refund changes only the money, leaving access to your judgement.
 Refunds and chargebacks that providers report on their own — made in their dashboard, or disputed by
-the bank — are recorded the same way, and a chargeback also retires the card saved from that payment.
+the bank — are recorded the same way, and a chargeback also retires the card saved from that
+payment.
 
-<Warning>
-  The **Issue a refund** form on `/admin/finance/{orderId}` records your decision and its reason in the
-  audit log; it does not move money. Issue the refund itself with the operator-token API,
-  `POST /v1/admin/payments/{paymentID}/refunds`, with an idempotency key and a reason.
-</Warning>
+The **Issue a refund** form on `/admin/finance/{orderId}` sends the money back through the provider;
+it needs a reason, and leaving the amount as it is refunds everything that is left. When the provider
+has not confirmed yet, the panel says so and Omniflow finishes the refund itself once the
+confirmation comes. For a manual payment, send the money first: the form records it as returned at
+once.
 
 What each provider allows: YooKassa and CloudPayments refund in full or in part, Telegram Stars only
 in full, CryptoBot not at all. For the other providers, refund in the provider's own cabinet and
@@ -235,7 +240,20 @@ will see in the customer list.
 ## When money and access fail independently
 
 Payment, wallet, and Remnawave are separate systems, and Omniflow never lets a failure in one undo
-another:
+another. The money half ends before the access half begins:
+
+```mermaid
+flowchart TD
+  pay["Verified payment arrives"] --> check{"Matches<br/>the order?"}
+  check -->|no| incident["Money recorded,<br/>you get an incident"]
+  check -->|yes| settle["Order paid,<br/>access recorded"]
+  settle --> job["Setup job"]
+  job --> panel{"Remnawave answers?"}
+  panel -->|yes| active["Access works"]
+  panel -->|no| retry["Retry later"]
+  retry --> job
+```
+
 
 - **Remnawave is unreachable.** The payment and the access it bought are already recorded; the
   setup job retries until the panel answers. The customer sees "being set up", not an error, and
@@ -248,7 +266,7 @@ another:
 - **An add-on is paid but the subscription has ended.** The money stays recorded and you get a
   fulfillment-failure notice; nothing rolls back.
 
-Failed setup jobs are visible under **/admin → System → Jobs** with **Retry** and **Cancel**.
+Failed setup jobs are visible under **/admin → System → Failed jobs** with **Retry** and **Cancel**.
 
 ## Related
 

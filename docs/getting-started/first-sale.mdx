@@ -23,7 +23,8 @@ It is not shown as unavailable. A row nobody can act on is only a question the c
 answer, so it is not rendered at all.
 
 If you intend to sell through Telegram Stars only, set `APP_DEFAULT_CURRENCY=XTR` and price your
-versions in `XTR`. Stars settle in no other currency.
+versions in `XTR`. To take Stars alongside ruble prices, keep `RUB` and set a Stars rate later — see
+[Telegram Stars](/integrations/payments#telegram-stars).
 
 ## Create the plan
 
@@ -32,8 +33,8 @@ visibility flag, and a sort order. It carries no price and no duration — those
 versions, which is what lets you rename and reorder a product without touching what anyone already
 bought.
 
-The operator panel cannot create a plan. `/admin/catalog` publishes versions, toggles visibility,
-and saves add-ons, but plan creation exists only on the bearer-token API — a gap worth knowing about
+The operator panel cannot create a plan. `/admin/catalog` publishes versions, changes visibility and
+the per-customer limit, and saves add-ons, but plan creation exists only on the bearer-token API — a gap worth knowing about
 before you go looking for a button.
 
 ```bash
@@ -77,7 +78,7 @@ sellable.
 | Field | What it must be |
 | --- | --- |
 | `code` | `^[a-z][a-z0-9_-]{1,63}$`, globally unique |
-| `kind` | `trial`, `one_time`, `recurring`, `free`, or `manual`. Only `trial` changes behaviour anywhere — it is what makes the trial claim and the eligibility rules apply. The other four are labels |
+| `kind` | `trial`, `one_time`, `recurring`, `free`, or `manual`. `trial` is what makes the trial claim and the eligibility rules apply. `trial` and `free` also follow the installation's own rule for the days left over on an upgrade. The other three are labels |
 | `localizations` | Keys `ru` and `en` only; anything else is refused with `422 plan_rejected` and the message `unsupported locale`. A name is 1–120 characters, a description up to 2000 |
 | `durationSeconds` | Greater than zero. 2 592 000 is 30 days |
 | `gracePeriodSeconds` | How long access survives expiry so the customer can be told exactly how long they have left to renew. Zero disables it |
@@ -88,7 +89,7 @@ sellable.
 
 Refusals to expect: an unknown JSON field is `400 invalid_request`, because the decoder rejects
 unknown fields rather than silently dropping a typo; a missing duration or an empty price list is
-`422 plan_version_rejected` with `duration and prices are required`; a bad bearer token is
+`422 plan_rejected` with `duration and prices are required`; a bad bearer token is
 `401 unauthorized`.
 
 <Note>
@@ -111,44 +112,33 @@ version, because a price change is usually the only difference.
 
 | Field | Units and values |
 | --- | --- |
-| Billing period | Daily, Weekly, Monthly, Quarterly, Yearly, Custom |
+| Billing period | Daily, Weekly, Monthly, Quarterly, Half-yearly, Yearly, Custom, No period |
 | Duration (days) | Sent as `durationSeconds` |
 | Grace period (days) | Sent as `gracePeriodSeconds`. Zero disables it |
 | Traffic (GB) | Multiplied by 1 073 741 824 and sent as bytes. Empty means unlimited, and the hint says so: zero is not the same thing |
 | Device limit | Integer. Empty means unlimited |
-| Squad IDs | Comma-separated Remnawave squad identifiers |
-| Squad selection | Leave on **Assigned automatically** — see the warning below |
+| Squads | Picked from the squads Remnawave reports. Every subscription on this version gets them |
+| Squad selection | **Assigned automatically**, **Customer may add squads**, or **Customer must choose squads**. The last two open a list of squads to offer and a minimum and maximum |
 | Upgrade | Not allowed, New period from today, Added to the current period |
 | Downgrade | Not allowed, Immediately, At the end of the period |
-| Cancellation | Immediately, At the end of the period |
-| Trial eligibility | Leave on **New customers only** — see the warning below |
-| Recurring capable | A switch. It is stored and displayed; automatic renewal is actually gated on the payment adapter's own capability |
-| Prices | Free text, `RUB=49900, USD=599`. Integer minor units only — a decimal is rejected, because "4.99" is ambiguous about which currency's minor unit it means |
+| Cancellation | Immediately, At the end of the period, Not allowed |
+| Trial eligibility | New customers only, Anyone who never had a trial, Any customer |
+| Can be charged automatically | A switch. It is stored and displayed; automatic renewal is actually gated on the payment adapter's own capability |
+| Prices | One row per currency, with the price as a customer reads it, such as `499.00`. The API above takes minor units; the panel does not |
+| Add-ons sold with this version | Which add-ons checkout offers. The next version starts with the same set |
 | Reason | Required by the form and sent as `X-Operator-Reason`; it lands on the audit event |
 
-**Publish version** stays disabled until the duration is above zero, at least one price parses, and
-a reason is typed. The card is titled "Publish the next version" and explains why:
+The editor also holds optional rules: when the traffic counter resets, an external squad, a cap on
+add-on traffic, a paid traffic reset, and daily billing. They are described in
+[Catalogue and promotions](/commerce/catalog-promotions).
+
+**Publish version** checks the form when you press it and marks each field that needs fixing: a
+duration above zero, at least one price, and a reason are required. The card is titled "Publish the next version" and explains why:
 a plan version is immutable once an order references it, so this publishes a new one instead of
 changing the current one. Publishing takes an advisory lock while allocating the number, so two operators
 cannot mint version 4 twice. The version editor states the consequence itself: existing orders keep
 the version they were bought at.
 
-<Warning>
-  Two selects in this editor send values the database rejects. **Squad selection** sends
-  `automatic`, `customer_choice`, or `fixed`, while the column's constraint allows `automatic`,
-  `optional`, and `required`. **Trial eligibility** sends `new_customer`, `never`, or
-  `any_customer`, while the column allows `new_customer`, `never_trialled`, and `any`. Anything
-  other than **Assigned automatically** and **New customers only** passes the panel's own validation
-  and then fails the constraint, which surfaces as `500 operation_failed`. To offer customer-chosen
-  locations, or a trial rule other than the default, call
-  `POST /v1/panel/catalog/plans/{planID}/versions` directly with the database's values.
-</Warning>
-
-<Note>
-  A version published from the panel offers no add-ons. The offered set is replaced with exactly
-  the `addonIds` in the request, and the panel's editor does not send that field. Populating it
-  needs a direct API call — see [Add-ons and the configurator](/commerce/addons-configurator).
-</Note>
 
 Two more controls decide what happens to a version later, both API-only:
 `POST /v1/panel/catalog/plans/{planID}/archive` stops new purchases of the whole plan and forces
@@ -201,12 +191,14 @@ plan, its latest version number, and how many order lines already reference it.
 ## Configure a payment provider
 
 Payment adapters are built from environment variables at startup. `manual` and `telegram_stars` are
-**always** registered; the other two appear only when their credentials are present, and an empty
-credential leaves the adapter unregistered rather than registering a broken one.
+**always** registered; the rest appear only when their credentials are present, and an empty
+credential leaves the adapter unregistered rather than registering a broken one. The table shows the
+four most installations start with; 25 more are in
+[More payment providers](/integrations/payment-providers).
 
 | Adapter | Enabled by | Currencies | Webhooks | Polling | Refunds |
 | --- | --- | --- | --- | --- | --- |
-| `telegram_stars` | Always. Refunds additionally need `APP_TELEGRAM_TOKEN` | `XTR` only | No — settlement arrives on the bot's authenticated update stream | No | Full charge only |
+| `telegram_stars` | Always. Refunds additionally need `APP_TELEGRAM_TOKEN` | `XTR`, and `RUB` once a Stars rate is set | No — settlement arrives on the bot's authenticated update stream | No | Full charge only |
 | `cryptobot` | `APP_CRYPTOBOT_TOKEN` | 16 fiat codes including `RUB`, `USD`, `EUR` | Yes, HMAC-SHA256 over the exact bytes | Yes | No |
 | `yookassa` | `APP_YOOKASSA_SHOP_ID` **and** `APP_YOOKASSA_SECRET` | `RUB`, `USD`, `EUR` | Yes, unsigned — verified by re-fetching the payment | Yes | Full and partial |
 | `manual` | Always | Any | No | No | Records a pending refund |
@@ -232,16 +224,15 @@ necessity — authenticity comes from the adapter's signature check over the exa
 which is why a proxy that re-encodes JSON bodies breaks every provider webhook.
 
 <Note>
-  `/admin/settings` has a **Payment providers** card that stores an enabled flag, a display order,
-  and sealed credentials per merchant. Those rows do not configure any adapter: the registry is
-  built from environment variables only. The card's connection test also writes a status value the
-  table's own constraint rejects. Configure providers in `.env` and restart, and read
-  [Payment providers](/integrations/payments) for the whole picture.
+  `/admin/settings/commerce` has a **Payment providers** card. Its **Offer this provider at checkout**
+  switch and the display order decide what customers see, and a save takes effect within 30 seconds.
+  The credentials typed there do not configure an adapter: those are read from environment variables
+  only. Set them in `.env` and restart, and read [Payment providers](/integrations/payments) for the
+  whole picture.
 </Note>
 
-Because `manual` is always registered, it is offered to every customer in both surfaces with no
-switch to hide it. On an installation that does not take bank transfers, expect to see it and to
-have to explain it.
+Because `manual` is always registered, it is offered to every customer in both surfaces until you
+switch it off on that card. If you do not take bank transfers, do it before the first sale.
 
 ## Connect the bot
 
@@ -251,14 +242,14 @@ APP_TELEGRAM_TOKEN=<token from @BotFather>
 
 Restart the `bot` service. With no webhook URL configured the bot long-polls, which needs no inbound
 port and no TLS — the reason it is the default for a first installation. On start it publishes its
-command list to Telegram: nine commands for the default locale and eight for Russian.
+command list to Telegram: twelve commands, in English by default and in Russian for Russian clients.
 
 The bot answers only in private chats. Every screen carries subscription state, and a group chat is
 an audience, so `/start`, every command, every callback, and the operator `/ops` panel all return
 silently when the chat is not private.
 
 Send `/start`. You should get the main menu; `/plans` should list the plan you just published as a
-block with period, traffic, devices, and price, and a button labelled `Pro · 499 RUB`. If the list
+block with period, traffic, devices, and price, and a button labelled `Pro · 499 ₽`. If the list
 is empty, the empty state names the currency it looked for — go back to
 [Confirm the plan is actually sellable](#confirm-the-plan-is-actually-sellable).
 
@@ -315,6 +306,20 @@ shows.
 
 ## What settlement does
 
+The diagram follows one order from the payment to working access, including what happens when
+Remnawave does not answer.
+
+```mermaid
+flowchart TD
+  A[Customer pays] --> B[Provider confirms the payment]
+  B --> C["One transaction: order paid,<br/>entitlement and job written"]
+  C --> D[worker calls Remnawave]
+  D -->|success| E[Order fulfilled, access works]
+  D -->|error| F{Attempts left?}
+  F -->|yes, after a pause| D
+  F -->|no| G[Failed job at /admin/system]
+```
+
 When the provider reports success, the webhook or the Stars update reaches
 `RecordProviderPayment`, which opens one transaction and does all of the following together: records
 the payment event, moves the order to `paid`, spends any wallet credit through the double-entry
@@ -336,17 +341,19 @@ answers which question.
 | --- | --- |
 | Did the money arrive? | `/admin/finance` → Orders, filtered by state. The order detail shows the six amounts, every payment intent with its ordered event timeline, and every refund |
 | Did the provider callback arrive and verify? | `/admin/system` → Webhooks: received-at, provider, a signature badge, and a status. The raw body is never returned |
-| Is provisioning done? | `/admin/system` → Jobs is hard-filtered to failed fulfillment operations — the dead-letter view. An empty tab is the good outcome |
+| Is provisioning done? | `/admin/system` → Failed jobs lists only failed fulfillment operations. An empty tab is the good outcome |
 | What did the customer get? | `/admin/customers/<id>` → Subscriptions: the slot, the Remnawave username, the plan code, the entitlement status, the expiry, and the traffic allowance |
 | What does the customer see? | The bot's subscription screen, or `/account` — status, expiry, remaining days, traffic, devices, and the connection instructions |
 
 The worker picks the job up on the `critical` queue and pushes the desired state to Remnawave. The
-Remnawave username is derived from the subscription UUID (`omniflow_` plus sixteen hex characters),
+Remnawave username is derived from the subscription UUID (`omniflow_` plus sixteen hex characters,
+unless you set [a naming template](/integrations/remnawave#naming-templates-and-the-telegram-id)),
 and the worker looks it up before creating anything, so a retried `create` after a lost response
 adopts the existing user instead of minting a second one. On success the earlier entitlements of
 that subscription are marked superseded and the order moves from `paid` to `fulfilled`. Provider
-failures retry with a backoff of five seconds doubling to a 1280-second ceiling, and after three
-failed attempts an operator notice is queued — once per operation, however many times it retries.
+failures retry with a pause that starts at ten seconds and doubles to a 1280-second ceiling, up to
+twelve attempts. After three failed attempts (the number is a panel setting) an operator notice is
+queued — once per operation, however many times it retries.
 
 Every operator action on a subscription afterwards goes through the same pipeline rather than
 writing to Remnawave directly, which is why those buttons report **queued** rather than done: a

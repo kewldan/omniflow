@@ -17,7 +17,7 @@ are load-bearing and which are merely current.
 | Contract | OpenAPI 3.0.3, oapi-codegen, Orval |
 | Frontend | One Next.js 16.4 app, React 19, TypeScript 7, SWR, Zustand, Tailwind v4, shadcn/ui |
 | Forms and validation | React Hook Form, Zod |
-| Localisation | next-intl, Russian and English |
+| Localisation | next-intl; English and Russian complete, Ukrainian, Chinese, and Persian partial |
 | Tooling | Bun workspaces, Biome, Playwright, Testcontainers |
 | Observability | `log/slog`, Prometheus, OpenTelemetry instrumentation |
 | Deployment | Docker Compose, distroless and Alpine images, operator-chosen reverse proxy |
@@ -61,14 +61,15 @@ this codebase leans on heavily: `ON CONFLICT … DO UPDATE … RETURNING` for id
 FOR UPDATE` inside serializable transactions, partial unique indexes, and `CHECK` constraints that make
 invalid states unrepresentable.
 
-Schema changes go the other way round from a migration-first tool: edit `database/schema.sql`, generate a
-reviewed Atlas migration with `make atlas-diff`, then regenerate sqlc. Migrations are forward-only —
+Schema changes are migration-first: write the SQL file in `database/migrations`, hash it, apply it to a real
+PostgreSQL, then let `tools/schema-snapshot.sh` rewrite `database/schema.sql` and regenerate sqlc. The
+snapshot is generated and never edited by hand. Migrations are forward-only —
 there are no down-migrations, and a schema rollback is a restore. `database/migrations/atlas.sum` is
 produced only by `atlas migrate hash` and is never hand-edited: a checksum mismatch means the migration
 changed, not that the file is stale.
 
-CI applies every committed migration from several baselines up to head and proves that re-applying head
-changes nothing, and the integration suite applies them into a Testcontainers PostgreSQL 19.0. See
+CI replays every committed migration on an empty database, proves that re-applying head changes nothing, and
+fails if the snapshot does not match, and the integration suite applies them into a Testcontainers PostgreSQL 19.0. See
 [Database](/contributing/database).
 
 ## River for durable work
@@ -123,7 +124,7 @@ and SWR hooks, once for Zod schemas. CI regenerates all of it and fails on any d
 committed without regeneration does not merge.
 
 The transport the web app actually uses is hand-written (`packages/api-client/src/fetcher.ts`) rather than
-generated, and this is deliberate and documented in the file itself: Orval 8.24's SWR client emits bare
+generated, and this is deliberate and documented in the file itself: Orval's SWR client emits bare
 `fetch` calls and ignores `override.mutator`, so a generated hook would send neither the session cookie
 nor the CSRF token — every mutation through one would be rejected and every read would be anonymous. The
 wrapper targets the same generated types, so request and response shapes stay checked against the
@@ -150,7 +151,7 @@ on every request.
 | Forms | React Hook Form 7.92 | Uncontrolled inputs, so a long operator form does not re-render on every keystroke |
 | Validation | Zod 4.6 | Applied at trust boundaries, and generated from the same OpenAPI file as the types |
 | Styling | Tailwind v4 with shadcn/ui in `packages/ui` | Both panels use the same primitives, so an operator screen and a customer screen cannot drift apart visually |
-| Localisation | next-intl 4.15 | All user-facing copy lives in Russian and English message catalogues; no string is inlined in a component |
+| Localisation | next-intl 4.15 | All user-facing copy lives in message catalogues, one per language; no string is inlined in a component |
 
 The production image builds with Bun 1.4.5 and serves Next.js standalone output from `node:26.13-alpine`
 on port 3000.
@@ -158,7 +159,7 @@ on port 3000.
 ## Tooling
 
 Bun workspaces (`apps/*`, `packages/*`) handle installation and scripts, with `bun.lock` committed and no
-npm, pnpm, or Yarn lockfile alongside it — one lockfile means one dependency graph. Biome 2.5 is the only
+npm, pnpm, or Yarn lockfile alongside it — one lockfile means one dependency graph. Biome 2.6 is the only
 TypeScript and JavaScript formatter and linter, so formatting is never a review topic. TypeScript is 7.0,
 and generated clients must not depend on TypeScript's removed programmatic APIs.
 
@@ -187,12 +188,9 @@ client, `otelpgx` on the connection pool, a span per Telegram update, and a span
 `otelpgx` records statement text and never argument values; the outbound client records method and host
 only.
 
-<Note>
-  Omniflow never installs a tracer provider. `otel.SetTracerProvider` appears nowhere, no OTLP exporter is
-  imported, and no `OTEL_*` variable is read by any process. The global provider is therefore a no-op and
-  the spans described above are not exported anywhere. The instrumentation is in place; the exporter is
-  not.
-</Note>
+Spans are exported over OTLP/HTTP only when `OTEL_EXPORTER_OTLP_ENDPOINT` or
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` names a collector; otherwise they go nowhere. By default one root trace in
+ten is kept. See [Configuration](/getting-started/configuration#tracing).
 
 [Observability](/operations/observability) lists the probes, the metrics that are actually written, and
 the log lines worth alerting on.
@@ -225,8 +223,8 @@ request path can be a subscription link. See [Reverse proxy](/operations/reverse
   two proxy examples.
 - **A plugin runtime.** There is no WASM host, no plugin ABI, and no extension point that loads third-party
   code into a process.
-- **A second place that decides what a role may do.** The permission catalogue and role mapping are
-  compiled into `internal/rbac`, so a database edit cannot widen access.
+- **A second place that decides what a permission means.** The permission catalogue and the built-in roles are
+  compiled into `internal/rbac`. A custom role stored in the database can only pick from that catalogue.
 
 ## Related reading
 

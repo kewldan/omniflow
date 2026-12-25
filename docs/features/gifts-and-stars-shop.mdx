@@ -36,8 +36,8 @@ be recovered — not by you, and not by anybody reading the database or a backup
 | A `@username` not in the bot yet | The gift waits; the first time that person writes to the bot, it is claimed and announced |
 | An e-mail address | A separate claim code and activation link are mailed to that address |
 
-A recipient can always redeem a code by hand: in the bot, or on the web rewards screen in the
-**Promo or gift code** field. A gifted subscription **extends** whatever the recipient already
+A recipient can always redeem a code by hand: in the bot, or on the web **Rewards** screen under
+**Promo code**. A gifted subscription **extends** whatever the recipient already
 has rather than replacing it, and the sender is told once when the gift arrives.
 
 The gift for somebody not in the bot yet is worth highlighting to customers: it is how a
@@ -179,6 +179,20 @@ into one of three outcomes:
 - **Refunded** — the username does not exist or the order was rejected outright.
 - **Parked** — money may already have left, but nobody can tell. These go to
   **Needs review**.
+
+```mermaid
+flowchart TD
+  paid["Order paid"] --> buy["Buy from the provider"]
+  buy -->|success| done["Delivered"]
+  buy -->|temporary failure| retry["Retry, up to six attempts"]
+  retry --> buy
+  retry -->|attempts used up| refund["Refund to the wallet"]
+  buy -->|refused outright| refund
+  buy -->|outcome unknown| review["Needs review:<br/>an operator decides"]
+  review --> done
+  review --> refund
+  review --> retry
+```
 
 A parked delivery is never retried or refunded automatically: retrying could pay twice, refunding
 could return money for Stars that arrived. An operator with `goods.manage` checks the wallet's

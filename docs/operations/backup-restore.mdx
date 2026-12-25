@@ -42,7 +42,7 @@ overwrites.
 | --- | --- | --- |
 | Scheduled backup + prune | `worker` | Checked every five minutes against the backup section's schedule (`APP_BACKUP_INTERVAL_HOURS` by default). The last run is stored in the database, so a restart does not take an extra one; a fresh installation takes its first on the first check |
 | Manual backup | `bot`, or `worker` for a panel request | `/ops` → **Back up now**, or **Back up now** on `/admin/settings/operations` |
-| Restore | `bot`, or `worker` for a panel request | `/ops` → **Restore latest…**, or **Restore** on `/admin/settings/operations` |
+| Restore | `worker` for a panel request, `bot` for `/ops`, or you on the server | **Restore** on `/admin/settings/operations`, **Restore latest…** in `/ops`, or [the command line](#restoring-without-the-bot) |
 | Upload and delete | `api` (upload), `worker` (delete) | `/admin/settings/operations`, see [From the web panel](#from-the-web-panel) |
 | Listing | `api` | `GET /v1/admin/backups`, `GET /v1/panel/settings/backups` |
 
@@ -53,11 +53,37 @@ overwrites.
   `RESTORE` typed and a reason — see [From the web panel](#from-the-web-panel).
 </Note>
 
+Every path goes through the same steps, and only a file that has been read back counts as a
+backup:
+
+```mermaid
+flowchart TD
+  start["Schedule, panel, or /ops"] --> busy{"A backup already<br/>running?"}
+  busy -->|yes| none["Nothing is taken"]
+  busy -->|no| dump["pg_dump, encrypted into<br/>APP_BACKUP_DIR"]
+  dump --> check{"Decrypts, and the<br/>digest matches?"}
+  check -->|no| failed["failed, file removed"]
+  check -->|yes| completed["completed"]
+  completed --> copy["Copy to Telegram, when a chat<br/>is set (worker only)"]
+  completed --> pruned["pruned after<br/>the retention period"]
+```
+
+<Warning>
+  "Already running" is read from the `backups` table, and nothing expires such a row. If the
+  process is stopped in the middle of a backup, its row stays `running` and **every later
+  backup is skipped**: a scheduled one silently, a manual one with *"A backup is already
+  running"*. Look at the time of the latest `completed` backup after a restart, and
+  [clear the row](#a-backup-stuck-in-running) if one is stuck.
+</Warning>
+
 ## Enabling backups
+
+Generate the key once, with `openssl rand -base64 32`, and put the result in `.env`, which does
+not run commands itself:
 
 ```bash
 APP_BACKUP_ENABLED=true
-APP_BACKUP_ENCRYPTION_KEY=$(openssl rand -base64 32)
+APP_BACKUP_ENCRYPTION_KEY=<the generated key>
 APP_BACKUP_DIR=/var/lib/omniflow/backups
 APP_BACKUP_INTERVAL_HOURS=24
 APP_BACKUP_RETENTION_DAYS=14
@@ -65,11 +91,11 @@ APP_BACKUP_RETENTION_DAYS=14
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `APP_BACKUP_ENABLED` | `false` | Turns scheduled backups on in the worker and the backup actions on in the bot. |
+| `APP_BACKUP_ENABLED` | `false` | Turns scheduled backups on in the worker and the backup actions on in the bot. The backup section's own switch, once saved in the panel, decides the schedule instead. Backups requested from the panel need only the key. |
 | `APP_BACKUP_ENCRYPTION_KEY` | *(none)* | Base64 32 bytes. Required whenever backups are enabled; otherwise the process exits with `APP_BACKUP_ENCRYPTION_KEY is required when APP_BACKUP_ENABLED is true`. |
 | `APP_BACKUP_DIR` | `/var/lib/omniflow/backups` | Created with mode `0700`; files are written `0600`. With several worker replicas it must be a shared volume: a scheduled backup lands on whichever replica runs the pass. |
-| `APP_BACKUP_INTERVAL_HOURS` | `24` | Scheduled interval. A zero or unparseable value falls back to 24 hours. |
-| `APP_BACKUP_RETENTION_DAYS` | `14` | Stamped onto each backup row as `retain_until`. |
+| `APP_BACKUP_INTERVAL_HOURS` | `24` | Scheduled interval. A negative or unparseable value falls back to 24 hours. Do not set `0`: it takes a backup on every five-minute check. |
+| `APP_BACKUP_RETENTION_DAYS` | `14` | Stamped onto each backup row as `retain_until`. The backup section's `retentionDays` replaces it for scheduled backups. |
 | `APP_PG_DUMP_PATH` | `pg_dump` | Override when the client tools are not on `PATH`. |
 | `APP_PG_RESTORE_PATH` | `pg_restore` | Same, for restores. |
 
@@ -85,8 +111,9 @@ APP_BACKUP_RETENTION_DAYS=14
 </Warning>
 
 The bot and worker images ship the matching PostgreSQL 19 client tools. In the compose
-stack both mount a shared `backup-data` volume at `/var/lib/omniflow/backups`, so
-rebuilding a container never discards backups.
+stack the api, the bot, and the worker mount a shared `backup-data` volume at
+`/var/lib/omniflow/backups`, so rebuilding a container never discards backups. The volume is
+on the same disk as the database: keep a copy [elsewhere](#off-site-copy-in-telegram) as well.
 
 The database password never reaches the child process's argv, where any local user could
 read it from the process list. The DSN is decomposed into `PGHOST`, `PGPORT`,
@@ -106,8 +133,22 @@ This runs on every backup, not only on demand. An unverified backup is a guess.
 | `command_exit_N` | `pg_dump` or `pg_restore` exited non-zero |
 | `verification_failed` | The file could not be read back, or its digest did not match |
 | `file_missing` | The backup directory is not writable or not mounted |
-| `cancelled` | The process shut down mid-backup; `pg_dump` is cancelled with its context |
+| `cancelled` | The backup was cancelled. A process that shuts down mid-backup usually cannot record it, and leaves the row `running` instead |
 | `backup_failed` | Anything else the service could not classify |
+
+### A backup stuck in `running`
+
+A row stays `running` when the process was killed or restarted mid-backup, and also after a
+restore from the command line: the dump holds the `backups` table as it was while that very dump was being taken.
+A restore from the panel or `/ops` closes that row itself. Make sure no backup is really in progress, then close the row:
+
+```bash
+docker compose -f compose.release.yaml exec -T postgres psql -U omniflow -d omniflow -c \
+  "UPDATE backups SET status = 'failed', error_code = 'cancelled', completed_at = now() WHERE status = 'running';"
+```
+
+If a backup was cut short, its file is incomplete and can be deleted. After a restore, keep the
+file: it is the backup you have just restored.
 
 ## Operating from Telegram
 
@@ -132,7 +173,8 @@ one is recorded), size, and UTC timestamp, plus:
   identifier the operator saw.
 - **🔄 Refresh** — re-renders the list.
 
-The panel shows sizes and timestamps only: no connection details, no file paths, and no
+The buttons are in English whatever the bot's language. The message shows sizes and
+timestamps only: no connection details, no file paths, and no
 encryption material.
 
 Both actions write append-only audit events naming the Telegram account, the action, the
@@ -169,8 +211,11 @@ ended):
 - **Upload a backup file** stores an encrypted backup taken elsewhere — another server, an
   older installation — as an `uploaded` backup, after checking that every frame opens with
   this installation's `APP_BACKUP_ENCRYPTION_KEY`; a file that does not is refused with
-  `backup_unreadable`. Then restore it like any other. The api needs the backup directory
-  mounted (the compose file mounts `backup-data` into it) and the key in its environment.
+  `backup_unreadable`. The api needs the backup directory mounted (the compose files mount
+  `backup-data` into it) and the key in its environment. It accepts files up to 2 GiB, but the
+  [reverse-proxy examples](/operations/reverse-proxy) stop a request body at 2 MB, so through
+  them only a very small file gets in. Copy a larger one to the server instead; restoring it
+  from the command line needs no upload.
 
 ### Off-site copy in Telegram
 
@@ -181,12 +226,20 @@ panel — to that chat as a document, right after it is verified. The file is th
 installation, so the copy is an off-site backup rather than a disclosure. The public Bot API
 accepts files up to 50 MB; with a self-hosted Bot API server (`APP_TELEGRAM_API_URL`) the limit
 is 2 GB. A larger file, an unreachable chat, or a bot that is not a member is logged and never
-fails the backup. To restore from such a copy, download it and upload it on the panel's backup
-screen. See [Installation settings](/operations/installation-settings).
+fails the backup. To restore from such a copy, download it, copy it to the server, and
+[restore it from the command line](#restoring-without-the-bot). Backups taken from `/ops` run in
+the bot and are not sent. See [Installation settings](/operations/installation-settings).
 
 ## Restoring
 
-A restore verifies the backup first, then runs
+<Note>
+  A restore from the panel or `/ops` runs over the live database, so use it only for a backup taken
+  on the schema you run now: `--clean` drops just what the dump contains, and tables added by a later
+  migration would stay behind and stop the next migration. For an older backup, use
+  [the command line](#restoring-without-the-bot), which recreates the database empty.
+</Note>
+
+A restore requested in the application verifies the backup first, then runs
 `pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction` with the
 decrypted stream on stdin. It is deliberately blunt, which is why it insists the caller
 has confirmed the destructive intent and recorded who asked.
@@ -208,16 +261,20 @@ It refuses rather than half-running in these cases:
 
 Before restoring:
 
-1. Stop `api`, `bot`, and `worker`. A live worker will keep provisioning against state
-   that is about to be replaced.
-2. Take a fresh backup of the current database, even if you believe it is broken. It is
+1. Stop what the restore does not need: `api` and `bot` once the request is made in the panel,
+   `api` and `worker` for `/ops`, all three for the command line. A live worker keeps provisioning
+   against state that is about to be replaced.
+2. Take a copy of the current database, even if you believe it is broken. It is
    the only way back from a mistaken restore.
 3. Confirm the target backup's status is `completed`.
 
 After restoring:
 
-1. Start `worker` first and watch `/readyz` and the fulfillment topic.
-2. Start `api` and `bot`.
+1. After a restore from the command line, close the
+   [`running` row](#a-backup-stuck-in-running) the dump brought with it, or no further backup will
+   be taken.
+2. Restart `worker` first and watch `/readyz` and the fulfillment topic, then start `api` and
+   `bot`.
 3. Reconcile with Remnawave. Provisioning that happened after the backup point is still
    live in the panel but absent from Omniflow. Scheduled drift detection reports the
    mismatches within fifteen minutes, and each one is resolvable from the drift view.
@@ -225,32 +282,90 @@ After restoring:
    by the reconciliation poller or by a provider webhook retry. Both are idempotent, so
    nothing is charged or credited twice.
 
-The restore runs in the **bot** process when it is driven from `/ops`, so its log is where
-a failure is described even though the on-screen message mentions the worker.
 
 ### Restoring without the bot
 
 The worker binary doubles as a decryption filter, because disaster recovery must not
 depend on the rest of the stack being able to start. It needs nothing but the binary, the
-key, and the file:
+key, and the file. The live database is only replaced once the dump has proved readable:
 
-```bash
-# Decrypt with the key from your secret store.
-APP_BACKUP_ENCRYPTION_KEY=... \
-  docker compose run --rm -T worker --decrypt-backup \
-  < omniflow-scheduled-20260811T030000Z.dump.enc > backup.dump
-
-# Restore with the client tools that ship in the postgres image.
-docker compose exec -T postgres pg_restore \
-  --clean --if-exists --no-owner --no-privileges --single-transaction \
-  --dbname "postgres://omniflow:omniflow@localhost:5432/omniflow" < backup.dump
+```mermaid
+flowchart TD
+  stop["Stop api, bot, worker"] --> decrypt["Decrypt the file"]
+  decrypt --> readable{"Decrypted, and<br/>pg_restore lists it?"}
+  readable -->|no| other["Stop: check the key or<br/>take another backup.<br/>The database is untouched"]
+  readable -->|yes| safety["Dump the current database"]
+  safety --> empty["Recreate it empty"]
+  empty --> restore["pg_restore"]
+  restore --> close["Close the running row"]
+  close --> up["Start worker,<br/>then api and bot"]
 ```
+
+The commands are for `compose.release.yaml`, run in the directory that holds it and `.env`.
+From source, drop the `-f compose.release.yaml`.
+
+<Steps>
+  <Step title="Stop the processes and fetch the file">
+    ```bash
+    docker compose -f compose.release.yaml stop api bot worker
+    docker compose -f compose.release.yaml cp \
+      worker:/var/lib/omniflow/backups/omniflow-scheduled-20260811T030000Z.dump.enc .
+    ```
+    `postgres` keeps running. On a new server, start it with
+    `docker compose -f compose.release.yaml up -d postgres` and copy the file there yourself.
+  </Step>
+  <Step title="Decrypt it and check that it opens">
+    ```bash
+    docker compose -f compose.release.yaml run --rm --no-deps -T worker --decrypt-backup \
+      < omniflow-scheduled-20260811T030000Z.dump.enc > backup.dump && echo decrypted
+
+    docker compose -f compose.release.yaml exec -T postgres pg_restore --list < backup.dump | head
+    ```
+    The key comes from `.env`. To use another one, `export APP_BACKUP_ENCRYPTION_KEY` in the
+    shell and add `-e APP_BACKUP_ENCRYPTION_KEY` after `run`; setting it in front of the command
+    alone does not reach the container. Go on only if `decrypted` was printed and the list is
+    not empty.
+  </Step>
+  <Step title="Keep a copy of the current database">
+    ```bash
+    docker compose -f compose.release.yaml exec -T postgres \
+      pg_dump -U omniflow -d omniflow --format=custom > before-restore.dump
+    ```
+    This file is not encrypted: delete it, and `backup.dump`, when you are done.
+  </Step>
+  <Step title="Recreate the database and restore">
+    ```bash
+    docker compose -f compose.release.yaml exec -T postgres dropdb -U omniflow --force omniflow
+    docker compose -f compose.release.yaml exec -T postgres createdb -U omniflow omniflow
+
+    docker compose -f compose.release.yaml exec -T postgres pg_restore \
+      --clean --if-exists --no-owner --no-privileges --single-transaction \
+      --dbname "postgres://omniflow:omniflow@localhost:5432/omniflow" < backup.dump
+    ```
+    `--clean` removes only what the dump itself contains. A table added by a later migration
+    would stay, and can make the restore fail or the next migration refuse to run, which is why
+    the database is recreated first.
+  </Step>
+  <Step title="Close the running backup row and start the stack">
+    ```bash
+    docker compose -f compose.release.yaml exec -T postgres psql -U omniflow -d omniflow -c \
+      "UPDATE backups SET status = 'failed', error_code = 'cancelled', completed_at = now() WHERE status = 'running';"
+
+    docker compose -f compose.release.yaml up -d worker
+    docker compose -f compose.release.yaml up -d api bot
+    ```
+    Starting the worker runs `migrate` first, so a backup from an older release is brought up to
+    the schema of the images you run. When [rolling back](#rolling-back), set the previous
+    version before this step.
+  </Step>
+</Steps>
 
 `--decrypt-backup` must be the **first** argument, and the key is read from the
 environment before any configuration is loaded — no database, no Valkey, and no Remnawave
 credential is required. It fails with `APP_BACKUP_ENCRYPTION_KEY is required to decrypt a
-backup` or `APP_BACKUP_ENCRYPTION_KEY must be base64-encoded 32 bytes`, and on a wrong key
-or a damaged file it fails loudly rather than emitting partial output.
+backup` or `APP_BACKUP_ENCRYPTION_KEY must be base64-encoded 32 bytes`. On a damaged file it
+exits with an error too, but the frames before the damage may already be in `backup.dump`, so
+never restore a file whose decryption did not succeed.
 
 <Note>
   Atlas records applied migrations in its own `atlas_schema_revisions` schema rather than
@@ -289,8 +404,9 @@ process starts.
 
 1. Take a backup and confirm it is `completed`.
 2. Pull the new images. Pin an explicit tag; floating tags make a rollback ambiguous.
-3. Run `docker compose up -d`. The `migrate` service runs `atlas migrate apply`, and every
-   other service waits for it to complete successfully.
+3. Run `docker compose -f compose.release.yaml up -d` (add `--profile web` if you run the web
+   application). The `migrate` service runs `atlas migrate apply`, and `api`, `bot`, and
+   `worker` wait for it to complete successfully.
 4. Watch `/readyz` on each process.
 
 Applying migrations twice is a no-op: Atlas records what has already run. CI proves the
@@ -299,16 +415,21 @@ migration history applies to an empty database and that re-applying it changes n
 <Note>
   The compose `migrate` service uses a hard-coded connection string and does not read
   `APP_DATABASE_URL`. If you changed the database credentials, change them in
-  `compose.yaml` as well or the migrator will connect to the wrong database.
+  the compose file you run as well or the migrator will connect to the wrong database.
 </Note>
+
+The commands for each step are in [Deployment](/operations/deployment#upgrading).
 
 ## Rolling back
 
 Omniflow does not ship down-migrations. A schema rollback is a restore:
 
 1. Stop `api`, `bot`, and `worker`.
-2. Restore the backup taken before the upgrade.
-3. Pin the previous image tags and start the stack.
+2. Restore the backup taken before the upgrade, up to and including the row that is left
+   `running` — [the steps above](#restoring-without-the-bot). The database must be recreated
+   empty: the upgrade may have added tables the old dump knows nothing about.
+3. Put the previous version back, by checking out its tag or setting `OMNIFLOW_VERSION` in
+   `.env`, and start the stack.
 4. Reconcile with Remnawave as described above.
 
 This is why step one of an upgrade is a backup, and why the backup is verified before it
@@ -318,10 +439,12 @@ is trusted.
 
 Omniflow supports PostgreSQL 19. To move between major versions:
 
-1. Stop `api`, `bot`, and `worker`; leave `postgres` running.
-2. Take a backup and verify it.
-3. Stop `postgres` and start the new major version against an **empty** data directory.
-4. Restore the backup.
+1. Take a backup and confirm it is `completed`.
+2. Stop `api`, `bot`, and `worker`.
+3. Change the `postgres` image tag in the compose file you run and start it. Each major version
+   keeps its data in a directory of its own inside the volume, so the new one starts empty and
+   the old data stays beside it.
+4. [Restore the backup](#restoring-without-the-bot).
 5. Start the application processes.
 
 Do not point a new PostgreSQL major version at an old data directory. `pg_upgrade` is the
@@ -345,10 +468,11 @@ sealed value with `APP_DATA_ENCRYPTION_KEY`, and removes the instance again. It 
 writes to the live database, and it exits non-zero when the drill fails, so a scheduled run
 means something.
 
-Pass `COMPOSE` when the stack uses override files, and `TABLES` to compare a different set:
+The stack must be running. Pass `COMPOSE` when it runs from anything but `compose.yaml`, and
+`TABLES` to compare a different set:
 
 ```bash
-COMPOSE="docker compose -f compose.yaml -f compose.prod.yaml" sh tools/restore-drill.sh
+COMPOSE="docker compose -f compose.release.yaml" sh tools/restore-drill.sh
 ```
 
 What it reports, and how to read it:
@@ -363,7 +487,7 @@ What it reports, and how to read it:
 The sealed-value step is the one most often skipped and the one that most often fails: a
 database restored without its data-encryption key loads perfectly and has unreadable
 secrets. The script opens a sealed customer-OIDC client secret in a throwaway container, so
-it needs nothing installed on the host. An installation with no OIDC provider configured has
+it needs nothing installed on the host beyond Docker and internet access for that container. An installation with no OIDC provider configured has
 no sealed value for it to check, and it says so rather than passing quietly — check a TOTP
 secret or a provider credential by hand before trusting that backup.
 
@@ -387,8 +511,8 @@ outside the database:
   [Security](/operations/security#secret-sealing-and-the-write-only-credential-design).
 - **`APP_BACKUP_ENCRYPTION_KEY`**, stored separately from the backups it decrypts — a backup
   that carries both is a single artefact that opens itself.
-- **`APP_OPERATOR_TOKEN`**, since nothing issues a new one; a lost token means re-bootstrapping
-  the bearer surface.
+- **`APP_OPERATOR_TOKEN`.** You can generate a new one, but everything that uses the old one has
+  to be given it.
 - **The reverse-proxy configuration and TLS material** in front of the stack, which lives in
   your own estate rather than in Omniflow. See [Reverse proxy](/operations/reverse-proxy).
 - **DNS**, pointed at whatever host replaces the lost one.
@@ -412,7 +536,7 @@ replay-guard failures inconsistently mid-checkout.
 
 Stated from what is actually configurable, not a promised figure this page cannot keep:
 
-- **Recovery point objective** is governed by `APP_BACKUP_INTERVAL_HOURS` — the default is 24
+- **Recovery point objective** is governed by the backup schedule — the default is 24
   hours between scheduled backups, so up to that much recent activity can be lost in the worst
   case. Shrink the interval for a tighter RPO; a manual backup from `/ops` before a risky
   operation shrinks it to zero for that moment.

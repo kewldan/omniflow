@@ -20,7 +20,8 @@ guarantee that is for the two never to share a router.
 
 <CardGroup cols={2}>
   <Card title="Sign-in" icon="key">
-    Telegram, an optional bot-delivered link, and any number of OIDC providers.
+    Telegram, an optional bot-delivered link, an e-mail link, and any number of
+    OIDC providers.
   </Card>
   <Card title="Dashboard" icon="layers">
     Status, expiry, remaining days, traffic, devices, and the active plan.
@@ -157,10 +158,12 @@ that simply does not sell digital goods, and it would also tell an anonymous
 caller what the operator has configured.
 
 <Note>
-  A ticket opened in Telegram stores only a Telegram file reference, because the
-  bytes stay with Telegram. A browser upload has no such custodian, so the
-  installation holds it — which is why the panel needs a writable directory and
-  the bot does not.
+  A file sent in Telegram starts as a Telegram file reference, because the bytes
+  stay with Telegram. A browser upload has no such custodian, so the installation
+  holds it — which is why the panel needs a writable directory and the bot does
+  not. With S3 storage configured (`APP_S3_ENDPOINT`) both live there instead: the
+  bot copies Telegram files into it, and the panel can then offer them for
+  download.
 </Note>
 
 <Warning>
@@ -175,8 +178,26 @@ build-time knowledge, so an installation with no bot token does not show a
 Telegram button that cannot work and one with three OIDC providers shows three.
 The Telegram flag is derived from whether the bot username resolves, because the
 widget is loaded by username: a token without a resolvable username cannot render
-one. With neither Telegram nor any OIDC provider available the screen says "No
-sign-in method is configured yet. Contact support."
+one. With no method available at all the screen says "No sign-in method is
+configured yet. Contact support."
+
+Every method proves who the customer is in its own way, and all of them end in
+the same session. The two links pass through a confirmation page first.
+
+```mermaid
+flowchart TD
+  page[Sign-in screen] --> bot[Sign in with Telegram]
+  page --> mail[E-mail]
+  page --> oidc[OIDC provider]
+  mini[Telegram Mini App] --> check[API verifies the proof]
+  bot --> link[One-time link in the bot chat]
+  mail --> letter[One-time link in the mailbox]
+  link --> confirm[Confirmation page]
+  letter --> confirm
+  confirm --> check
+  oidc --> check
+  check --> session[Session cookie, back to the requested page]
+```
 
 There is no password field, and there is no configuration that adds one. That is
 a decision rather than an omission, with a stated cost and a stated condition for
@@ -349,8 +370,9 @@ session was already that browser's.
 </Note>
 
 <Note>
-  The link is a bearer credential for ten minutes. The bot says so in the message
-  and sends it with forwarding disabled.
+  The link is a bearer credential for ten minutes, and a bot message can be
+  forwarded. The bot warns about it in the message and deletes the message once
+  the link has been used.
 </Note>
 
 ### E-mail
@@ -402,7 +424,7 @@ used the bot is not a sign-in method, it is a second lock.
   refuses every sign-in through it.
 </Warning>
 
-Two rules govern how an external identity maps to a customer:
+Three rules govern how an external identity maps to a customer:
 
 - **A subject nobody has linked never adopts an existing account by email.**
   Matching on an address would let anyone who can make a provider assert somebody
@@ -441,6 +463,16 @@ changing their email upstream is a non-event and needs no recovery path.
 Disabling or deleting a customer OIDC provider revokes every session it minted
 (`revoked_reason = 'provider_disabled'`), because a provider that is off while
 the doors it opened stay open is not off.
+
+### Accepting the terms
+
+When the operator asks for
+[terms acceptance](/features/telegram-bot-and-web#terms-acceptance), a dialog
+holds the panel until the customer accepts the current texts, and comes back when
+a new version is published. The panel reads them from `GET /v1/account/terms` and
+answers with `POST /v1/account/terms/accept`; if the texts changed while the
+dialog was open, the answer is `409 terms_changed` and the customer sees the new
+ones.
 
 ## Sessions
 
@@ -490,7 +522,7 @@ due, the rotation is skipped and retried on a later request rather than
 performed without the forwarding entry — a session that rotates a day late is a
 smaller failure than a customer signed out for no reason they can see.
 
-**Re-authentication** applies to the four actions a stolen but still-live cookie
+**Re-authentication** applies to the actions a stolen but still-live cookie
 could otherwise use to lock the real owner out or to make something
 irreversible happen:
 
@@ -499,6 +531,8 @@ irreversible happen:
 | Add Telegram as a sign-in method | `POST /v1/account/sign-in-methods/telegram` |
 | Remove a sign-in method | `DELETE /v1/account/sign-in-methods/{identityID}` |
 | Rotate the subscription link | `POST /v1/account/subscriptions/{id}/rotate-link` |
+| Re-issue every subscription's link | `POST /v1/account/subscriptions/rotate-links` |
+| Close a subscription | `DELETE /v1/account/subscriptions/{id}` |
 | Disconnect every device | `DELETE /v1/account/subscriptions/{id}/devices` |
 | Request account deletion | `POST /v1/account/privacy/deletion` |
 
@@ -1150,6 +1184,7 @@ refuses at instead of guessing:
 | Open conversations per customer | 5 |
 | Subject length | 120 characters |
 | Message length | 4000 characters |
+| Files per conversation | 20 |
 | Attachment size | 5 MiB (an installation may configure less, never more than 10 MiB) |
 | Attachment media types | `image/png`, `image/jpeg`, `image/webp`, `application/pdf`, `text/plain` |
 
@@ -1161,9 +1196,10 @@ most recent messages.
 
 Attachments are an allowlist and nothing sniffs the bytes — sniffing exists to
 guess at an unknown type, and a guess is precisely what an allowlist must not
-accept. A file attached in Telegram stays with Telegram and is named rather than
-offered for download, because offering a download that cannot work is worse than
-saying where the file lives.
+accept. A file attached in Telegram is named rather than offered for download
+until the bot has copied it into S3 storage, because offering a download that
+cannot work is worse than saying where the file lives. Without S3 storage it
+stays with Telegram.
 
 ### What the support screens show
 
@@ -1233,8 +1269,8 @@ an offer, without having to infer it from the wording.
 
 ### Preferences and consent
 
-`/account/preferences` holds four notification switches (expiry, traffic,
-renewal, news — all on by default), the message language the bot and mailer write
+`/account/preferences` holds five notification switches (expiry, traffic,
+renewal, servers, news — all on by default), the message language the bot and mailer write
 in, a quiet-hours window, the browser-notification opt-in, marketing consent with
 its dated evidence, and a read-only list of the contact channels. Every control
 writes one field: the route is a genuine PATCH where an omitted field is left
@@ -1405,7 +1441,9 @@ delivery channel, a retention window, and a link that authenticates on its own �
 three further disclosure decisions to answer a question that fits in one
 response. It is a POST despite changing nothing, because a GET would be cached,
 prefetched, logged in a proxy's access line, and reachable by navigation, and
-this is the most sensitive document the API produces. The document is never
+this is the most sensitive document the API produces. Inside the Telegram Mini
+App, where the page cannot save a file itself, Telegram fetches it once from a
+[one-time address](/customer/privacy#exporting-your-data) instead. The document is never
 logged and never written to disk, and the panel never renders it — a screen that
 painted it would leave it in a scroll position, a screenshot, and a
 back-forward cache.
@@ -1471,17 +1509,25 @@ offered rather than as an error.
 
 ## Rate limits and the transport contract
 
-Only two customer routes are rate-limited, both per customer and both **failing
-closed** — an unreachable limiter refuses, so an outage cannot silently remove
-the protection:
+Routes that could be used to guess, flood, or drain something have an hourly
+limit. All of them **fail closed** — an unreachable limiter refuses, so an outage
+cannot silently remove the protection. The limits are per customer unless the
+table says otherwise:
 
-| Route | Limit |
+| What | Limit per hour |
 | --- | --- |
-| `POST /v1/account/contacts` | 10 per hour |
-| `POST /v1/account/privacy/export` | 3 per hour |
+| Asking for an e-mail sign-in link | 10 per client address, 5 per e-mail address |
+| Asking for a sign-in link in the bot | 5 per account |
+| Buying as a guest | 5 per client address |
+| Trying a promo code at checkout | 20 |
+| Redeeming a code | 10 |
+| Adding a contact address | 10 |
+| Exporting personal data, including the Mini App address | 3 |
+| Opening support conversations / sending messages / uploading files | 10 / 60 / 20 |
+| Spinning the wheel / playing a daily game | 30 / 60 |
+| Applying to the partner programme / asking for a withdrawal | 5 / 10 |
 
-Nothing else under `/v1/account` is rate-limited at the HTTP layer, including the
-sign-in routes.
+Signing in with Telegram or an OIDC provider has no limit of its own.
 
 For anyone integrating against the same API:
 
@@ -1497,8 +1543,10 @@ For anyone integrating against the same API:
   is malformed; support, news, and referral histories take one opaque `?cursor=`
   and silently return the first page instead.
 - **`Idempotency-Key`** is 8–128 characters. It is **required** on
-  `POST /checkout/confirm`, `POST /orders/{id}/payment`, `POST /wallet/top-up`,
-  and `POST /shop/purchase`, and **optional** on the two support-writing routes,
+  every request that spends money or changes what a subscription is billed for:
+  confirming a checkout, paying an order, topping up, buying goods, a gift, or an
+  add-on, resetting traffic, changing capacity or daily billing, a withdrawal, and
+  a guest purchase. It is **optional** on the support-writing routes,
   because a customer whose browser resubmits a form should not be shown a
   validation error about a header they have never heard of.
 - **JSON bodies** are decoded with unknown fields rejected and must contain

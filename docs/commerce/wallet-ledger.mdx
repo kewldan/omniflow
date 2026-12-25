@@ -47,17 +47,45 @@ Two uniqueness guards make a transaction exactly-once from two directions:
 
 ## Every movement Omniflow writes
 
+Money moves between the three accounts. The arrows show a 500 top-up, then a 500 order paid with 200
+from the wallet and 300 through a provider, then a refund of what the provider took:
+
+```mermaid
+flowchart TD
+    P[provider_clearing]
+    W[customer_wallet]
+    C[platform_clearing]
+    P -- top-up 500 --> W
+    W -- wallet part 200 --> C
+    P -- provider part 300 --> C
+    C -- refund 300 --> P
+```
+
+An arrow is one negative entry on the account it leaves and one positive entry on the account it
+reaches. The full list:
+
 | Cause | Type | Reference | Idempotency key | Entries |
 | --- | --- | --- | --- | --- |
 | An order settled | `payment` | `order` / order ID | `payment:{providerEventID}`, or `wallet:{orderKey}` when the wallet covered it | `customer_wallet −wallet`, `provider_clearing −external`, `platform_clearing +(wallet + external)` |
 | A top-up credited | `credit` | `wallet_topup` / order ID | `topup:{orderID}` | `customer_wallet +received`, `provider_clearing −received` |
-| A refund succeeded | `refund` | `refund` / refund ID | the caller's refund key | `platform_clearing −amount`, `provider_clearing +amount` |
+| An order's credit line posted | `credit` | `order_credit` / order ID | `order-credit:{orderID}` | `customer_wallet +credit`, `platform_clearing −credit` |
+| A refund succeeded | `refund` | `refund` / refund ID | `refund:{caller's key}`, or `refund:{intentID}:{reason}:{total}` when the provider reported it | `platform_clearing −amount`, `provider_clearing +amount` |
 | A wallet top-up was refunded | `debit` | `refund` / refund ID | `refund-debit:{refundID}` | `customer_wallet −amount`, `platform_clearing +amount` — written only when the available balance covers it |
-| An operator adjustment | the operator's chosen type | `operator_adjustment` / the caller's reference | the caller's `Idempotency-Key` | `customer_wallet ±amount`, `platform_clearing ∓amount` |
+| An operator adjustment | the operator's chosen type | `operator_adjustment` / the caller's reference | the caller's `Idempotency-Key`, prefixed `panel-wallet:` when it came from the panel | `customer_wallet ±amount`, `platform_clearing ∓amount` |
 | A referral reward | `referral_reward` | `referral` / referred customer and role | `referral:{...}` | `customer_wallet +reward` (may carry an expiry), `platform_clearing −reward` |
+| A referral commission | `referral_reward` | `referral` / order ID | `referral-commission:{orderID}` | `customer_wallet +commission`, `platform_clearing −commission` |
+| A second-level referral reward | `referral_reward` | `referral_level2` / reward ID | `referral-level2:{rewardID}` | `customer_wallet +reward`, `platform_clearing −reward` |
+| A referral reward reversed | `correction` | `referral_reward` or `referral_level2` / reward ID | `referral-reversal:{rewardID}` or `referral-level2-reversal:{rewardID}` | `customer_wallet −reward`, `platform_clearing +reward` |
+| A referral contest prize | `credit` | `referral_contest` / contest and place | `referral-contest:{contestID}:{place}` | `customer_wallet +prize`, `platform_clearing −prize` |
+| A referral withdrawal requested | `debit` | `referral_withdrawal` / request ID | `referral-withdrawal-hold:{id}` | `customer_wallet −amount`, `platform_clearing +amount` |
+| A referral withdrawal refused or cancelled | `credit` | `referral_withdrawal` / request ID | `referral-withdrawal-release:{id}` | `customer_wallet +amount`, `platform_clearing −amount` |
+| A promo code that gives credit | `credit` | `promotion` / its own key | the same key | `customer_wallet +credit`, `platform_clearing −credit` |
+| A paid wheel spin or game entry | `debit` | `wheel_spin` or `game_play` / its ID | `wheel-spin:{id}` or `game-play:{id}` | `customer_wallet −price`, `platform_clearing +price` |
+| A wheel prize paid as credit | `credit` | `wheel_spin` / spin ID | `wheel-prize:{id}` | `customer_wallet +prize`, `platform_clearing −prize` |
+| Two customers merged | `correction` | `customer_merge` / the pair and currency | `merge:{source}:{target}:{currency}` | source's `customer_wallet −balance`, target's `customer_wallet +balance` |
 | A gift claimed as wallet credit | `credit` | `gift` / gift ID | `gift:{giftID}` | `customer_wallet +credit`, `platform_clearing −credit` |
 | Wallet credit expired | `expiration` | `ledger_entry` / entry ID | `expiration:{entryID}` | `customer_wallet −amount`, `platform_clearing +amount` |
-| A digital-goods delivery failed permanently | `refund` | `goods_order` / order ID | `goods-refund:{orderID}` | `customer_wallet +price`, `platform_clearing −price` |
+| A digital-goods delivery failed permanently | `refund` | `goods_order` / order ID | `goods-refund:{orderID}` | `customer_wallet +paid`, `platform_clearing −paid`, where `paid` is the quoted price less the promotion discount |
 
 Two of these are worth reading closely.
 
@@ -99,11 +127,18 @@ panel all read. Without the reservation, two checkouts opened side by side would
 same money was theirs. A customer shown only the total
 and then given a smaller amount at checkout has been told the wrong number twice.
 
+### When a balance goes negative
+
+Reversing a referral reward is the one movement that may take a balance below zero. The reward is
+taken back even if the customer has already spent it; otherwise an abusive referral would pay as long
+as the credit was spent quickly. Every other debit is refused, skipped or clamped when the balance
+cannot cover it.
+
 ## Expiring credit
 
-A ledger entry may carry `expires_at`. Only referral rewards set it, and only when the referral
-program configures `reward_expiry_days` — see [Referrals and
-loyalty](/commerce/referrals-loyalty).
+A ledger entry may carry `expires_at`. Referral rewards set it when the referral program configures
+`reward_expiry_days` — see [Referrals and loyalty](/commerce/referrals-loyalty). Merging two customers
+carries the date over to the account that remains.
 
 The worker's `commerce_maintenance` pass runs once a minute, takes up to 500 positive
 customer entries whose expiry has passed and which have no `expiration` transaction yet, and writes
@@ -198,7 +233,7 @@ What is required, and why:
     same parameters returns without writing a second transaction, so a retried request is safe.
   </Step>
   <Step title="A balance that stays non-negative">
-    A negative adjustment re-reads the balance inside the serializable transaction and refuses with
+    A negative adjustment re-reads the total balance, not the available one, inside the serializable transaction and refuses with
     "wallet adjustment would create a negative balance" rather than writing a debit the customer
     cannot cover.
   </Step>

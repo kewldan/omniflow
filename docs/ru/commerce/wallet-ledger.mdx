@@ -49,17 +49,45 @@ Omniflow не хранит баланс кошелька. Он хранит дв
 
 ## Все движения, которые записывает Omniflow
 
+Деньги движутся между тремя счетами. Стрелки показывают пополнение на 500, затем заказ на 500, где 200
+взято из кошелька и 300 прошло через провайдера, и возврат того, что взял провайдер:
+
+```mermaid
+flowchart TD
+    P[provider_clearing]
+    W[customer_wallet]
+    C[platform_clearing]
+    P -- пополнение 500 --> W
+    W -- из кошелька 200 --> C
+    P -- через провайдера 300 --> C
+    C -- возврат 300 --> P
+```
+
+Стрелка — это одна отрицательная проводка на счёте, из которого она выходит, и одна положительная на
+счёте, в который приходит. Полный список:
+
 | Причина | Тип | Референс | Ключ идемпотентности | Проводки |
 | --- | --- | --- | --- | --- |
 | Заказ проведён | `payment` | `order` / идентификатор заказа | `payment:{providerEventID}` либо `wallet:{orderKey}`, когда всё покрыл кошелёк | `customer_wallet −wallet`, `provider_clearing −external`, `platform_clearing +(wallet + external)` |
 | Пополнение зачислено | `credit` | `wallet_topup` / идентификатор заказа | `topup:{orderID}` | `customer_wallet +received`, `provider_clearing −received` |
-| Возврат прошёл успешно | `refund` | `refund` / идентификатор возврата | ключ возврата вызывающей стороны | `platform_clearing −amount`, `provider_clearing +amount` |
+| Проведена строка зачёта заказа | `credit` | `order_credit` / идентификатор заказа | `order-credit:{orderID}` | `customer_wallet +credit`, `platform_clearing −credit` |
+| Возврат прошёл успешно | `refund` | `refund` / идентификатор возврата | `refund:{ключ вызывающей стороны}` либо `refund:{intentID}:{причина}:{итог}`, если о возврате сообщил провайдер | `platform_clearing −amount`, `provider_clearing +amount` |
 | Пополнение кошелька возвращено | `debit` | `refund` / идентификатор возврата | `refund-debit:{refundID}` | `customer_wallet −amount`, `platform_clearing +amount` — записывается, только если доступный баланс это покрывает |
-| Корректировка оператора | тип, выбранный оператором | `operator_adjustment` / референс вызывающей стороны | заголовок `Idempotency-Key` вызывающей стороны | `customer_wallet ±amount`, `platform_clearing ∓amount` |
+| Корректировка оператора | тип, выбранный оператором | `operator_adjustment` / референс вызывающей стороны | заголовок `Idempotency-Key` вызывающей стороны, из панели — с префиксом `panel-wallet:` | `customer_wallet ±amount`, `platform_clearing ∓amount` |
 | Реферальное вознаграждение | `referral_reward` | `referral` / приглашённый клиент и роль | `referral:{...}` | `customer_wallet +reward` (может нести срок сгорания), `platform_clearing −reward` |
+| Реферальная комиссия | `referral_reward` | `referral` / идентификатор заказа | `referral-commission:{orderID}` | `customer_wallet +commission`, `platform_clearing −commission` |
+| Вознаграждение второго уровня | `referral_reward` | `referral_level2` / идентификатор вознаграждения | `referral-level2:{rewardID}` | `customer_wallet +reward`, `platform_clearing −reward` |
+| Реферальное вознаграждение отменено | `correction` | `referral_reward` или `referral_level2` / идентификатор вознаграждения | `referral-reversal:{rewardID}` или `referral-level2-reversal:{rewardID}` | `customer_wallet −reward`, `platform_clearing +reward` |
+| Приз реферального конкурса | `credit` | `referral_contest` / конкурс и место | `referral-contest:{contestID}:{place}` | `customer_wallet +prize`, `platform_clearing −prize` |
+| Запрошен вывод реферальных средств | `debit` | `referral_withdrawal` / идентификатор заявки | `referral-withdrawal-hold:{id}` | `customer_wallet −amount`, `platform_clearing +amount` |
+| Вывод отклонён или отменён | `credit` | `referral_withdrawal` / идентификатор заявки | `referral-withdrawal-release:{id}` | `customer_wallet +amount`, `platform_clearing −amount` |
+| Промокод, который даёт деньги на кошелёк | `credit` | `promotion` / собственный ключ | тот же ключ | `customer_wallet +credit`, `platform_clearing −credit` |
+| Платное вращение колеса или участие в игре | `debit` | `wheel_spin` или `game_play` / идентификатор | `wheel-spin:{id}` или `game-play:{id}` | `customer_wallet −price`, `platform_clearing +price` |
+| Денежный приз колеса | `credit` | `wheel_spin` / идентификатор вращения | `wheel-prize:{id}` | `customer_wallet +prize`, `platform_clearing −prize` |
+| Два клиента объединены | `correction` | `customer_merge` / пара и валюта | `merge:{source}:{target}:{currency}` | `customer_wallet −balance` у исходного, `customer_wallet +balance` у оставшегося |
 | Подарок получен как средства в кошельке | `credit` | `gift` / идентификатор подарка | `gift:{giftID}` | `customer_wallet +credit`, `platform_clearing −credit` |
 | Средства в кошельке сгорели | `expiration` | `ledger_entry` / идентификатор проводки | `expiration:{entryID}` | `customer_wallet −amount`, `platform_clearing +amount` |
-| Выдача цифрового товара окончательно провалилась | `refund` | `goods_order` / идентификатор заказа | `goods-refund:{orderID}` | `customer_wallet +price`, `platform_clearing −price` |
+| Выдача цифрового товара окончательно провалилась | `refund` | `goods_order` / идентификатор заказа | `goods-refund:{orderID}` | `customer_wallet +paid`, `platform_clearing −paid`, где `paid` — котировка минус скидка по акции |
 
 Две из них стоит прочитать внимательно.
 
@@ -101,11 +129,19 @@ Omniflow не хранит баланс кошелька. Он хранит дв
 оформления заказа, открытых рядом, оба считали бы одни и те же деньги своими. Клиенту, которому
 показали только общую сумму, а затем при оформлении дали меньшую, дважды назвали неверное число.
 
+### Когда баланс уходит в минус
+
+Увести баланс ниже нуля может только одно движение — отмена реферального вознаграждения. Его забирают,
+даже если клиент уже потратил деньги: иначе накрутка рефералов окупалась бы, стоит лишь потратить
+вознаграждение быстро. Любое другое списание, которое баланс не покрывает, отклоняется, пропускается
+или урезается.
+
 ## Сгорание средств
 
-Проводка книги может нести `expires_at`. Его выставляют только реферальные вознаграждения и только
-когда в реферальной программе настроен `reward_expiry_days` — см. [Реферальная программа и
-лояльность](/ru/commerce/referrals-loyalty).
+Проводка книги может нести `expires_at`. Его выставляют реферальные вознаграждения, когда в программе
+настроен `reward_expiry_days`, — см. [Реферальная программа и
+лояльность](/ru/commerce/referrals-loyalty). При объединении двух клиентов срок переносится на
+оставшийся аккаунт.
 
 Проход `commerce_maintenance` на воркере выполняется раз в минуту, берёт до 500 положительных
 клиентских проводок, срок сгорания которых прошёл и у которых ещё нет транзакции `expiration`, и
@@ -201,7 +237,7 @@ curl -X POST https://example.com/v1/admin/customers/{customerID}/wallet-adjustme
     поэтому повторённый запрос безопасен.
   </Step>
   <Step title="Баланс, остающийся неотрицательным">
-    Отрицательная корректировка перечитывает баланс внутри сериализуемой транзакции и отказывает с
+    Отрицательная корректировка перечитывает общий баланс (не доступный) внутри сериализуемой транзакции и отказывает с
     «wallet adjustment would create a negative balance», вместо того чтобы записать списание,
     которое клиент не может покрыть.
   </Step>

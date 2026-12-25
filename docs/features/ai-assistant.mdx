@@ -14,12 +14,12 @@ sends, refunds, suspends, or launches.
 
 <Warning>
   **What works in this build.** The configuration is real: you can register providers, store keys,
-  route each feature to a model, set budgets and limits, and run **Test connection**, which sends
-  one real request. The AI features themselves — reply drafts, summaries, marketing drafts, the
-  copilot, and the MCP client — are implemented and unit-tested but **not yet available**: no
+  route each feature to a model, cap the number of requests, and run **Test connection**, which
+  sends one real request. The AI features themselves — reply drafts, summaries, marketing drafts,
+  the copilot, and the MCP client — are implemented and unit-tested but **not yet available**: no
   screen calls them, and apart from a connection test nothing is sent to any provider. Omniflow's
-  own MCP server is served, read-only, at `/v1/mcp` to named API tokens. The rest of
-  this page describes what you configure now and how the features behave once they are switched on.
+  own MCP server is served, read-only, at `/v1/mcp` to named API tokens. The rest of this page
+  describes what you configure now and how the features behave once they are switched on.
 </Warning>
 
 ## Off until you configure it
@@ -58,8 +58,8 @@ cannot be saved, so a switch never reads as on while behaving as off.
     that is not approved is refused; it never falls back to another provider.
   </Step>
   <Step title="Enable features one at a time">
-    On the **Features** card, pick a provider and model for each feature you want, with its own
-    budget and retention, and enable it.
+    On the **Features** card, name a provider and model for each feature you want, set how long its
+    output is kept, and enable it.
   </Step>
 </Steps>
 
@@ -76,7 +76,7 @@ Every request goes through a single gateway, and the gateway redacts before it s
 cannot be partially disabled. It replaces each of these with a labelled placeholder, so the model
 can still follow the conversation:
 
-- subscription and VPN links (`https`, `vless`, `vmess`, `trojan`, `ss`);
+- subscription and VPN links — any `http`, `https`, `vless`, `vmess`, `trojan`, or `ss` address;
 - bot tokens, API keys, and other long secrets;
 - card numbers, e-mail addresses, phone numbers, labelled Telegram IDs, IP addresses, and internal
   identifiers.
@@ -87,14 +87,15 @@ kept in Omniflow by default; outputs are kept for the period you set per feature
 
 ## Governance and cost
 
-- **Per-feature settings.** Each feature has its own provider, model, temperature, token ceiling,
-  timeout, budget, and retention, because summarising a ticket and judging fraud are not the same
-  risk.
-- **Usage limits.** Ceilings on requests, tokens, or estimated cost for the whole installation, a
-  role, one operator, or one feature. When several apply, the operator is told about the narrowest.
+- **Per-feature settings.** Each feature has its own provider, model, and retention, because
+  summarising a ticket and judging fraud are not the same risk. Temperature, token ceiling, timeout,
+  and budget are per feature too, but the screen does not show them; they are set through the API.
+- **Usage limits.** The screen sets a ceiling on requests per 24 hours for the whole installation,
+  a role, or one operator; other windows, token and cost ceilings, and limits on one feature go
+  through the API. When several apply, the operator is told about the narrowest.
   A meter that cannot be read refuses the call rather than spending blind.
-- **Spend and performance.** Requests, tokens, latency, failures, and estimated cost per feature
-  and model. It contains no prompt or output text, because none is stored there.
+- **Spend and performance.** Requests, tokens, latency, and failures per feature and model. It
+  contains no prompt or output text, because none is stored there.
 - **Warnings beside each switch** — the provider may train on your data, is not zero-retention,
   has no data region recorded, has never been tested, or failed its last test.
 - **A record of AI-influenced decisions.** When an operator acts on something a model produced,
@@ -131,11 +132,12 @@ These are constraints of the product, not settings:
 
 ## MCP
 
-Omniflow sits on both sides of the Model Context Protocol. The client side is configured under
-**Settings → AI and MCP**; the server side is reached with a named API token made on
-**System** (`/admin/system`).
+Omniflow sits on both sides of the Model Context Protocol. The client side is listed under
+**Settings → AI and MCP** and does nothing yet; the server side works today and is reached with a
+named API token made on **System** (`/admin/system`).
 
-- **As a client**, Omniflow can connect to MCP servers you register. Nothing a server advertises
+- **As a client**, Omniflow will connect to MCP servers you register. No screen registers one yet,
+  and no feature calls one. Nothing a server advertises
   becomes callable until you allowlist the tool and map it to an Omniflow permission; the check runs
   against the asking operator's own grant. Tools you mark as writes need confirmation and a reason on
   every call, and everything a server returns is treated as data, never as instructions.

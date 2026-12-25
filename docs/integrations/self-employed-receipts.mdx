@@ -5,16 +5,16 @@ description: Issue «Мой налог» receipts for every ruble payment when t
 
 An operator registered in Russia as self-employed (налог на профессиональный
 доход) must register every payment in «Мой налог» and give the payer a receipt.
-Bedolaga does this through its NaloGO integration; Omniflow does the same.
+Omniflow does it for you.
 
-It is off until you configure it in **Payouts → Self-employed receipts**
-(`finance.write`).
+It is off until you configure it in **Payouts → Self-employed receipts («Мой
+налог»)** (`finance.write`). It needs `APP_DATA_ENCRYPTION_KEY` on the worker.
 
 ## Configure
 
 | Field | What it does |
 | --- | --- |
-| Issue receipts | Turns the integration on. Only payments settled **after** this moment get a receipt, so switching it on never files old income |
+| Issue receipts | Turns the integration on. Only payments settled **after** this moment get a receipt, so switching it on never files old income. Switching it off and on again starts a new moment: payments settled in between are not receipted |
 | Taxpayer number | Your 12-digit ИНН |
 | «Мой налог» password | The password of the «Мой налог» web cabinet. Stored sealed with `APP_DATA_ENCRYPTION_KEY`, never shown again; leave the field empty to keep it |
 | Service name | The line on the receipt, `Услуги VPN` by default |
@@ -31,9 +31,26 @@ was switched on. The amount is what the customer paid through the provider; the
 wallet part was already receipted when the wallet was topped up. Payments in
 other currencies are not receipted.
 
+The currency is the order's, not the payer's. A ruble order paid in Telegram Stars
+or crypto is a ruble order and gets a receipt; leave such a provider out of
+**Payment providers** if you do not want one.
+
 ## How sending works
 
-The worker's `self_employed_receipts` pass runs every minute.
+The worker's `self_employed_receipts` pass runs every minute. A receipt moves
+through these statuses:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Waiting: order paid
+  Waiting --> Issued: accepted
+  Waiting --> Checking: no clear answer
+  Checking --> Issued: found or sent again
+  Waiting --> Failed: 72 attempts
+  Checking --> Failed: 72 attempts
+  Failed --> Waiting: Retry
+  Issued --> Cancelled: full refund
+```
 
 - **One receipt per order.** The receipt row is unique per order, so a repeated
   pass never queues a second one.
@@ -43,15 +60,17 @@ The worker's `self_employed_receipts` pass runs every minute.
   amount within ten minutes of the payment and adopts it if it exists.
 - **Retries.** A failed attempt is retried every ten minutes for twelve hours
   (72 attempts), then marked *failed*. **Retry** puts a failed receipt back in
-  the queue.
+  the queue. If its last error is `uncertain`, first look in «Мой налог»: **Retry**
+  sends the receipt again without the duplicate check.
 - **Refunds.** When an order becomes fully refunded, its receipt is cancelled in
-  «Мой налог» with the reason «Возврат средств».
+  «Мой налог» with the reason «Возврат средств». A partial refund does not change
+  the receipt; correct it in «Мой налог» yourself.
 - **Tokens.** The access token is cached sealed in the database and renewed with
   the refresh token, or by signing in again.
 
 ## Where receipts appear
 
-- The **Payouts** page lists every receipt with its status and a link.
+- The **Payouts** page lists the latest receipts with their status and a link.
 - The operator group gets its own **Self-employed receipts** topic: issued,
   failed, and cancelled receipts, each with the order, the amount, and the link.
   No customer data is posted.
@@ -59,7 +78,6 @@ The worker's `self_employed_receipts` pass runs every minute.
 
 <Warning>
 «Мой налог» has no published, versioned API for third parties. Omniflow uses the
-same endpoints as the web cabinet and every open-source integration, including
-Bedolaga's. If the tax service changes them, receipts fail and are retried
+same endpoints as the web cabinet. If the tax service changes them, receipts fail and are retried
 until fixed; check the topic after an Omniflow upgrade or an outage.
 </Warning>

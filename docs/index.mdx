@@ -24,15 +24,18 @@ cancel them.
 | --- | --- | --- | --- |
 | Telegram bot | A customer | A private chat with your bot | The Telegram account behind the update |
 | Customer web panel | A customer | `/account`, backed by `/v1/account` | Session cookie plus CSRF token |
-| Operator panel | An operator | `/admin`, backed by `/v1/panel` | Session cookie, CSRF, TOTP or a passkey, and 27 RBAC permissions |
-| Bearer-token API | Your own code, and the bot's `/ops` tooling | `/v1/admin` | `Authorization: Bearer <APP_OPERATOR_TOKEN>` |
+| Operator panel | An operator | `/admin`, backed by `/v1/panel` | Session cookie, CSRF, a password with an optional TOTP code or a passkey, and 30 RBAC permissions |
+| Bearer-token API | Your own code | `/v1/admin` | `Authorization: Bearer` with `APP_OPERATOR_TOKEN` or a named API token |
 
 The three `/v1` prefixes are kept apart deliberately. `/v1/panel` is a browser surface and therefore
-carries cookie, CSRF, and permission checks; `/v1/admin` is a machine surface with one long-lived
-token and no cookies; `/v1/account` belongs to a customer and can never reach an operator route. Two
-more routes are public by necessity: `GET /v1/catalog/plans`, and
-`POST /v1/payments/webhooks/{provider}`, whose authenticity comes from the provider's signature
-rather than from a credential on the route.
+carries cookie, CSRF, and permission checks; `/v1/admin` is a machine surface with long-lived
+tokens and no cookies; `/v1/account` belongs to a customer and can never reach an operator route.
+
+A few routes take no credential of their own. `GET /v1/catalog/plans` is always public.
+`POST /v1/payments/webhooks/{provider}` and, when its secret is set, `POST /v1/remnawave/webhook`
+are proved by the sender's signature. `GET /v1/sub/{shortUUID}` answers to whoever holds the
+[smart subscription](/features/smart-subscription) link, and `GET /v1/status/servers` exists only
+after you switch it on.
 
 A customer does not choose between the chat and the browser. It is one product with two surfaces: a
 cart started in a chat is the cart the browser shows, and a support reply read on the web stops
@@ -59,7 +62,7 @@ being unread in Telegram.
     Every important capability in one place: what it gives the business and how to turn it on.
   </Card>
   <Card title="Architecture decisions" icon="scroll" href="/architecture/decisions">
-    The sixteen choices behind the design, on one page.
+    The seventeen choices behind the design, on one page.
   </Card>
 </CardGroup>
 
@@ -68,7 +71,7 @@ being unread in Telegram.
 <CardGroup cols={2}>
   <Card title="Telegram bot" icon="paper-plane" href="/customer/telegram-bot">
     Every command, screen, and flow: plans, checkout, orders, wallet, shop, gifts, support, and
-    settings, in Russian and English.
+    settings, in five languages.
   </Card>
   <Card title="Web panel" icon="browser" href="/customer/web-panel">
     Sign-in, dashboard, checkout, shop, support, referrals, and a customer's own data at `/account`.
@@ -142,7 +145,7 @@ being unread in Telegram.
   </Card>
   <Card title="Payment providers" icon="credit-card" href="/integrations/payments">
     Telegram Stars, CryptoBot, YooKassa, and manual approval — what each settles and what each
-    cannot do.
+    cannot do. The other 25 adapters are on [their own page](/integrations/payment-providers).
   </Card>
   <Card title="Telegram" icon="robot" href="/integrations/telegram">
     BotFather, long polling versus webhook, the Mini App domain, and the operator group.
@@ -180,7 +183,7 @@ being unread in Telegram.
     The day-to-day runbooks an operator performs from the panel.
   </Card>
   <Card title="Installation settings" icon="gear" href="/operations/installation-settings">
-    What the settings screens store, and which of it actually takes effect at runtime.
+    What each settings section changes, how soon, and what stays in the environment.
   </Card>
   <Card title="Support desk" icon="life-ring" href="/operations/support-desk">
     Queues, assignment, priority, tags, internal notes, canned responses, merge, and the workload
@@ -242,7 +245,7 @@ being unread in Telegram.
 
 <CardGroup cols={2}>
   <Card title="Architecture overview" icon="sitemap" href="/architecture/overview">
-    The three processes, the request paths, and why a modular monolith.
+    The four processes, the request paths, and why a modular monolith.
   </Card>
   <Card title="Data ownership" icon="scale-balanced" href="/architecture/data-ownership">
     The Remnawave boundary: what lives where, and what happens when the two disagree.
@@ -276,25 +279,26 @@ being unread in Telegram.
 ## What Omniflow deliberately does not do
 
 - **It does not manage Xray, and it does not read Remnawave's database.** Every VPN-side change is
-  an authenticated call to the Remnawave API, made by the fulfillment pipeline so that it carries an
-  idempotency key, a retry policy, and a history. See [Data ownership](/architecture/data-ownership).
+  an authenticated call to the Remnawave API. Granting, extending, and limiting access goes through
+  the fulfillment pipeline, so it carries an idempotency key, a retry policy, and a history. See [Data ownership](/architecture/data-ownership).
 - **It does not show an operator a subscription link, a hardware identifier, or a raw provider
   payload.** A device is named by an opaque handle the server resolves back; a fulfillment history
   returns a status, a classification, and a correlation ID and nothing else.
 - **It does not delete financial, audit, consent, identity, or entitlement history.** Retention
   sweeps remove disposable operational data only, and a wallet correction is a compensating entry
   rather than an edit. See [Financial invariants](/commerce/financial-invariants).
-- **It does not reconfigure itself from the panel.** Runtime configuration is environment variables,
-  read once at startup by each process; the panel's installation-settings sections store what an
-  operator types, and no process reads those documents back while running. See
+- **It does not take credentials or addresses from the panel.** The Remnawave connection, the bot
+  token, the public address, and payment secrets are environment variables, read once at startup.
+  Other settings an operator saves in the panel reach the running processes within a minute. See
   [Installation settings](/operations/installation-settings) and
   [Configuration](/getting-started/configuration).
-- **It performs a model call only when an operator presses "test connection".** That button is the
-  whole of the AI runtime in this build: it opens the stored credential, asks the provider for one
-  word, and records whether it answered. Everything else the AI and MCP surfaces do — registering
-  providers, enabling features one at a time, setting budgets, allowlisting tools — is stored and
-  not yet consumed: no feature makes a call, and no process constructs an MCP client. See
-  [AI providers](/operations/ai-providers) and [AI governance](/operations/ai-governance).
+- **It performs a model call only when an operator presses "test connection".** That button opens
+  the stored credential, asks the provider for one word, and records whether it answered. Everything
+  else the AI screens do — registering providers, enabling features one at a time, setting budgets,
+  allowlisting tools — is stored and not yet consumed: no feature makes a call, and Omniflow connects
+  to no external MCP server. Its own read-only MCP server at `/v1/mcp` does work, for named API
+  tokens. See [AI providers](/operations/ai-providers),
+  [AI governance](/operations/ai-governance), and [MCP](/operations/mcp).
 - **It does not run more than one bot.** Telegram delivers updates to one consumer, so the `bot`
   runs as exactly one instance. The `api` and the `worker` take any number of replicas: the
   periodic passes — order and payment maintenance, sweeps, renewals, campaigns, retention, backups —

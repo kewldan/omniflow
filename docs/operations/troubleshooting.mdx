@@ -9,10 +9,11 @@ already ruled that out.
 
 Two things about readiness are worth knowing before you rely on it:
 
-- The **bot** serves no HTTP at all unless `APP_BOT_METRICS_ADDR` is set, and that
-  address is ignored when it equals `APP_BOT_HTTP_ADDR` — publishing probes and metrics
-  on the internet-facing webhook host is refused. Out of the box the bot has no probe
-  endpoint, so "the bot is not answering `/readyz`" usually means it was never listening.
+- The **bot** serves probes and metrics only when `APP_BOT_METRICS_ADDR` is set.
+  `compose.yaml` and `.env.example` set it to `:8083`; if the variable is missing from your
+  `.env`, "the bot is not answering `/readyz`" means it was never listening. The address is
+  ignored when it equals `APP_BOT_HTTP_ADDR` — publishing probes and metrics on the
+  internet-facing webhook host is refused.
 - An **API** started without `APP_DATABASE_URL` registers no dependency probes at all and
   answers `200 {"status":"ready","checks":[]}`. That is a green light for a process that
   can serve only the probes and `/metrics`.
@@ -29,12 +30,13 @@ provisioning rather than payment.
 1. Find the order. `GET /v1/admin/orders/{orderID}` shows its state and paid amount.
 2. `paid` means the money is recorded and the entitlement exists. `fulfilled` means
    Remnawave confirmed it.
-3. `GET /v1/admin/jobs?state=dead_letter` shows provisioning runs that will not retry on
-   their own.
+3. `GET /v1/admin/jobs?state=dead_letter` shows jobs the queue has given up on. While
+   Remnawave does not answer, the operation stays `retrying` and is queued again every five
+   minutes; an operation that `failed` for good waits for you.
 4. `GET /v1/admin/fulfillment/drifts` shows entitlements whose remote state does not match.
 
 To re-drive a stalled run, `POST /v1/admin/jobs/{jobID}/retry`, or from the panel
-`/admin/system` → Jobs. The underlying fulfillment operation carries its own idempotency
+`/admin/system` → **Failed jobs**, which lists the operations that failed for good. The underlying fulfillment operation carries its own idempotency
 key, so a retry cannot double-apply something that already succeeded.
 
 The payment is never at risk here. Settlement and the durable job commit in one
@@ -119,6 +121,7 @@ once a minute. Without a running worker those carts wait, and a failing pass is 
 | `cart_insufficient_balance` | Working as intended; the balance does not cover the re-validated total |
 | `cart_plan_unavailable` | The plan or an add-on was archived, retired, or lost its price |
 | `cart_price_changed` | The order was refused at the current price |
+| `cart_expired` | The cart is past its expiry date |
 | `cart_auto_purchase_off` | The customer turned automatic purchase off |
 | `cart_maintenance` | The installation is in maintenance |
 
@@ -140,17 +143,17 @@ entries under one transaction are the two sides of one movement, not two charges
 
 ## The operator group is silent
 
-1. Confirm `APP_OPERATOR_CHAT_ID` is set and the bot was restarted. With it unset the bot
-   logs `operator notifications are disabled because no group is configured` and never
-   drains the queue — notices still accumulate as `pending` rows and are delivered once a
-   group is configured.
+1. Confirm a group is set, in the panel or as `APP_OPERATOR_CHAT_ID`; the panel's value
+   wins. Without a group the bot never drains the queue — notices still accumulate as
+   `pending` rows and are delivered once a group is configured.
 2. Check `operator_topics` for a row with `status = 'failed'` and read `last_error_code`.
    See [Operator notifications](/operations/operator-notifications).
 3. Check `operator_notifications` for rows with `status = 'suppressed'` and
    `error_code = 'volume_cap'`, which means the cap is doing its job.
-4. If only *some* topics are quiet, that may be correct. Purchases, renewals, top-ups,
-   refunds, fulfillment failures, and admin security all have producers. The 🚨 Incidents
-   and 💾 Backups topics are created but nothing currently queues into them.
+4. If only *some* topics are quiet, that may be correct: a topic stays empty until its
+   event happens. **Incidents** carries payments that need a look and automatic
+   maintenance windows, **Backups** the outcome of each backup. Each stream can also be
+   switched off; see [Operator notifications](/operations/operator-notifications).
 
 ## Sign-in says "Sign-in failed. Try again." with correct credentials
 
@@ -193,9 +196,9 @@ correct password is refused on purpose. Sign in with a passkey; if every key is 
 `docker compose exec api /app admin password-login <email> --for 1h` opens password sign-in for
 an hour. See [Passkeys only](/operations/admin-panel#passkeys-only).
 
-Note that a Valkey outage does **not** open maintenance mode. Automatic detection watches
-`postgres` and `remnawave` only, so `valkey` appears in `/readyz` and never triggers a
-window on its own.
+A Valkey outage that lasts also opens [maintenance mode](/operations/maintenance-mode):
+automatic detection watches `valkey` beside `postgres` and `remnawave`, and pauses purchases
+after `APP_MAINTENANCE_FAILURE_STREAK` failed samples in a row.
 
 ## The bot receives no updates
 
@@ -236,17 +239,18 @@ log if the process exited immediately instead.
 ## Purchases are refused with a maintenance notice
 
 Check `GET /v1/admin/maintenance` or the panel's `/admin/system` → Health tab. `source`
-says whether it was manual (`manual`) or automatic (`database`, `remnawave`). An automatic
+says whether it was manual (`manual`) or automatic (`database`, `remnawave`, `valkey`). An automatic
 window clears itself once the dependency has been healthy for
 `APP_MAINTENANCE_RECOVERY_STREAK` consecutive samples; a manual one never clears itself.
 
 A fulfillment job that meets an active window is snoozed for a minute rather than failed,
-and its attempt count is given back, so a maintenance hold costs no retry budget. See
+and its attempt count does not change, so a maintenance hold costs no retry budget. See
 [Maintenance mode](/operations/maintenance-mode).
 
 ## The pending outbox count only goes up
 
-`outbox_events` rows are written on `order.paid`, `wallet.credited`, and `addon.purchased`,
+`outbox_events` rows are written on `order.paid`, `wallet.credited`, `addon.purchased`, and
+`subscription.capacity_changed`,
 and the worker's `webhooks` pass marks them published every fifteen seconds, whether or not
 any outgoing webhook subscribes to them. A count on `GET /v1/admin/outbox` or the panel's
 outbox tab that only grows means that pass is not running: no worker is up, or the worker
@@ -269,6 +273,15 @@ classified code:
 | `cancelled` | The process shut down mid-backup |
 | `backup_failed` | Anything else the service could not classify |
 
+Two failures leave no code behind:
+
+- **No new backups at all, and `/ops` or the panel says one is already running.** A process
+  killed in the middle of a backup leaves its row in `running`, and that row blocks every
+  later one. See [A backup stuck in `running`](/operations/backup-restore#a-backup-stuck-in-running).
+- **A restore from `/ops` or the panel fails.** It runs in one transaction, so the
+  database stays as it was. [Restore from the command line](/operations/backup-restore#restoring-without-the-bot)
+  instead; for a backup older than the current schema that is the only right way.
+
 Scheduled backups run in the **worker**; `/ops` backups and restores run in the **bot**,
 so look in that process's log even though the on-screen message mentions the worker.
 
@@ -285,8 +298,9 @@ retention. Two failure shapes follow:
 
 - The compose stack mounts no volume at that path on either service, so an attachment
   written by the API lives in the container's writable layer and is lost when the
-  container is rebuilt. Mount a volume on the API if browser-uploaded attachments must
-  survive a redeploy.
+  container is recreated, which every upgrade does. Mount one volume at that path on both
+  services, or use an [object store](/operations/deployment#object-storage), if
+  browser-uploaded attachments must survive a redeploy.
 - If the worker's value differs from the API's, retention deletes the rows and leaves the
   bytes on disk forever. Set the same path on both.
 
@@ -309,10 +323,12 @@ says how many it needs. See
 
 ## A process is down and nothing brought it back
 
-The bundled `compose.yaml` declares no `restart:` policy on `postgres`, `valkey`, `api`,
-`bot`, `worker`, or `web` — only the Traefik overlay sets one. A crashed process stays
-down until somebody notices. Add a restart policy for an unattended deployment. See
-[Deployment](/operations/deployment).
+`compose.yaml`, the file that builds from source, declares no `restart:` policy: a crashed
+process stays down until somebody notices. `compose.release.yaml` sets
+`restart: unless-stopped` on every long-running service, so use it for an unattended
+deployment. There, a service that stays down was either stopped by hand or keeps exiting at
+start-up: `docker compose -f compose.release.yaml ps -a` shows which, and its log says why.
+See [Deployment](/operations/deployment).
 
 ## A customer has two subscriptions and expects one
 
@@ -323,8 +339,16 @@ orphaning access.
 
 ## Traces are empty
 
-Omniflow opens spans across inbound HTTP, Telegram updates, fulfillment jobs, PostgreSQL
-queries, and outbound HTTP, but it never installs a tracer provider and reads no `OTEL_*`
-variable. With no provider installed the global one is a no-op and no span is exported,
-so setting collector variables alone changes nothing. Metrics and logs are the
-instrumentation you can rely on today.
+Traces leave a process only when `OTEL_EXPORTER_OTLP_ENDPOINT` or
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set in **its** environment.
+
+1. Look for `trace export enabled` in the start-up log of the `api`, `bot`, and `worker`.
+   If it is missing, the variable did not reach that container; recreate it after editing
+   `.env`.
+2. The exporter speaks OTLP over **HTTP**, usually port `4318`. A collector that listens
+   only for gRPC on `4317` receives nothing.
+3. One root trace in ten is kept by default, so a single test request will usually not
+   appear. Set `OTEL_TRACES_SAMPLER=parentbased_traceidratio` and
+   `OTEL_TRACES_SAMPLER_ARG=1.0` while you check.
+
+See [Tracing](/operations/observability#tracing).

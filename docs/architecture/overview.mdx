@@ -19,7 +19,7 @@ them.
 | Process | Entry point | Listens on | Owns |
 | --- | --- | --- | --- |
 | `api` | `cmd/api` | `APP_HTTP_ADDR`, default `:8080` | The HTTP API (`/v1/catalog`, `/v1/payments/webhooks/{provider}`, `/v1/admin`, `/v1/panel`, `/v1/account`), the probes and `/metrics`, maintenance auto-detection, the anonymous telemetry heartbeat, and the first-run admin setup token |
-| `bot` | `cmd/bot` | Long polling by default; `APP_BOT_HTTP_ADDR`, default `:8082`, in webhook mode; probes and `/metrics` only if `APP_BOT_METRICS_ADDR` is set | Telegram updates, the operator notification dispatcher, required-channel re-verification, customer notification delivery, and the `/ops` backup and restore surface |
+| `bot` | `cmd/bot` | Long polling by default; `APP_BOT_HTTP_ADDR`, default `:8082`, in webhook mode; probes and `/metrics` on `APP_BOT_METRICS_ADDR`, which compose sets to `:8083` | Telegram updates, the operator notification dispatcher, required-channel re-verification, customer notification delivery, and the `/ops` backup and restore surface |
 | `worker` | `cmd/worker` | `APP_WORKER_HTTP_ADDR`, default `:8081` | The River job workers (fulfillment, digital-goods delivery) and every periodic pass: order, wallet and cart maintenance, payment reconciliation, the reconciliation and delivery schedulers, renewals and dunning, the lifecycle sweeper, campaign expansion, the bulk-action runner, retention sweeps, and scheduled encrypted backups |
 | `web` | `apps/web` | `3000` | One Next.js application serving the customer panel at `/account` and the operator workspace at `/admin`, backed by one shared shadcn component system |
 
@@ -31,7 +31,9 @@ The three Go images differ only in what they need at runtime: `api` ships on a d
 ### What each process refuses to start without
 
 Configuration is read from environment variables once, at startup, and a bad value is fatal rather than
-latent. Nothing re-reads the environment, so every change is a restart.
+latent. Nothing re-reads the environment, so changing a variable is a restart. Settings an operator
+saves in the panel are different: the processes pick them up within a minute — see
+[Installation settings](/operations/installation-settings).
 
 - **`api`** boots with an empty `APP_DATABASE_URL` and then serves only `/healthz`, `/livez`, `/readyz`,
   and `/metrics`. With a database URL set it additionally requires `APP_OPERATOR_TOKEN`, a 32-byte
@@ -42,32 +44,32 @@ latent. Nothing re-reads the environment, so every change is a restart.
   requires `APP_DATABASE_URL`, `APP_VALKEY_URL`, `APP_REMNAWAVE_URL`, and `APP_REMNAWAVE_TOKEN`. Valkey is
   mandatory here because rate limiting and callback replay protection both guard money-moving taps.
 - **`worker`** requires `APP_DATABASE_URL`, `APP_REMNAWAVE_URL`, and `APP_REMNAWAVE_TOKEN`.
-  `APP_DATA_ENCRYPTION_KEY` is optional: without it the worker logs `digital goods delivery disabled` and
-  runs everything else.
+  `APP_DATA_ENCRYPTION_KEY` is optional, but without it the worker skips digital-goods delivery, e-mail,
+  outgoing webhooks, bulk actions, loyalty, and risk checks.
 
 The complete list is in [Configuration](/getting-started/configuration).
 
 ## How a request travels
 
+The diagram shows who talks to which process, and how work reaches Remnawave through the database.
+
 ```mermaid
-flowchart LR
-  C[Customer browser] -->|"/v1/account"| API[api]
-  T[Telegram] --> BOT[bot]
-  O[Operator browser] -->|"/v1/panel"| API
-  S[Script or integration] -->|"/v1/admin"| API
-  P[Payment provider] -->|webhook| API
+flowchart TD
+  C[Customer] -->|"/v1/account"| API[api]
+  C -->|Telegram| BOT[bot]
+  O[Operator] -->|"/v1/panel"| API
+  S["Scripts, payment providers"] -->|"/v1/admin, webhooks"| API
   API --> PG[(PostgreSQL)]
   BOT --> PG
-  API --> VK[(Valkey)]
-  BOT --> VK
   PG -->|River job| W[worker]
-  W -->|HTTP adapter| RW[Remnawave]
-  W --> PG
-  BOT -->|operator notices| TG[Operator group]
+  W -->|HTTP| RW[Remnawave]
 ```
 
-Every entry point lands in PostgreSQL first. Only the worker talks to Remnawave on a write path, and it
-does so from a durable job rather than from a request.
+Every entry point lands in PostgreSQL first. Access is granted, extended, limited, and disabled only by the
+worker, from a durable job rather than from a request. The `api` and the `bot` call Remnawave themselves to
+read live state and for two immediate actions: removing a device and re-issuing the link. Valkey, left out of
+the diagram, serves rate limits, locks, and replay protection. The `bot` also sends notices to the operator
+group.
 
 A purchase makes the shape concrete:
 
@@ -86,14 +88,16 @@ A purchase makes the shape concrete:
     `{"status":"duplicate"}` rather than settling twice.
   </Step>
   <Step title="Settlement, entitlement, and job commit together">
-    In one transaction the API marks the order paid, writes the entitlement, creates the
-    `fulfillment_operations` row with idempotency key `order:<orderID>:fulfill`, writes an `order.paid`
-    outbox event, grants any referral reward, and inserts the River job.
+    In one transaction the process that got the confirmation marks the order paid, writes the entitlement,
+    creates the `fulfillment_operations` row with idempotency key `order:<orderID>:fulfill`, writes an
+    `order.paid` outbox event, grants any referral reward, and inserts the River job. For a webhook that is
+    the `api`; for Telegram Stars it is the `bot`.
   </Step>
   <Step title="The worker provisions">
-    The `fulfillment` worker picks the job up, opens a serializable transaction, locks the operation row,
-    and calls Remnawave. On success the previous entitlements of that subscription are superseded and the
-    order moves to `fulfilled`.
+    The `fulfillment` worker picks the job up and works in three phases. A short transaction claims the
+    operation for two minutes; the Remnawave calls run outside any transaction; a second short transaction
+    records the result if the claim still holds. On success the previous entitlements of that subscription
+    are superseded and the order moves to `fulfilled`.
   </Step>
   <Step title="The customer sees access">
     The access link is read live from Remnawave on every request. It is never stored in Omniflow.
@@ -111,7 +115,7 @@ The HTTP API is split into three prefixes that never share a router.
 | Prefix | Credential | Extra gates | Mounted when |
 | --- | --- | --- | --- |
 | `/v1/panel` | `__Host-omniflow_admin` session cookie (`omniflow_admin` without TLS) | `X-CSRF-Token` on unsafe methods, an RBAC permission declared at each route mount, TOTP challenge state, `X-Operator-Reason` on the mutations that require it | `APP_ADMIN_PANEL_ENABLED=true` and an admin service is attached |
-| `/v1/admin` | `Authorization: Bearer <APP_OPERATOR_TOKEN>` | None: no CSRF, no RBAC; mutations audited as `operator-token` | Always, once the commerce runtime is built |
+| `/v1/admin` | `Authorization: Bearer` with `APP_OPERATOR_TOKEN` or a named API token (`oft_…`) created in the panel | No CSRF. `APP_OPERATOR_TOKEN` may call every route and is audited as `operator-token`. A named token can be limited to a list of permissions, refuses the rest with `403 token_permission_denied`, and is audited as `api-token:<name>` | Always, once the commerce runtime is built |
 | `/v1/account` | `__Host-omniflow_account` session cookie (`omniflow_account` without TLS) | `X-CSRF-Token` on unsafe methods, step-up re-authentication on the irreversible actions | `APP_CUSTOMER_PANEL_ENABLED=true` |
 
 Merging any two would mean one silently inheriting the other's middleware, and a customer credential must
@@ -130,9 +134,10 @@ calls it, and the bot talks to PostgreSQL and Remnawave in process rather than o
 
 The web route boundary is organizational, not a security boundary. Authorization is enforced in the Go API
 on every request, and `/admin` server components check the same permissions before rendering; a separate
-hostname or hidden navigation is never sufficient authorization. The permission catalogue and role mapping
-are compiled into `internal/rbac`, so the panel renders from exactly the set the API enforces and a
-database edit cannot widen access.
+hostname or hidden navigation is never sufficient authorization. The permission catalogue and the built-in
+roles are compiled into `internal/rbac`, so the panel renders from exactly the set the API enforces. Custom
+roles are stored in the database but may only pick from that catalogue, and never the permissions that manage
+operators.
 
 ## A state change and its durable job commit together
 
@@ -141,14 +146,14 @@ state change that requires them*. That is what makes "a paid order always has a 
 rather than hopeful, and an integration test exists whose entire point is that property.
 
 The enqueue hook is a function passed into the commerce store at process start, so the same settlement
-code path is transactional in the API and in the worker. The bot deliberately passes no hook: it creates
-orders and payment intents, but provisioning belongs to the worker and settlement is committed by the
-process that received the callback.
+code path is transactional in the API, the bot, and the worker. The bot settles orders too — Telegram Stars,
+a purchase the wallet covers, a trial, a gift, a code — and inserts the job in the same transaction; running
+that job still belongs to the worker.
 
 Retrying is safe because the durable record, not the queue, carries identity. `fulfillment_operations`
 has a `UNIQUE` idempotency key, and creating one is `ON CONFLICT (idempotency_key) DO UPDATE … RETURNING`,
 so a replay reads back the operation that already exists. Reusing a key with different parameters is
-refused outright with *idempotency key was already used with different fulfillment parameters*. The known
+refused outright with *idempotency key was already used with different fulfillment parameters*. Typical
 key shapes are `order:<orderID>:fulfill`, `order:<orderID>:addon`, `gift:<giftID>:fulfill`,
 `reconcile:<entitlementID>:<15-minute bucket>`, `panel:<subscriptionID>:<operation>:<requestID>`, and
 `bulk:<operationID>:<position>`.
@@ -168,17 +173,16 @@ the API and the bot create insert-only River clients.
 
 ## The transactional outbox
 
-Three topics are written to `outbox_events` inside the transaction that caused them: `order.paid`,
-`wallet.credited`, and `addon.purchased`. The row carries a topic and a payload and is written with the
-same all-or-nothing guarantee as the state change beside it.
+Four topics are written to `outbox_events` inside the transaction that caused them: `order.paid`,
+`wallet.credited`, `addon.purchased`, and `subscription.capacity_changed`. The row carries a topic and a
+payload and is written with the same all-or-nothing guarantee as the state change beside it.
 
-Nothing dispatches them. No code path sets `outbox_events.published_at`; the only statements that touch
-the column are two `WHERE published_at IS NULL` reads and the retention delete, which matches
-`published_at IS NOT NULL`. In practice that means the outbox is a durable record of what happened rather
-than a delivery mechanism: `GET /v1/admin/outbox` reports a `pendingCount` that only grows,
-`APP_RETENTION_OUTBOX_DAYS` removes nothing, and the panel's outbox tab at
-`GET /v1/panel/system/outbox` shows topic and age only — never the payload, which can name a customer and
-an amount.
+Every 15 seconds the worker's webhook pass takes the unpublished rows, creates a delivery for each outgoing
+webhook subscribed to the topic, and sets `published_at`. An endpoint can subscribe to the first three
+topics. `APP_RETENTION_OUTBOX_DAYS` later deletes what was published. The pass needs
+`APP_DATA_ENCRYPTION_KEY` on the worker; without it nothing is published, and the `pendingCount` at
+`GET /v1/admin/outbox` only grows. The panel's outbox tab shows topic and age only — never the payload, which
+can name a customer and an amount.
 
 ## Periodic passes and in-process loops
 

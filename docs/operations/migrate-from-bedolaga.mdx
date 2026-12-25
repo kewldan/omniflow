@@ -24,6 +24,21 @@ cutover.
 
 ## The fastest safe path
 
+The rehearsal and the cutover run the same import; only the databases differ:
+
+```mermaid
+flowchart TD
+  prep["Deploy Omniflow,<br/>write the mapping"] --> snap["01 snapshot,<br/>02 scratch copy"]
+  snap --> plan["03 plan"]
+  plan --> apply["04 apply, twice"]
+  apply --> verify{"05 verify<br/>passes?"}
+  verify -->|"no: fix the mapping"| plan
+  verify -->|"yes"| cut["06 cutover:<br/>stop Bedolaga, import,<br/>verify, switch traffic"]
+  cut --> live["Omniflow live"]
+  cut -->|"something is wrong"| back["07 rollback:<br/>Bedolaga starts again"]
+  live -->|"something is wrong"| back
+```
+
 <Steps>
   <Step title="Prepare Omniflow">
     Deploy Omniflow with its migrations applied, create a plan version for every Bedolaga tariff you
@@ -330,6 +345,25 @@ Omniflow acts on them.
   docker build -f build/go.Dockerfile --build-arg TARGET=migrate-bedolaga -t omniflow-migrate-bedolaga .
   ```
 
+  The scripts call a binary, so point `MIGRATE_BEDOLAGA` at the built file.
+- **Database addresses that work from the host.** The scripts run on the host, where the Compose
+  names `postgres` and `remnawave_bot_db` do not resolve, and Omniflow's Compose files publish no
+  PostgreSQL port. On a Linux server, use the container's own address in `APP_DATABASE_URL` and
+  `APP_BEDOLAGA_DATABASE_URL`:
+
+  ```bash
+  docker inspect -f '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' omniflow-postgres-1
+  ```
+
+  The address can change when the container is recreated, so look it up again before the cutover.
+- **Omniflow's bot and worker created but not started**, if you want the scripts to start and stop
+  them. `06-cutover.sh` runs `docker start` on `OMNIFLOW_BOT_CONTAINER` and
+  `OMNIFLOW_WORKER_CONTAINER`, and that needs containers that exist:
+
+  ```bash
+  docker compose -f compose.release.yaml create bot worker
+  ```
+
 - **A read-only role** on the Bedolaga database for the final import. The reader is read-only by
   itself; a role that can only `SELECT` makes that true twice:
 
@@ -428,12 +462,12 @@ Review the result and merge it into Omniflow's `.env`. The usual Bedolaga settin
 | `REMNAWAVE_API_KEY` | `APP_REMNAWAVE_TOKEN` | Sent as a bearer token |
 | `REMNAWAVE_AUTH_TYPE`, `REMNAWAVE_USERNAME`, `REMNAWAVE_PASSWORD`, `REMNAWAVE_CADDY_TOKEN`, `REMNAWAVE_SECRET_KEY` | `APP_REMNAWAVE_AUTH_TYPE`, `APP_REMNAWAVE_USERNAME`, `APP_REMNAWAVE_PASSWORD`, `APP_REMNAWAVE_CADDY_TOKEN`, `APP_REMNAWAVE_SECRET_KEY` | The same modes and headers; see [Remnawave](/integrations/remnawave#credentials-and-connection) |
 | `REMNAWAVE_API_TOTAL_TIMEOUT`, `REMNAWAVE_API_REQUESTS_PER_MINUTE` | `APP_REMNAWAVE_TIMEOUT_SECONDS`, `APP_REMNAWAVE_REQUESTS_PER_MINUTE` | |
-| `REMNAWAVE_USER_USERNAME_TEMPLATE`, `REMNAWAVE_USER_DESCRIPTION_TEMPLATE` | `APP_REMNAWAVE_USERNAME_TEMPLATE`, `APP_REMNAWAVE_DESCRIPTION_TEMPLATE` | Not converted: set them by hand, because the placeholders differ. Omniflow has `{telegram_id}`, `{short_id}`, `{slot}`, `{customer_id}`, `{label}`; it keeps no customer names |
+| `REMNAWAVE_USER_USERNAME_TEMPLATE`, `REMNAWAVE_USER_DESCRIPTION_TEMPLATE` | `APP_REMNAWAVE_USERNAME_TEMPLATE`, `APP_REMNAWAVE_DESCRIPTION_TEMPLATE` | **Rewrite by hand.** The script copies the values as they are, but the placeholders differ. Omniflow has `{telegram_id}`, `{short_id}`, `{slot}`, `{customer_id}`, and, in the description only, `{label}`; it keeps no customer names. The username template must contain `{short_id}` or `{telegram_id}`, or it is refused as a configuration error. Delete both lines to keep Omniflow's defaults |
 | `YOOKASSA_SHOP_ID` | `APP_YOOKASSA_SHOP_ID` | |
 | `YOOKASSA_SECRET_KEY` | `APP_YOOKASSA_SECRET` | Return links are built from `APP_PUBLIC_URL`; `YOOKASSA_RETURN_URL` has no equivalent |
 | `CRYPTOBOT_API_TOKEN` | `APP_CRYPTOBOT_TOKEN` | |
 | `CRYPTOBOT_TESTNET` | `APP_CRYPTOBOT_TESTNET` | Defaults to `true` in Omniflow — set `false` for real payments |
-| `TELEGRAM_STARS_ENABLED`, `TELEGRAM_STARS_RATE_RUB` | — | Stars work through the bot token; a plan is payable in Stars when its version has an `XTR` price. See [Payments](/integrations/payments) |
+| `TELEGRAM_STARS_ENABLED`, `TELEGRAM_STARS_RATE_RUB` | — | Stars work through the bot token; a plan is payable in Stars when its version has an `XTR` price, and ruble prices are too once **Payouts → Exchange rates** allows it. See [Payments](/integrations/payments) |
 | `HELEKET_*`, `PLATEGA_*`, `FREEKASSA_*`, `CLOUDPAYMENTS_*`, `LAVA_*`, … (25 providers) | `APP_<NAME>` | The same name with an `APP_` prefix: 140 of the 156 provider variables match Bedolaga's exactly. The rest (payment-method selectors, Overpay's client certificate, FreeKassa's server IP) are listed in [More payment providers](/integrations/payment-providers) |
 | `FRAGMENT_*`, `STARS_SHOP_*` (Omniflow fork) | `APP_FRAGMENT_*`, `APP_GOODS_VPN_OFFER_ENABLED` | Carried by `00-convert-env.sh` when `STARS_SHOP_ENABLED=true`. The price per Star, limits, and presets are set in `/admin/shop` → Stars. See [Gifts and digital goods](/commerce/gifts-and-goods) |
 | `POSTGRES_*`, `DATABASE_URL` | `APP_BEDOLAGA_DATABASE_URL` | For the importer only. Omniflow keeps its own database in `APP_DATABASE_URL` |
@@ -481,7 +515,8 @@ Run it on the server Bedolaga runs on, or anywhere that can reach the bot databa
     sh deploy/migration/04-apply.sh     # asks you to type: apply
     sh deploy/migration/04-apply.sh     # the second run must write nothing
     ```
-    `APPLY_LIMIT=100` makes a staged first pass that stops after a hundred writes.
+    `APPLY_LIMIT=100` makes a staged first pass that stops after a hundred writes. Unset it before the
+    cutover: a pass that stops early exits with `3`, and `06-cutover.sh` stops on that.
   </Step>
   <Step title="Verify">
     ```bash
@@ -518,6 +553,7 @@ A conflict is not imported and is re-evaluated on the next run, so fixing the da
 | `user_not_imported`, `referrer_not_imported`, `referee_not_imported` | Follows from a conflict on the user |
 | `entitlement_owned_by_omniflow` | A refresh refused because Omniflow already acted on that entitlement |
 | `duplicate_campaign_code` | Two Bedolaga campaigns whose codes differ only in case; neither is carried |
+| `trial_plan_missing` | Trial claims have no plan to name: add a `trial: true` rule or a plan of kind `trial` |
 
 Warnings never block: `expiry_differs_from_panel`, `telegram_differs_from_panel`,
 `panel_status_differs`, `plan_kind_mismatch`, `plan_version_retired`, `language_defaulted`,
@@ -549,10 +585,14 @@ step that changes something prints the command and waits for a typed phrase.
 1. **Preconditions.** Rehearsal passed with this mapping, Omniflow deployed, Omniflow's bot and
    worker not running, customers told.
 2. **Maintenance.** `docker stop` on Bedolaga's bot (and `BEDOLAGA_EXTRA_CONTAINERS`, such as the
-   cabinet). Its database keeps running. The time is written to `MIGRATION_DIR/cutover-at`.
+   cabinet). Its database keeps running. The time is written to `MIGRATION_DIR/cutover-at`. The script
+   then shows how many YooKassa payments opened in the last two days are still unpaid; see
+   [payments in flight](#payments-in-flight-at-the-cutover).
 3. **Final snapshot** with `01-snapshot-bedolaga.sh` — the archive of everything that does not move.
 4. **Final import.** `04-apply.sh` against production with `APP_BEDOLAGA_DATABASE_URL` on the
-   production bot database, then `05-verify.sh`. A mismatch stops the cutover.
+   production bot database, then `05-verify.sh`. An apply that leaves failures or unfinished work, or
+   a mismatch, stops the cutover before any traffic moves. Bedolaga is down at that point: fix the
+   cause and run the script again, or run `07-rollback.sh`.
 5. **Telegram.** Shows the current webhook; in polling mode deletes it; starts Omniflow's bot with
    the same token, which registers its own webhook; shows the registration again. Send `/start` from
    an account that was in Bedolaga.

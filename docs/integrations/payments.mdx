@@ -4,16 +4,16 @@ description: Set up Telegram Stars, CryptoBot, YooKassa, or manual payments — 
 ---
 
 Omniflow settles money through one capability-based contract. Every adapter implements the same six
-methods — name, capabilities, create, poll, refund, verify webhook — and three optional refinements:
-charging a saved method, recovering an invoice by merchant reference, and declaring which currencies
-it settles. Everything downstream of that contract (reconciliation, refunds, receipts, the operator
+methods — name, capabilities, create, poll, refund, verify webhook — and optional refinements, such as
+charging a saved method, recovering or cancelling an invoice, listing its payment buttons, and
+declaring which currencies it settles. Everything downstream of that contract (reconciliation, refunds, receipts, the operator
 timeline) works against Omniflow's own `payment_intents` record rather than any one provider's
 object model.
 
 Declaring capabilities rather than special-casing providers is what lets a screen explain *why*
 something is not offered instead of merely refusing it. A plan priced only in `RUB` will not show
-Telegram Stars, and a CryptoBot payment shows no refund button, because both facts come from the
-adapter itself.
+Telegram Stars until you set a Stars rate for rubles, and a refund of a CryptoBot payment is refused before the provider is called, because both facts
+come from the adapter itself.
 
 This page is the setup guide. The order state machine, the settlement classifications, and what a
 paid order produces are in [orders and payments](/commerce/orders-payments).
@@ -28,9 +28,9 @@ paid order produces are in [orders and payments](/commerce/orders-payments).
 
 | Adapter | Slug | Currencies | Webhooks | Polling | Refunds | Recurring |
 | --- | --- | --- | --- | --- | --- | --- |
-| Telegram Stars | `telegram_stars` | `XTR` only | No — settles on the bot's authenticated update stream | No | Full charge only, and only with a bot token and a resolvable payer | No |
+| Telegram Stars | `telegram_stars` | `XTR`, and `RUB` once a Stars rate is on | No — settles on the bot's authenticated update stream | No | Full charge only, and only with a bot token and a resolvable payer | No |
 | CryptoBot | `cryptobot` | 16 fiat codes | Yes, HMAC-SHA256 over the raw body | Yes | **None** | No |
-| YooKassa | `yookassa` | `RUB`, `USD`, `EUR` | Yes, unsigned — verified by re-fetching | Yes | Full and partial | Declared |
+| YooKassa | `yookassa` | `RUB`, `USD`, `EUR` | Yes, unsigned — verified by re-fetching | Yes | Full and partial | Yes |
 | Manual | `manual` | Any | No | No | Declared, settles as a pending record | No |
 
 ### How an adapter becomes available
@@ -56,7 +56,7 @@ that the wallet already covers is offered no provider at all. Wallet top-ups hav
 list, so they offer every enabled adapter that supports the currency.
 
 The list a customer sees follows the display order saved on the **Payment providers** card at
-`/admin/settings/commerce`, then each button's own order from the **Payment methods** card, with
+`/admin/settings/commerce`, then each button's own order from the **Payment buttons** card, with
 the button key breaking ties. A provider with no saved row keeps the compiled-in order, which puts
 `manual` last. Both surfaces read the same list, so a method never appears in one position in the
 bot and another in the browser.
@@ -74,7 +74,7 @@ bot and another in the browser.
   order, sealed credentials, and a webhook secret per `(provider, merchantId)`. The switch and the
   order of the single-merchant row decide which configured providers customers see and in what
   order: a provider switched off disappears from the bot and the web panel, and a provider with no
-  saved row is shown. The **Payment methods** card below it hides, renames, and orders single
+  saved row is shown. The **Payment buttons** card below it hides, renames, and orders single
   buttons and limits who sees them. Other processes pick a save up within 30 seconds. The card does
   not register an adapter: `ConfigureProviders` reads environment variables only, and the stored
   credentials and webhook secret have no reader. Configure credentials in `.env` and restart.
@@ -101,19 +101,23 @@ update stream.
     [Telegram](/integrations/telegram) for obtaining it.
   </Step>
   <Step title="Price a plan version in XTR">
-    A plan with no `XTR` price can never be bought with Stars, because provider selection matches
-    the plan's price currencies. `APP_DEFAULT_CURRENCY=XTR` makes a Stars-only installation
-    consistent everywhere.
+    Provider selection matches the plan's price currencies, so Stars are offered where the plan has
+    an `XTR` price. `APP_DEFAULT_CURRENCY=XTR` makes a Stars-only installation consistent everywhere.
+
+    To take Stars for ruble prices and top-ups instead, switch on **Payouts → Exchange rates → Stars
+    can pay ruble prices**. The amount in Stars is rounded up and fixed once per order; see
+    [paying ruble prices with Telegram Stars](/commerce/orders-payments#paying-ruble-prices-with-telegram-stars).
   </Step>
   <Step title="Buy in the bot">
-    The order screen shows an **invoice** button. The bot re-reads the order, refuses unless the
-    currency is `XTR` and there is an external amount left to pay, and sends a Telegram invoice with
-    the order ID as its payload.
+    The order screen shows an **invoice** button. The bot re-reads the order, refuses unless Stars
+    can pay its currency and there is an external amount left to pay, and sends a Telegram invoice
+    with the order ID as its payload. In the web panel a customer who signed in with Telegram can pay
+    with Stars too: inside the Mini App the invoice opens in place, and a browser hands over to the bot.
   </Step>
   <Step title="Watch the pre-checkout answer">
     Telegram sends `pre_checkout_query`. Omniflow approves only when the referenced order belongs to
-    that customer, the currency matches, the total equals the external amount exactly, and the order
-    is still open. Anything else is answered with a refusal and a "stale" message rather than
+    that customer, Stars can pay its currency, the total equals the external amount or the order's fixed
+    Stars quote exactly, and the order is still open. Anything else is answered with a refusal and a "stale" message rather than
     silently accepted.
   </Step>
 </Steps>
@@ -192,7 +196,8 @@ stable across replays of the same body.
 **Recovery and polling.** If `CreateIntent` is retried after a lost response, the adapter lists the
 last 100 invoices and adopts the one whose payload matches the order — no second invoice for one
 order. Polling uses `getInvoices?invoice_ids=…` and backs both the background reconciler and the
-customer's **Refresh** button. Invoices are created with `expires_in=3600`.
+customer's **Refresh** button. An invoice's `expires_in` is the lifetime set above, one hour by
+default, and cancelling the order deletes an invoice that is still open.
 
 <Warning>
   **CryptoBot cannot be refunded.** The adapter returns "unsupported" and the payment service
@@ -204,8 +209,8 @@ customer's **Refresh** button. Invoices are created with `expires_in=3600`.
 
 ## YooKassa
 
-The Russian acquirer, over `https://api.yookassa.ru/v3` with HTTP Basic authentication. It is the
-only adapter that supports partial refunds, and the only one that declares recurring support.
+The Russian acquirer, over `https://api.yookassa.ru/v3` with HTTP Basic authentication. It supports
+partial refunds and saved cards for automatic renewal.
 
 <Steps>
   <Step title="Get the shop ID and secret key">
@@ -249,8 +254,8 @@ The webhook event ID is `{event}:{objectID}:{first 8 bytes of sha256(body)}`, wh
 deduplicates a redelivery.
 
 **Refunds.** `POST /refunds` with the payment ID, the amount, and the caller's idempotency key. Both
-full and partial are supported — YooKassa is the only adapter where a partial refund reaches the
-provider.
+full and partial are supported. A refund made in the YooKassa merchant account is applied as well; see
+[refunds and chargebacks started at the provider](#refunds-and-chargebacks-started-at-the-provider).
 
 **Recurring.** `ChargeSaved` posts a payment with a stored `payment_method_id` and `capture: true`
 in one step, because nobody is present to confirm a two-phase authorisation.
@@ -294,7 +299,8 @@ on without an e-mail is a startup error rather than a checkout that fails for ev
 An adapter with no external system. `Create` returns an intent whose provider reference is the order
 ID and whose status is `requires_action`; there is nothing to poll and no webhook to verify.
 Settlement happens when an operator approves it, which is what makes it usable for bank transfers,
-cash, and any rail Omniflow does not integrate.
+cash, and any rail Omniflow does not integrate. An order paid this way stays open for 72 hours rather
+than the usual hour, so the transfer has time to arrive.
 
 Because the money moved outside the system, the approval carries the accountability: it refuses
 without a named operator, a reason, and a valid idempotency key.
@@ -329,6 +335,29 @@ One public route serves every adapter that declares webhook support:
 signature check, not a token on the URL — and the body is capped at 64 KiB (`413 payload_too_large`
 above that).
 
+The diagram follows one notification from intake to settlement.
+
+```mermaid
+sequenceDiagram
+  participant P as Provider
+  participant A as API
+  participant D as Order and ledger
+  P->>A: Notification
+  A->>A: Check the signature or shape
+  Note over A: Invalid: recorded, answered 400<br/>Seen before: answered duplicate
+  opt The adapter needs a re-check
+    A->>P: Ask for the payment status
+    P-->>A: Status and amount
+  end
+  alt Successful
+    A->>D: Match amount and currency, settle
+  else Refund or chargeback
+    A->>D: Reverse the sale
+  else Anything else
+    A->>A: Mark ignored
+  end
+```
+
 What happens to a request, in order:
 
 1. Refuse unless the named adapter is registered and declares webhook support. This is what closes
@@ -339,14 +368,21 @@ What happens to a request, in order:
 3. Insert the event row. If the stored row is already processed or ignored, answer
    `{"status": "duplicate"}` and stop. This is the deduplication guard, keyed on the provider's own
    event ID rather than on any Omniflow header.
-4. For YooKassa only, re-fetch the payment over the authenticated API.
-5. A verified but non-successful event completes as `ignored`, not `failed`. An expired invoice is
+4. For an adapter whose notification cannot be trusted by itself — YooKassa, MulenPay, Overpay, HOT
+   Pay, and CisPay — re-fetch the payment over the authenticated API and use that answer.
+5. A refund or chargeback made at the provider is reversed, as described
+   [below](#refunds-and-chargebacks-started-at-the-provider).
+6. A verified but non-successful event completes as `ignored`, not `failed`. An expired invoice is
    not an error.
-6. Find the intent, settle through the shared idempotent path, and answer `200` with the
-   classification.
+7. Find the intent, settle through the shared idempotent path, and answer `200` with the
+   classification, or with the exact body a provider insists on.
+
+A failure on Omniflow's side, such as a database that does not answer, is `503 webhook_retry`, so the
+provider sends the notification again.
 
 Stored with each event: the provider, its event ID, whether the signature verified, a body digest,
-the raw body, and a **redacted header projection of `content-type` and `user-agent` only**.
+the raw body (left empty for a rejected request), and a **redacted header projection of
+`content-type` and `user-agent` only**.
 Retaining authorization or signature headers would put a provider credential in the database.
 Rows are deleted 30 days after intake.
 
@@ -368,18 +404,20 @@ without double-crediting.
 
 - **Automatically.** The worker's `payment_reconcile` pass runs every minute and polls up to 100
   intents that are `pending` or `processing`, belong to `cryptobot` or `yookassa`, have a provider
-  reference, and have not been updated for a minute.
+  reference, and have not been updated for a minute. A charge that succeeded while its order is still
+  `pending` is picked up too. Every other provider is outside this pass: a lost webhook there is
+  recovered by the customer or an operator, as below.
 - **By the customer.** `POST /v1/account/orders/{orderID}/refresh`, and the Telegram order screen on
   open. It acts only while the order is still awaiting payment and silently does nothing for an
   adapter that cannot be polled.
 - **By an operator.** `POST /v1/admin/payments/{paymentID}/reconcile` with the operator token.
 
-`/admin/finance` → **Stuck** lists intents in flight longer than any supported provider should take.
+`/admin/finance` → **Stuck payments** lists intents in flight with no change for over two hours.
 
 <Warning>
-  The **Reconcile** button on `/admin/finance` writes an audit event (`panel.payment.reconciled`)
+  The **Re-poll provider** button on `/admin/finance` writes an audit event (`panel.payment.reconciled`)
   and nothing else — the panel holds no payment service and never re-polls the provider. The same is
-  true of the panel's **Refund** form, which records `panel.refund.issued` without creating a refund,
+  true of the panel's **Issue a refund** form, which records `panel.refund.issued` without creating a refund,
   moving the ledger, or changing the order state. The working paths are
   `POST /v1/admin/payments/{paymentID}/reconcile` and `POST /v1/admin/payments/{paymentID}/refunds`
   on the operator-token surface.
@@ -406,14 +444,28 @@ serialised per intent by an advisory lock, and re-using a key with different par
 
 | Provider | What a refund does |
 | --- | --- |
-| YooKassa | Full or partial, executed against the provider |
+| YooKassa, [CloudPayments](/integrations/payment-providers) | Full or partial, executed against the provider |
 | Telegram Stars | Full charge only, and only when the paying Telegram account was recorded. A partial request is refused, not silently rounded |
 | Manual | Records a `pending` refund; the money movement happened outside Omniflow and so does the return |
-| CryptoBot | Not possible. Refuse at the adapter — use a wallet credit instead |
+| CryptoBot and every other provider | Not possible. Refused at the adapter — use a wallet credit instead |
 
 The wallet portion of an order can never be refunded to a provider: the total is bounded by what the
 provider actually took. A full refund moves the order to `refunded`, a partial one to
 `partially_refunded`, and either queues an operator notice.
+
+The refund row is written as `pending` before the provider is asked. If the answer is lost, the
+`payment_reconcile` pass asks again with the same key; a definite refusal marks the refund `failed`.
+
+### Refunds and chargebacks started at the provider
+
+You can also refund in a provider's own merchant account, and a customer's bank can take the money
+back. When the provider reports it, Omniflow records a succeeded refund, writes the reversing ledger
+transaction, and takes back what the payment bought. A chargeback also stops the saved payment method
+the payment created, and tells the operator group.
+
+This works for providers whose notification or status says so: YooKassa (partial refunds too), and
+those marked in [More payment providers](/integrations/payment-providers#what-every-adapter-shares).
+For the rest, record the refund yourself as a wallet adjustment or a subscription change.
 
 ## Verifying a provider is really working
 
@@ -442,7 +494,8 @@ What to do instead:
   `XTR`, `JPY`, and `KRW` are zero-decimal; most others are two.
 - **Every provider mutation carries an Omniflow idempotency key.** The customer key is
   `order-<orderID>-<provider>` — scoped to both, because the order's key alone would bind a second
-  attempt with a different method to the first adapter's intent. Renewals use
+  attempt with a different method to the first adapter's intent. Choosing a specific payment button adds
+  `-<method>`, and agreeing to save the card adds `-save`. Renewals use
   `renewal:<cycleKey>:<attempt>`. On `/v1/admin` the key is yours, 8 to 128 characters.
 - **A payment that does not match its order still commits an event.** Currency mismatch, duplicate,
   underpayment, overpayment, and late arrival each have their own classification, and none of them
@@ -451,7 +504,9 @@ What to do instead:
 - **`wallet_unavailable`** is worth recognising: the provider took the money but the wallet portion
   the order relied on is no longer there, so the order stays pending. Nothing resolves it
   automatically — it appears in the order timeline and needs an operator.
-- **Provider HTTP calls are bounded**: a 15-second client timeout and a 1 MiB response limit.
+- **Provider HTTP calls are bounded**: a 15-second client timeout for CryptoBot, YooKassa, and Stars, 30
+  seconds for [the other providers](/integrations/payment-providers) unless a variable says otherwise,
+  and a 1 MiB response limit.
 
 Configuration reference for all of these variables is in
 [configuration](/getting-started/configuration); the customer's view of paying is in

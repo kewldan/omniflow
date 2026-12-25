@@ -6,7 +6,7 @@ description: The exact event Omniflow sends, why it exists, how to verify it, an
 Once a day the API process sends one HTTPS request to the project's collector. It carries
 an anonymous installation identifier, the build version, the service name, the operating
 system, and the CPU architecture. Nothing else. It is enabled by default, it never blocks
-anything, and one environment variable stops every request.
+anything, and you can stop it with one environment variable or one switch in the panel.
 
 Telemetry exists because Omniflow is self-hosted, which means maintainers otherwise have
 no idea which platforms and versions are actually in use. Knowing that a build is running
@@ -23,7 +23,7 @@ This is the complete JSON body, field for field:
   "schema": 1,
   "installation_id": "0195f3c9-2b47-7a10-9f2c-4c1a6c9b2d55",
   "name": "installation.heartbeat",
-  "version": "dev",
+  "version": "1.10.0",
   "service": "api",
   "os": "linux",
   "architecture": "amd64",
@@ -36,7 +36,7 @@ This is the complete JSON body, field for field:
 | `schema` | always `1` | The envelope version. A collector rejects anything else. |
 | `installation_id` | a UUID | Resolved once from the singleton `telemetry_installation` row. It identifies an installation to itself over time and to nothing else. |
 | `name` | always `installation.heartbeat` | The only event any Omniflow process constructs. |
-| `version` | the build version | Always `dev`, including in released images — no build stamps a version into the binaries. |
+| `version` | the build version | The release number in a released image, `edge-<commit>` in an edge image, and `dev` in an image you build yourself without the `VERSION` build argument. |
 | `service` | always `api` | Only the API process sends. The bot and worker never construct a telemetry client. |
 | `os` | `GOOS` | `linux`, `darwin`, … |
 | `architecture` | `GOARCH` | `amd64`, `arm64`, … |
@@ -67,7 +67,7 @@ ignored. Telemetry can never block start-up, a request, a job, or shutdown, and 
 
 If the API cannot read or create the installation row — no `APP_DATABASE_URL`, or the
 database is unreachable at start — it uses a random UUID for that process lifetime and
-logs `telemetry installation ID is ephemeral`.
+logs a warning that starts with `telemetry installation ID is ephemeral`.
 
 ## Switching it off
 
@@ -78,21 +78,25 @@ APP_TELEMETRY_ENABLED=false
 Restart the API. Nothing re-reads the environment, so the change takes effect on the next
 start and not before.
 
-Confirm it from the API log. On every start the process logs exactly one of:
+Confirm it from the API log. On every start the process logs exactly one of these messages:
 
-```text
-level=INFO msg="anonymous telemetry enabled" disable_with=APP_TELEMETRY_ENABLED=false
-level=INFO msg="anonymous telemetry disabled"
+```json
+{"level":"INFO","msg":"anonymous telemetry enabled","disable_with":"APP_TELEMETRY_ENABLED=false"}
+{"level":"INFO","msg":"anonymous telemetry disabled"}
 ```
 
-That log line is the authoritative statement of what this installation is doing.
+Without a restart, turn off **Send telemetry** in the **Telemetry** section at
+`/admin/settings/operations` and save. The API checks the switch before every daily
+heartbeat, but the one it sends at start-up can leave before the panel settings are loaded.
+To be certain that nothing is ever sent, use the variable: with
+`APP_TELEMETRY_ENABLED=false` no heartbeat leaves, whatever the panel says. The start-up log
+line reflects the variable alone and does not change when you use the switch.
 
 <Warning>
-  The panel's telemetry preview card at `/admin/settings/operations` reads its on/off state from the
-  `telemetry` settings section, which is empty on a fresh installation — so the card
-  shows `enabled: false` while the API is sending heartbeats, because
-  `APP_TELEMETRY_ENABLED` defaults to `true`. The card also renders a different field set
-  from the event above. Trust the start-up log and this page, not the card. See
+  Do not read the state from the **What telemetry would send** card on the same screen. It
+  takes its on/off state from the saved `telemetry` section, which is empty until somebody
+  saves it, so on a fresh installation it shows **Telemetry off** while the API is sending
+  heartbeats. It also renders a different set of fields from the event above. See
   [Installation settings](/operations/installation-settings).
 </Warning>
 
@@ -133,7 +137,7 @@ rejected whole:
 | --- | --- |
 | `202` | Stored. |
 | `400 invalid telemetry event` | Failed any check above. |
-| `503 collector unavailable` | The collector pool could not be opened. |
+| `503 collector unavailable` | The collector pool could not be opened, or the event could not be stored. |
 
 The strictness is deliberate: a collector accepts submissions from installations it does
 not control, so an unbounded map or a free-form string would be an injection surface

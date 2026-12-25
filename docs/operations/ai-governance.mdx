@@ -8,6 +8,13 @@ stops it. This page covers the decisions around that: which features are on, who
 may use them, what is kept afterwards, and how you find out when the quality
 drops.
 
+<Warning>
+  These settings are stored and enforced by code that nothing calls yet: no AI
+  feature runs in this build, so there is no spend, no stored output, and no
+  recorded decision to look at. See
+  [AI providers and local models](/operations/ai-providers).
+</Warning>
+
 ## Features are enabled one at a time
 
 There are nine features — ticket summaries, suggested replies, rewriting,
@@ -15,10 +22,9 @@ translation, classification, marketing drafts, abuse analysis, the admin
 copilot, and MCP tools — and each is separately enabled with its own provider,
 model, budget, and retention.
 
-A feature is off until you enable it *and* choose a provider and model. A feature
-that is switched on but misconfigured shows as "enabled but not usable" rather
-than silently behaving as off: a switch that reads as on and behaves as off is
-the worst of both.
+A feature is off until you enable it *and* choose a provider and model. Until
+both are chosen the switch stays locked and the API refuses the save, because a
+switch that reads as on and behaves as off is the worst of both.
 
 Every feature has a manual workflow behind it that predates it. Switching AI off
 leaves those exactly as they were; the surfaces report "unavailable" rather than
@@ -28,7 +34,8 @@ failing.
 
 Each provider carries your answers from its own terms: whether it retains
 requests, whether it may train on them, what region it processes in, and any
-retention notice you paste in. Omniflow cannot verify these and does not pretend
+retention notice. The form on the screen asks the first two; the region and the
+notice are set through the API. Omniflow cannot verify these and does not pretend
 to — they are recorded so the panel can warn you **before** a feature is switched
 on rather than after data has left.
 
@@ -51,7 +58,7 @@ question can be answered by looking rather than by reading the whole page.
 | Abuse / scam analysis signals | Redaction gateway | The feature's configured provider | Minimized, permission-safe structured signals — not raw ticket content by default | Same as above; output is a recommendation, never an automatic action |
 | Admin copilot question and tool results | Redaction gateway | The feature's configured provider | The question plus results from authorized, schema-validated tool calls | Same as above |
 | MCP tool arguments and results (Omniflow as client) | JSON Schema validation, then prompt-injection fencing/scanning | The connected MCP server, then back into the model as fenced data | Only what the calling operator's own RBAC permission allows the tool to receive | Logged in the MCP activity trail — [MCP connections](/operations/mcp#what-is-recorded) |
-| MCP tool calls (Omniflow as server) | RBAC check against the calling operator's own grant | Whatever client is connected | Only what that operator could already reach in the panel | Same activity trail |
+| MCP tool calls (Omniflow as server) | RBAC check against the calling operator's own grant | Whatever client is connected | Only what that operator could already reach in the panel | The audit log, as `mcp.tool_call` |
 
 Every row funnels through the redaction gateway or an RBAC check before
 anything leaves the installation — there is no path from a data source to a
@@ -59,19 +66,17 @@ provider that skips both.
 
 ## Permission review
 
-An MCP tool call is authorized the same way a panel click is: against the
-calling operator's own RBAC grant, never a service identity with its own
-authority — see
-[Every tool maps to a permission you already have](/operations/mcp#every-tool-maps-to-a-permission-you-already-have).
-That property is what makes a periodic permission review meaningful rather
-than a formality:
+An MCP tool call is authorized the same way a panel click is: against the calling operator's own
+RBAC grant, never a service identity with its own authority — see [Every tool maps to a permission
+you already have](/operations/mcp#every-tool-maps-to-a-permission-you-already-have). That property
+is what makes a periodic permission review meaningful rather than a formality:
 
-- Every server/tool-to-permission mapping is visible and editable from
-  **Settings → AI and MCP** — there is no mapping that exists only in
-  configuration a reviewer cannot see in the panel.
-- A mutating tool needs both `AllowMutations` on the server and the specific
-  tool named in the allowlist; enabling a connection does not implicitly
-  grant write access.
+- Every server/tool-to-permission mapping is visible in **Settings → AI and
+  MCP** — there is no mapping that exists only in configuration a reviewer cannot
+  see in the panel. The screen allows or blocks a tool; the permission itself is
+  changed through the API.
+- Enabling a connection grants no tool. Each tool is allowlisted on its own, and
+  one you marked as writing needs a confirmation and a reason on every call.
 - Every mapping change is itself an audited configuration action, so a
   review can start from "what changed since the last review" rather than
   re-auditing the whole registry each time.
@@ -83,6 +88,8 @@ than a formality:
 
 Ceilings apply at four scopes: one operator, one role, one feature, or the whole
 installation. Each bounds requests, tokens, or estimated cost over a window.
+Which of these the screen can set is on
+[AI providers](/operations/ai-providers#ceilings-and-who-they-stop).
 
 When several apply, the **narrowest** one is the one you are told about, because
 the remedy differs: "you have used your allowance" and "the installation has used
@@ -99,7 +106,8 @@ case and a legitimate one.
 ## Spend and performance
 
 The usage report shows requests, tokens, mean and p95 latency, failures, and
-estimated cost, grouped by feature, provider, and model.
+estimated cost, grouped by feature, provider, and model. The
+screen shows all of these but the cost, which the API returns.
 
 No prompt or output content appears in it, because none is stored: the table it
 reads has no column for them. A metrics table that *can* hold a ticket body
@@ -113,7 +121,9 @@ against it.
 
 Retention is set per feature, because the material differs: a marketing draft is
 your own copy, and a support summary is somebody's complaint. Prompts are not
-kept by default; outputs are, for a period you set.
+kept by default; outputs are, for a period you set. In this build neither is
+stored, because nothing produces them, and there is no screen or route for
+placing the legal hold described next.
 
 A legal hold suspends deletion for one subject. It works in one direction only:
 it can extend retention of something already kept, and it can never cause
@@ -131,8 +141,8 @@ decision from pressing send unchanged. Consequential decisions — the adverse a
 financial ones — are flagged, so an export can be narrowed to the ones anybody
 will actually ask about.
 
-The export sits behind the audit export permission rather than the settings one:
-it is an audit artefact.
+The export, `GET /v1/panel/settings/ai/decisions`, needs `audit.export` rather
+than a settings permission: it is an audit artefact. No screen shows it.
 
 ## Evaluation and regression thresholds
 

@@ -20,6 +20,22 @@ Xray. Every call goes through the HTTP adapter in `internal/remnawave`, which ex
 operations pinned by its contract tests, and everything else in the codebase takes `remnawave.Service`, `remnawave.Provisioner`, or
 `remnawave.Importer` as an interface.
 
+The diagram shows what each side owns and how they meet: the worker writes access out through a
+fulfillment operation, and live state is read for the screens that show it.
+
+```mermaid
+flowchart TD
+  subgraph OF["Omniflow: money and intent"]
+    ORD[Order and payment] --> ENT[Entitlement]
+    ENT --> OP[Fulfillment operation]
+  end
+  subgraph RW["Remnawave: access"]
+    USR[VPN user] --> LIVE[Link, traffic, devices]
+  end
+  OP -->|worker writes| RW
+  LIVE -.->|read on request| UI[Bot and web screens]
+```
+
 ## What Remnawave owns
 
 | Data | Where it lives | How Omniflow sees it |
@@ -28,7 +44,7 @@ operations pinned by its contract tests, and everything else in the codebase tak
 | Live traffic counters | Remnawave | Fetched per request for the traffic meter; the page marks the subscription `live: false` and the payload `degraded` when Remnawave did not answer |
 | Connected devices | Remnawave | Listed live through `GET /api/hwid/devices/{id}`; never mirrored. For the [shared-device check](/operations/risk-controls#shared-devices) Omniflow keeps only a digest per device and customer, for 180 days after the device last connected |
 | The access (subscription) link | Remnawave | Fetched live on every request; no column for it exists anywhere in Omniflow's schema |
-| Nodes, hosts, and Internal Squads | Remnawave | A plan version stores squad UUIDs and nothing else about them |
+| Nodes, hosts, and Internal Squads | Remnawave | A plan version stores squad UUIDs and nothing else about them. Hourly per-node traffic counters are kept for reports only ([0016](/architecture/decisions#traffic-history-is-an-observation)) |
 | Xray configuration | Remnawave | Never written. With the [smart subscription](/features/smart-subscription) on, the subscription a client receives is read from the panel per request and rewritten on its way out; none of it is stored ([0017](/architecture/decisions#smart-subscription)) |
 
 ## What Omniflow owns
@@ -52,17 +68,18 @@ operations pinned by its contract tests, and everything else in the codebase tak
 ## The single join between the two
 
 One column joins the systems: `subscriptions.remnawave_user_id`, a nullable `bigint` under a unique
-partial index, so two Omniflow subscriptions can never claim the same Remnawave user. Nothing else about
-the remote user is duplicated.
+partial index, so two Omniflow subscriptions can never claim the same Remnawave user. The only other copy is
+the username, kept beside it in `remnawave_username`.
 
-The remote username is derived rather than stored: `omniflow_` plus the first sixteen hex characters of
-the subscription UUID. Because it is deterministic, a `create` that runs after a crash finds the user it
-already made instead of making a second one — the worker looks the candidate up by username before
-creating.
+A new user's name is derived from the subscription: `omniflow_` plus the first sixteen hex characters of its
+UUID, unless you set [a naming template](/integrations/remnawave#naming-templates-and-the-telegram-id).
+Because the name can be worked out again, a `create` that runs after a crash finds the user it already made
+instead of making a second one — the worker looks the candidate up by username before creating.
 
-Every write to Remnawave is an Omniflow record first: a `fulfillment_operations` row with a desired state,
-an idempotency key, and a correlation ID, applied by a durable job. A panel click that wrote to Remnawave
-itself would be the one change reconciliation could not explain.
+Every change to what a customer may use is an Omniflow record first: a `fulfillment_operations` row with a
+desired state, an idempotency key, and a correlation ID, applied by a durable job. A panel click that changed
+a term or a limit in Remnawave itself would be the one change reconciliation could not explain. Two actions
+are sent to Remnawave directly because they change no term: removing a device and re-issuing the link.
 
 ## What Omniflow deliberately does not hold
 
@@ -97,7 +114,7 @@ pushes Omniflow's intent back. The hand edit is undone, and the reason is that t
 customer paid for.
 
 **Deleting a Remnawave user.** The reconcile pass records a `missing_remote` drift rather than silently
-recreating state, and the subsequent apply recreates the user under the deterministic username. Nothing is
+recreating state, and the subsequent apply recreates the user. Nothing is
 billed twice and nothing is lost.
 
 **Treating Omniflow as authoritative about live usage.** Traffic and device counts are read live. When
@@ -108,7 +125,7 @@ the payload `degraded` — instead of showing a stale figure as though it were c
 Omniflow lifecycle event and an audit row; it does not enqueue a provisioning change. The panel says why:
 suspension is not deletion, and the entitlement lifecycle belongs to the fulfillment pipeline rather than
 to a panel click. To stop access now, run the `disable` subscription operation, which goes through the
-same pipeline as everything else.
+same pipeline as everything else, or ban the customer with **Annul subscriptions** ticked.
 
 ## Drift: the record of disagreement
 
@@ -167,19 +184,19 @@ silently take a sign-in method away from customers who use it.
 
 ## Where configuration is authoritative
 
-One boundary worth stating plainly, because it looks like ownership and is not: the operator panel can
-store installation settings, but the running processes do not read them.
+Configuration has two sources, and each setting belongs to one of them.
 
-`installation_settings` rows are seeded empty and are read by exactly two callers — the settings screen
-itself and the telemetry preview. The Remnawave URL and token, the bot token, the operator group, the
-maintenance policy, telemetry enablement, and the backup schedule are all read from environment variables
-once at process start. Saving a section changes what the panel displays, not what the process does, and
-rotating the Remnawave token means editing the environment and restarting. There is also no Remnawave
-connection test: `POST /v1/panel/settings/providers/{provider}/test` probes payment adapters only and
-answers `422 provider_not_loaded` for any other name.
+Credentials and addresses live in the environment and are read once at process start: the Remnawave address
+and token, the bot token, the public URL, the backup key, payment secrets. Rotating the Remnawave token
+means editing the environment and restarting. The panel has no field for them and no Remnawave connection
+test: `POST /v1/panel/settings/providers/{provider}/test` probes payment adapters only and answers
+`422 provider_not_loaded` for any other name.
 
-[Installation settings](/operations/installation-settings) covers which sections exist and what each one
-currently affects.
+Everyday settings — the operator group, maintenance policy, alerting, the backup schedule, session limits —
+live in `installation_settings`. The processes read them through a one-minute cache, and a field nobody has
+saved falls back to its environment variable or built-in default.
+
+[Installation settings](/operations/installation-settings) lists every field and the process that reads it.
 
 ## Related reading
 

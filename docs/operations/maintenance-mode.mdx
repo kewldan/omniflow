@@ -19,13 +19,13 @@ Exactly two actions are refused while a window is open. A third, browsing, is ex
 | | Support tickets and replies |
 | | Existing VPN access, which lives in Remnawave |
 
-The guard sits on order creation, in all five paths that make one, so a new purchase can never reach a payment provider. It is not a second check inside the payment layer, which is what keeps an already-created order settleable.
+The guard sits on order creation, in every path that makes one, so a new purchase can never reach a payment provider. It is not a second check inside the payment layer, which is what keeps an already-created order settleable.
 
 An order that was paid before the window opened still settles, still credits the wallet or creates its entitlement, and still qualifies a referral. Only the outbound Remnawave call waits.
 
 ### A held fulfillment job is snoozed, not failed
 
-When the worker picks up a fulfillment job during a window, it parks the operation as `retrying` with `last_error_code = maintenance_active`, **decrements the attempt count back**, and snoozes the job for one minute. The hold therefore costs no retry budget however long the window lasts, and the operation keeps its record, its correlation ID and its idempotency key. It runs as soon as the window closes. See [Jobs and queues](/operations/jobs-and-queues#fulfillment-jobs).
+When the worker picks up a fulfillment job during a window, it parks the operation as `retrying` with `last_error_code = maintenance_active`, **leaves the attempt count as it was**, and snoozes the job for one minute. The hold therefore costs no retry budget however long the window lasts, and the operation keeps its record, its correlation ID and its idempotency key. It runs as soon as the window closes. See [Jobs and queues](/operations/jobs-and-queues#fulfillment-jobs).
 
 ## What a customer sees
 
@@ -53,7 +53,7 @@ The wording is two overridable notices, **Maintenance started** (`{notice}` is t
     `manual` means somebody switched it on and only somebody can switch it off. Any other source means detection opened it and detection will close it on recovery. Showing which is in force is what stops an operator waiting for a recovery that will never come — and when an automatic window is in force, the card explains that clearing it by hand would re-enable purchases while the dependency is still down.
   </Step>
   <Step title="Fill in the reason and both notices">
-    With `system.write` you get a **Reason** field, which is always required, and **Notice RU** and **Notice EN**, both required when engaging. The toggle stays disabled until all three are non-empty. A customer who reads only one language and gets a blank screen is worse served than one who gets a notice they can read.
+    With `system.write` you get a **Reason** field, which is always required, and **Customer notice (Russian)** and **Customer notice (English)**, both required when engaging. The toggle stays disabled until all three are non-empty. A customer who reads only one language and gets a blank screen is worse served than one who gets a notice they can read.
   </Step>
   <Step title="Flip the switch">
     The panel sends `PUT /v1/panel/overview/maintenance` with the reason in an `X-Operator-Reason` header. Clearing it needs a reason alone.
@@ -111,7 +111,19 @@ Clearing it is the same call with `"active": false`.
 
 ## Automatic detection
 
-Detection runs in the **API** process only, because that is the process already probing every dependency for its readiness endpoint. It reuses the same probe registry, so the maintenance switch and `/readyz` can never disagree about whether PostgreSQL is up.
+Detection runs in the **API** process only, because that is the process already probing every dependency for its readiness endpoint. It reuses the same probe registry, so the maintenance switch and `/readyz` read the same results. A window detection opened closes by itself; one an operator opened waits for an operator. With the default settings it takes three samples in a row either way:
+
+```mermaid
+stateDiagram-v2
+    off: Purchases open
+    auto: Automatic window
+    manual: Manual window
+    [*] --> off
+    off --> auto: 3 failed samples
+    auto --> off: 3 healthy samples<br/>or an operator
+    off --> manual: operator, on
+    manual --> off: operator, off
+```
 
 ```bash
 APP_MAINTENANCE_AUTO_DETECT=true
@@ -127,6 +139,8 @@ APP_MAINTENANCE_RECOVERY_STREAK=3
 | `APP_MAINTENANCE_FAILURE_STREAK` | `3` | Consecutive unhealthy samples before purchases pause; below 1 is clamped to 1 |
 | `APP_MAINTENANCE_RECOVERY_STREAK` | `3` | Consecutive healthy samples before an automatic window clears |
 
+The **Maintenance mode** section of `/admin/settings/operations` replaces two of these without a restart: **Enable automatically on failure** and **Consecutive failures before enabling**. It also holds the customer notices an automatic window shows when none is stored. The probe interval and the recovery streak come only from the environment.
+
 - A window opens after `FAILURE_STREAK` consecutive unhealthy samples, so one timeout never closes an installation.
 - It clears after `RECOVERY_STREAK` consecutive healthy samples, so a flapping dependency does not reopen purchases the moment it answers once.
 - **A window an operator opened is never cleared automatically.** Recovery only clears a window detection itself opened.
@@ -138,6 +152,10 @@ Detection watches **`postgres`, `remnawave`, and `valkey`**.
 A Valkey outage already breaks rate limiting and the single-use replay guard fail-closed — see [Security](/operations/security#rate-limiting) — so a customer mid-checkout would otherwise hit inconsistent failures rather than a clear maintenance notice. Watching it closes that gap: after the same failure streak as any other dependency, a Valkey outage pauses new purchases the same way a PostgreSQL or Remnawave outage does.
 
 When more than one watched dependency is failing at once, the source recorded is `database` first, then `remnawave`, then `valkey`. The database is named first because it is the one that explains the others.
+
+<Warning>
+  **A PostgreSQL that does not answer at all opens no window.** The switch itself is a row in PostgreSQL, so the controller cannot read or change it until the database is back; it logs `maintenance state lookup failed`. No order can be created in that time either, because orders live in the same database, but customers see errors instead of your notice. `database` is recorded only when the probe fails while queries still get through, for example when it answers slowly. Watch `/readyz` and `omniflow_dependency_up{dependency="postgres"}` rather than the maintenance switch.
+</Warning>
 
 | Source | Meaning |
 | --- | --- |
@@ -152,7 +170,7 @@ The Remnawave probe is an authenticated call, so a revoked or expired panel toke
 
 Each sample sets `omniflow_maintenance_mode` to `1` or `0` and `omniflow_dependency_up` per probe, on the API process only. Alert on the gauge staying `1` for longer than a planned window: detection opening a window you did not plan is the signal, and it staying open is the incident. See [Health, metrics, and logs](/operations/observability#alerts-worth-having).
 
-Every transition also logs at warn level:
+Every automatic transition also logs at warn level:
 
 ```json
 {"level":"WARN","msg":"maintenance mode changed","active":true,"source":"remnawave","reason":"remnawave is unavailable"}
@@ -160,7 +178,7 @@ Every transition also logs at warn level:
 
 The panel's incident strip on `/admin` reads the `maintenance_events` rows, so a window that opened and closed overnight is still visible in the morning.
 
-Every transition, automatic or manual, also posts to the operator group's `incident` topic. The controller runs in the `api` process and the group belongs to the `bot`, so the api queues the notice in `operator_notifications` and the bot delivers it; with no operator group configured the notice simply waits. See [Operator notifications](/operations/operator-notifications).
+Every automatic transition also posts to the operator group's `incident` topic; a change made by an operator does not. The controller runs in the `api` process and the group belongs to the `bot`, so the api queues the notice in `operator_notifications` and the bot delivers it; with no operator group configured the notice simply waits. See [Operator notifications](/operations/operator-notifications).
 
 ## Refusals and edge cases
 

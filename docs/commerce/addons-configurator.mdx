@@ -105,9 +105,10 @@ Add-ons are versioned exactly like plans. The add-on row carries presentation an
     of squad IDs. Traffic is converted to bytes in the browser before it is sent.
   </Step>
   <Step title="Price it and bound it">
-    Set Maximum quantity, the mid-period pricing rule, and Prices in the same
-    `RUB=19900, USD=299` form the plan editor uses. Flip **Visible** and type a
-    reason.
+    Set Maximum quantity, **Mid-period pricing**, and Prices: one row per
+    currency, with the price as a customer reads it, such as 199.00. A traffic
+    add-on also takes **Pack lasts (days)**. Turn on **Offer this add-on to
+    customers** and type a reason.
   </Step>
   <Step title="Save">
     Submitting calls `PUT /v1/panel/catalog/addons` (`catalog.write`) and returns
@@ -149,7 +150,9 @@ Toggling an add-on the plan does not offer answers 404 `plan_unavailable` on the
 <Note>
   A promo code discounts the **plan price only**. The subtotal is the plan price
   plus the add-on total, but the discount is computed against the plan price
-  alone, so a percentage off never eats into add-on capacity.
+  alone, so a percentage off never eats into add-on capacity. A loyalty tier can
+  discount add-ons by kind; see
+  [Promo groups](/commerce/referrals-loyalty#promo-groups).
 </Note>
 
 ### Buying add-ons mid-period

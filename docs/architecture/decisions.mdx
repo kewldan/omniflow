@@ -1,6 +1,6 @@
 ---
 title: Architecture decisions
-description: The sixteen choices that constrain how Omniflow is built, why each was made, what it costs, and when it should be reopened
+description: The seventeen choices that constrain how Omniflow is built, why each was made, what it costs, and when it should be reopened
 ---
 
 This page records the choices that constrain later work: what was decided, why,
@@ -33,7 +33,7 @@ there was a reason. Read the decision before changing the area it covers.
 | 0016 | [Traffic history is an observation](#traffic-history-is-an-observation) | Hourly node counters kept for reporting, never acted on |
 | 0017 | [Smart subscription](#smart-subscription) | Omniflow rewrites the subscription a client gets; Remnawave keeps owning it |
 
-All sixteen are **accepted**. A decision that is replaced is marked
+All seventeen are **accepted**. A decision that is replaced is marked
 *superseded* and kept, with the reasoning that turned out wrong: that is the
 part worth keeping.
 
@@ -355,7 +355,7 @@ and names the areas that changed (`support`, `orders`, `subscriptions`,
 `wallet`; for operators `support`, `finance`, `errors`, `customers`, each only
 with its read permission). The browser then re-reads through the routes it
 already uses. A stream carries no records. Sending stays an ordinary request.
-Streams last a minute (five at most for customers) and reconnect through the
+Streams last ten minutes at most (five for customers) and reconnect through the
 session middleware, handing back `Last-Event-ID` so nothing is missed.
 
 **Why not WebSocket.** The traffic is one-way; everything a client says already

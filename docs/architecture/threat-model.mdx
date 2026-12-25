@@ -27,15 +27,15 @@ system-wide picture.
 | Credential stuffing / brute force against operator sign-in | Enumeration-resistant errors, a decoy hash for unknown accounts, doubling lockout, and per-account/per-IP rate limits — [Security](/operations/security#sign-in-protection) | None known |
 | Stolen or replayed session cookie | 256-bit tokens stored only as a SHA-256 digest, dual idle/absolute expiry, rotation, and step-up re-authentication on four destructive customer actions — [Security](/operations/security#sessions) | Expired `admin_sessions`/`customer_sessions`/`customer_magic_links`/`customer_security_events` rows are never purged by any job today — a storage/hygiene gap, not an access one, since expired sessions cannot authenticate regardless of row presence |
 | Cross-site request forgery | Per-session HMAC token required on every unsafe method, checked server-side rather than relying on cookie policy alone — [Security](/operations/security#csrf-and-cookies) | None known |
-| Two-factor not enforced | TOTP (RFC 6238) with recovery codes, required to disable | Two-factor is voluntary per account in this build; enforcement is an operational check on `/admin/operators`, not something the API can require — [Security](/operations/security#two-factor-authentication) |
-| A stolen `APP_OPERATOR_TOKEN` | Startup requires it; write-only credential design elsewhere in the API | The token itself carries no roles and no CSRF, and its mutations are audited only as `operator-token`, not as a person — treat it like root and rotate on any suspected exposure — [Security](/operations/security#the-three-credential-surfaces) |
+| Two-factor not enforced | TOTP (RFC 6238) with recovery codes, required to disable | Two-factor is voluntary until you switch on **Require an authenticator app** in the Sessions and security section of [Installation settings](/operations/installation-settings); from then on every panel route except sign-in and an operator's own security answers `403 second_factor_required` until they add an authenticator or a passkey — [Security](/operations/security#two-factor-authentication) |
+| A stolen `APP_OPERATOR_TOKEN` | Integrations can use named API tokens instead: stored as a hash, limited to a list of permissions, audited as `api-token:<name>`, and revocable one by one | The shared token itself carries no roles and no CSRF, and its mutations are audited only as `operator-token`, not as a person — treat it like root and rotate on any suspected exposure — [Security](/operations/security#the-three-credential-surfaces) |
 
 ## Telegram
 
 | Risk | Mitigation | Residual risk |
 | --- | --- | --- |
 | Forged login-widget payload | Verified against the bot token with a one-minute freshness bound, since the hash itself never expires | None known |
-| Replayed Mini App session | `initData` verified under its own key derivation per request | None known |
+| Replayed Mini App session | `initData` verified under its own key derivation and refused once it is more than an hour old | A copied payload stays usable within that hour |
 | Forged webhook delivery | Secret-token-validated webhook mode; long polling is the explicit fallback | None known |
 | Callback replay on a payment or destructive action | The `Once` replay guard (below) claims a single-use token per callback | None known |
 
@@ -45,7 +45,7 @@ system-wide picture.
 | --- | --- | --- |
 | Forged provider webhook | Per-provider signature verification — for example CryptoBot's `crypto-pay-api-signature`, hex-decoded and compared constant-time against `HMAC-SHA256(SHA256(apiToken), body)` — [Payment providers](/integrations/payments) | An adapter without signature support is documented per-provider rather than assumed |
 | Retried/duplicated webhook delivery | Every payment mutation carries an idempotency key; a burst of concurrent redeliveries credits exactly once, proven under concurrent load in `internal/integrationtest/load_test.go` | None known |
-| Oversized or malformed webhook body | 1 MiB body cap (`413 payload_too_large`), rejected with a body digest and no signature-validity leak on malformed input | None known |
+| Oversized or malformed webhook body | 64 KiB body cap for payment and Remnawave webhooks (`413 payload_too_large`), 1 MiB for Telegram updates, rejected with a body digest and no signature-validity leak on malformed input | None known |
 | A leaked stored webhook payload | Authorization and signature headers are never stored; the raw body is retained for reconciliation but never returned to operators through the API, and event rows are deleted 30 days after intake — [Payment providers](/integrations/payments#webhook-intake) | None known |
 
 ## Admin RBAC
@@ -54,8 +54,8 @@ system-wide picture.
 | --- | --- | --- |
 | A customer credential reaching an operator route | Three API prefixes never share middleware — `/v1/panel`, `/v1/admin`, `/v1/account` — asserted by a test, not just convention — [Security](/operations/security#the-three-credential-surfaces) | None known |
 | A hidden route or frontend state being the only permission check | Authorization lives in `internal/rbac`, compiled in, enforced identically at the Next.js server boundary and the Go API — [AGENTS.md](https://github.com/kewldan/omniflow/blob/main/AGENTS.md) | None known |
-| Privilege escalation via role self-grant | Only an owner may create an operator or change role grants | A compromised owner session remains the ceiling — no control is designed to survive that, by definition |
-| Undetected misuse | Every authentication, authorization, and configuration action is append-only audited in the same transaction as the state change, including permission denials | The `/v1/admin` bearer-token surface audits its mutations under one shared actor, `operator-token`, and records no reads — see Identity above |
+| Privilege escalation via role self-grant | Only an owner may create an operator or change role grants; a custom role cannot include those two permissions | A compromised owner session remains the ceiling — no control is designed to survive that, by definition |
+| Undetected misuse | Every authentication, authorization, and configuration action is append-only audited in the same transaction as the state change, including permission denials | On `/v1/admin` the shared token audits its mutations under one actor, `operator-token`, and records no reads. Named tokens are audited by name and every request they make is logged — see Identity above |
 
 ## SSRF
 
@@ -74,6 +74,9 @@ system-wide picture.
 | Unbounded spend | Per-operator, per-role, per-feature, and installation-wide usage ceilings — [AI governance](/operations/ai-governance#usage-limits) | An installation with no limits configured has no ceiling; that is a deliberate default, not an oversight |
 
 ## MCP
+
+These controls guard connections from Omniflow to external MCP servers. No process opens such a connection in
+this build, so today they protect a path nobody can reach yet.
 
 | Risk | Mitigation | Residual risk |
 | --- | --- | --- |

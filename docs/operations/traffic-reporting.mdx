@@ -90,8 +90,6 @@ which application that user's subscription was fetched (`GET /api/users/{id}/sub
 — the way to tell whether a link is being used somewhere it should not be. Both are read on each
 request and stored nowhere.
 
-There is no history of node usage over time on this screen, by the same rule: a node's figures are
-Remnawave's, and keeping them in Omniflow would be the start of a second traffic ledger.
 
 ## Usage monitoring
 
@@ -141,7 +139,8 @@ default; without it the route answers 404 and the page says the service does not
 
 ## Permissions
 
-Both routes need `customers.read`. The half that matters names customers and
+The traffic report, its export, devices, and subscription requests need
+`customers.read`. The half that matters names customers and
 their consumption; the node figures are the less sensitive half and travel with
 it.
 
