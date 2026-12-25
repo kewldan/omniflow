@@ -104,7 +104,9 @@ func (service *Service) observePayment(provider, operation, classification strin
 // intent that fails to reconcile does not stop the rest; what is reported is a
 // failure to list the batch, or a refund that could not reach the ledger.
 func (service *Service) ReconcilePass(ctx context.Context) error {
-	rows, err := dbgen.New(service.pool).ListPaymentIntentsForReconciliation(ctx, 100)
+	rows, err := dbgen.New(service.pool).ListPaymentIntentsForReconciliation(ctx, dbgen.ListPaymentIntentsForReconciliationParams{
+		Providers: service.pollable(), PageSize: 100,
+	})
 	if err != nil {
 		return errors.Join(err, service.reviveRefunds(ctx))
 	}
@@ -115,6 +117,18 @@ func (service *Service) ReconcilePass(ctx context.Context) error {
 		_, _ = service.Reconcile(ctx, uuidString(row.ID))
 	}
 	return service.reviveRefunds(ctx)
+}
+
+// pollable names the configured providers whose payments can be asked for, so
+// a lost webhook is made up for whichever of them took the money.
+func (service *Service) pollable() []string {
+	names := make([]string, 0, len(service.providers))
+	for name, provider := range service.providers {
+		if provider.Capabilities().Polling {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 type CreateIntentInput struct {

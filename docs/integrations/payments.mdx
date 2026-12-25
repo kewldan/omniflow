@@ -403,10 +403,9 @@ and applies the answer through the same idempotent settlement, so it can run bes
 without double-crediting.
 
 - **Automatically.** The worker's `payment_reconcile` pass runs every minute and polls up to 100
-  intents that are `pending` or `processing`, belong to `cryptobot` or `yookassa`, have a provider
-  reference, and have not been updated for a minute. A charge that succeeded while its order is still
-  `pending` is picked up too. Every other provider is outside this pass: a lost webhook there is
-  recovered by the customer or an operator, as below.
+  intents that are `pending` or `processing`, are under 30 days old, belong to a provider that can be
+  polled, have a provider reference, and have not been updated for a minute. A charge that succeeded
+  while its order is still `pending` is picked up too.
 - **By the customer.** `POST /v1/account/orders/{orderID}/refresh`, and the Telegram order screen on
   open. It acts only while the order is still awaiting payment and silently does nothing for an
   adapter that cannot be polled.
@@ -414,14 +413,8 @@ without double-crediting.
 
 `/admin/finance` → **Stuck payments** lists intents in flight with no change for over two hours.
 
-<Warning>
-  The **Re-poll provider** button on `/admin/finance` writes an audit event (`panel.payment.reconciled`)
-  and nothing else — the panel holds no payment service and never re-polls the provider. The same is
-  true of the panel's **Issue a refund** form, which records `panel.refund.issued` without creating a refund,
-  moving the ledger, or changing the order state. The working paths are
-  `POST /v1/admin/payments/{paymentID}/reconcile` and `POST /v1/admin/payments/{paymentID}/refunds`
-  on the operator-token surface.
-</Warning>
+The **Re-poll provider** button on `/admin/finance` does the same through
+`POST /v1/panel/finance/payments/{paymentIntentID}/reconcile`.
 
 ## Refunds, by provider
 
@@ -469,16 +462,14 @@ For the rest, record the refund yourself as a wallet adjustment or a subscriptio
 
 ## Verifying a provider is really working
 
-There is no reliable in-panel connection test. `POST /v1/panel/settings/providers/{provider}/test`
-does run a real, read-only probe — `getMe` for CryptoBot, one listed payment for YooKassa, `getMe`
-for Stars, nothing for `manual` — with its own 20-second deadline, and the probe cannot create a
-payment. But the outcome it tries to store (`passed`, `failed`, `unsupported`) is outside the values
-the column accepts (`unknown`, `healthy`, `failing`), so the write fails and the request answers
-`500 operation_failed` whether or not the credentials worked. The probe result is in the API server
-log; the panel's webhook column likewise always reads `unknown`, because nothing records webhook
-health.
+**Test connection** in the provider's settings (`POST /v1/panel/settings/providers/{provider}/test`)
+runs a real, read-only probe — `getMe` for CryptoBot, one listed payment for YooKassa, `getMe` for
+Stars, nothing for `manual` — with its own 20-second deadline, and cannot create a payment. It stores
+`healthy`, `failing` with a reason, or `unknown` when the adapter has no way to tell. It proves the
+credentials, not that notifications arrive: the panel's webhook column always reads `unknown`,
+because nothing records webhook health.
 
-What to do instead:
+To check the whole path:
 
 1. Put a plan version on sale at the smallest price you can and buy it yourself, on testnet where
    the provider has one.

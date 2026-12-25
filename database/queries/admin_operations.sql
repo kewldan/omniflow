@@ -162,9 +162,13 @@ SELECT
   count(*) FILTER (
     WHERE e.status = 'active' AND e.ends_at BETWEEN now() AND now() + sqlc.arg(lookback)::interval
   )::bigint AS renewals_due,
-  COALESCE(sum((s.observed_state->>'usedTrafficBytes')::bigint), 0)::bigint AS observed_traffic_bytes
-FROM entitlements e
-LEFT JOIN subscriptions s ON s.id = e.subscription_id;
+  -- Once per subscription: every renewal leaves another entitlement behind it.
+  COALESCE((
+    SELECT sum((s.observed_state->>'usedTrafficBytes')::bigint) FROM subscriptions s
+    WHERE EXISTS (SELECT 1 FROM entitlements live
+      WHERE live.subscription_id = s.id AND live.status IN ('active', 'limited'))
+  ), 0)::bigint AS observed_traffic_bytes
+FROM entitlements e;
 
 -- name: DashboardPaymentHealth :one
 SELECT
@@ -202,18 +206,31 @@ ORDER BY balances.currency;
 -- Deliberately three separate figures rather than one "revenue": money taken
 -- through a provider, wallet credit spent, and money returned are different
 -- questions, and adding them together answers none of them.
-SELECT
-  o.currency,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor,
-  COALESCE(sum(o.wallet_minor), 0)::bigint AS wallet_minor,
-  COALESCE(sum(o.refunded_minor), 0)::bigint AS refunded_minor,
-  count(*)::bigint AS order_count
-FROM orders o
-WHERE o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
-  AND o.updated_at >= now() - sqlc.arg(lookback)::interval - sqlc.arg(shift)::interval
-  AND o.updated_at < now() - sqlc.arg(shift)::interval
-GROUP BY o.currency
-ORDER BY o.currency;
+--
+-- `paid_minor` on an order includes its wallet part, so the wallet part comes
+-- off. A sale belongs to the moment it was paid and a refund to the moment it
+-- was issued: neither moves when the order is touched again.
+SELECT moved.currency,
+  COALESCE(sum(moved.paid_minor), 0)::bigint AS paid_minor,
+  COALESCE(sum(moved.wallet_minor), 0)::bigint AS wallet_minor,
+  COALESCE(sum(moved.refunded_minor), 0)::bigint AS refunded_minor,
+  COALESCE(sum(moved.orders), 0)::bigint AS order_count
+FROM (
+  SELECT o.currency, o.paid_minor - o.wallet_minor AS paid_minor, o.wallet_minor,
+    0::bigint AS refunded_minor, 1 AS orders
+  FROM orders o
+  WHERE o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
+    AND o.paid_at >= now() - sqlc.arg(lookback)::interval - sqlc.arg(shift)::interval
+    AND o.paid_at < now() - sqlc.arg(shift)::interval
+  UNION ALL
+  SELECT r.currency, 0, 0, r.amount_minor, 0
+  FROM refunds r
+  WHERE r.status = 'succeeded'
+    AND r.created_at >= now() - sqlc.arg(lookback)::interval - sqlc.arg(shift)::interval
+    AND r.created_at < now() - sqlc.arg(shift)::interval
+) moved
+GROUP BY moved.currency
+ORDER BY moved.currency;
 
 -- name: DashboardSupportTotals :one
 SELECT
@@ -226,7 +243,8 @@ FROM support_tickets;
 -- name: DashboardJobHealth :one
 SELECT
   count(*) FILTER (WHERE status IN ('pending', 'retrying'))::bigint AS queued,
-  count(*) FILTER (WHERE status = 'failed')::bigint AS failed,
+  -- The same rule as the `failing` filter of SearchFulfillmentOperations.
+  count(*) FILTER (WHERE status = 'failed' OR (status = 'retrying' AND attempt_count >= 3))::bigint AS failed,
   count(*) FILTER (
     WHERE status IN ('pending', 'retrying') AND next_attempt_at < now() - sqlc.arg(late_after)::interval
   )::bigint AS overdue
@@ -285,12 +303,12 @@ ORDER BY b.bucket;
 -- buckets are absent; the caller fills them with zero.
 SELECT
   o.currency,
-  LEAST(floor(extract(epoch FROM now() - o.updated_at) / 86400)::int, sqlc.arg(days)::int - 1)::int AS bucket,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor
+  LEAST(floor(extract(epoch FROM now() - o.paid_at) / 86400)::int, sqlc.arg(days)::int - 1)::int AS bucket,
+  COALESCE(sum(o.paid_minor - o.wallet_minor), 0)::bigint AS paid_minor
 FROM orders o
 WHERE o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
-  AND o.updated_at >= now() - make_interval(days => sqlc.arg(days)::int)
-  AND o.updated_at < now()
+  AND o.paid_at >= now() - make_interval(days => sqlc.arg(days)::int)
+  AND o.paid_at < now()
 GROUP BY 1, 2
 ORDER BY 1, 2;
 
@@ -428,16 +446,17 @@ ORDER BY created_at DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: CustomerSpendByCurrency :many
--- What a customer has spent, per currency: every settled order's payment less
--- what was refunded from it. Draft, pending, cancelled and expired orders
+-- What a customer has spent, per currency: what providers took for every
+-- settled order, less what was refunded from it. An order's wallet part is
+-- left out, because the top-up that funded it is already here. Draft, pending, cancelled and expired orders
 -- moved no money and are left out.
 SELECT o.currency,
-       COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint AS spent_minor,
+       COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint AS spent_minor,
        count(*)::bigint AS order_count
 FROM orders o
 WHERE o.user_id = $1
   AND o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
-  AND o.paid_minor > 0
+  AND o.paid_minor > o.wallet_minor
 GROUP BY o.currency
 ORDER BY o.currency;
 
@@ -585,7 +604,11 @@ WHERE (
     sqlc.narg(cursor_created_at)::timestamptz IS NULL
     OR (f.created_at, f.id) < (sqlc.narg(cursor_created_at)::timestamptz, sqlc.narg(cursor_id)::uuid)
   )
-  AND (sqlc.narg(status)::text IS NULL OR f.status = sqlc.narg(status))
+  -- `failing` is the dead-letter view: what gave up, and what has been refused
+  -- three times and is still trying. A push Remnawave keeps refusing is retried
+  -- for ever, so `failed` alone would never show it.
+  AND (sqlc.narg(status)::text IS NULL OR f.status = sqlc.narg(status)
+    OR (sqlc.narg(status) = 'failing' AND (f.status = 'failed' OR (f.status = 'retrying' AND f.attempt_count >= 3))))
   AND (sqlc.narg(operation)::text IS NULL OR f.operation = sqlc.narg(operation))
   AND (sqlc.narg(entitlement_id)::uuid IS NULL OR f.entitlement_id = sqlc.narg(entitlement_id))
 ORDER BY f.created_at DESC, f.id DESC

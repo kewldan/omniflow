@@ -12,12 +12,13 @@ import { Switch } from "@omniflow/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@omniflow/ui/tabs";
 import { toast } from "@omniflow/ui/toast";
 import { Plus } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import useSWR from "swr";
 
 import { Timestamp } from "@/components/intl/timestamp";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
+import { localized } from "@/lib/localized";
 import { useOperatorAction } from "@/lib/operations";
 import { useSession } from "@/lib/session";
 
@@ -96,6 +97,7 @@ function toISO(local: string): string | null {
  */
 export function NewsEditorCard() {
   const translate = useTranslations("admin.news");
+  const locale = useLocale();
   const { can } = useSession();
   const editable = can("marketing.write");
   const { data, error, isLoading, mutate } = useSWR<{ items: NewsPost[] }, ApiError>(
@@ -132,13 +134,18 @@ export function NewsEditorCard() {
           >
             <div className="flex min-w-0 flex-col gap-1">
               <span className="truncate font-medium">
-                {post.titleRu || post.titleEn || post.slug}
+                {localized(locale, post.titleEn, post.titleRu, post.slug)}
               </span>
               <span className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
                 <Badge variant="outline">{translate(`status.${post.status}`)}</Badge>
                 <span className="flex items-center gap-1">
                   <CategoryDot color={categoryOf(post.category)?.color} />
-                  {categoryOf(post.category)?.nameRu ?? post.category}
+                  {localized(
+                    locale,
+                    categoryOf(post.category)?.nameEn,
+                    categoryOf(post.category)?.nameRu,
+                    post.category,
+                  )}
                 </span>
                 {post.featured ? <Badge variant="solid">{translate("featured")}</Badge> : null}
                 {post.scheduledFor && post.status === "scheduled" ? (

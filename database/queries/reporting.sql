@@ -20,7 +20,7 @@ SELECT
   count(*)::bigint AS order_count,
   COALESCE(sum(o.subtotal_minor), 0)::bigint AS subtotal_minor,
   COALESCE(sum(o.discount_minor), 0)::bigint AS discount_minor,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor,
+  COALESCE(sum(o.paid_minor - o.wallet_minor), 0)::bigint AS paid_minor,
   COALESCE(sum(o.wallet_minor), 0)::bigint AS wallet_minor
 FROM orders o
 WHERE o.paid_at >= sqlc.arg(since) AND o.paid_at < sqlc.arg(until)
@@ -61,7 +61,7 @@ SELECT
   (date_trunc('day', o.paid_at AT TIME ZONE sqlc.arg(timezone)::text))::date AS day,
   o.currency,
   count(*)::bigint AS order_count,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor,
+  COALESCE(sum(o.paid_minor - o.wallet_minor), 0)::bigint AS paid_minor,
   COALESCE(sum(o.wallet_minor), 0)::bigint AS wallet_minor
 FROM orders o
 WHERE o.paid_at >= sqlc.arg(since) AND o.paid_at < sqlc.arg(until)
@@ -135,7 +135,7 @@ FROM (
   SELECT payments.user_id, bool_or(payments.moment < sqlc.arg(since)::timestamptz) AS paid_before
   FROM (
     SELECT o.user_id, o.paid_at AS moment FROM orders o
-    WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+    WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
       AND (sqlc.narg(currency)::text IS NULL OR o.currency = sqlc.narg(currency)::text)
     UNION ALL
     SELECT lp.user_id, lp.paid_at AS moment FROM legacy_payments lp

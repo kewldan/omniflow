@@ -106,7 +106,7 @@ Customers top up from **Wallet → Top up** in the bot or from `/account/wallet`
 preset or type an amount, choose a provider, and pay. A top-up is credited exactly once, for exactly
 what the provider settled — an over- or underpayment is credited as received and flagged to you.
 
-Top-up limits are environment variables, read at start-up:
+Top-up limits are edited in `/admin/settings/commerce`. These variables fill them in the first time:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -117,10 +117,10 @@ Top-up limits are environment variables, read at start-up:
 | `APP_WALLET_TOPUP_WINDOW_LIMIT_MINOR` | `10000000` | Most that may be credited in the window; `0` disables it |
 | `APP_WALLET_TOPUP_WINDOW_HOURS` | `24` | Length of the rolling window |
 
-<Warning>
-  The **Wallet top-up** card in `/admin/settings/commerce` saves the same fields, but the limits
-  actually enforced come from the variables above. Change the environment and restart.
-</Warning>
+<Note>
+  The **Wallet top-up** card in `/admin/settings/commerce` governs: orders are checked against the saved
+  values, and a change applies within seconds, without a restart.
+</Note>
 
 A customer who is short of money can **save the purchase** instead of paying the difference through
 a provider. The saved cart buys itself, at the current price, once a top-up covers it; a price that

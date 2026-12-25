@@ -916,6 +916,16 @@ func (q *Queries) FailBackup(ctx context.Context, arg FailBackupParams) (Backup,
 	return i, err
 }
 
+const failInterruptedBackups = `-- name: FailInterruptedBackups :exec
+UPDATE backups SET status = 'failed', error_code = 'interrupted', completed_at = now()
+WHERE status = 'running' AND started_at < now() - make_interval(secs => $1::float8)
+`
+
+func (q *Queries) FailInterruptedBackups(ctx context.Context, olderThanSeconds float64) error {
+	_, err := q.db.Exec(ctx, failInterruptedBackups, olderThanSeconds)
+	return err
+}
+
 const failOperatorTopic = `-- name: FailOperatorTopic :one
 UPDATE operator_topics
 SET topic_id = NULL, status = 'failed', last_error_code = $1, updated_at = now()

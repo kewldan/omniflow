@@ -207,7 +207,8 @@ type Section = (typeof SECTIONS)[number];
 /** The states an operator can move a campaign into, and from where. */
 const TRANSITIONS: Record<string, string[]> = {
   draft: ["scheduled", "cancelled"],
-  scheduled: ["paused", "cancelled"],
+  scheduled: ["cancelled"],
+  running: ["paused"],
   paused: ["scheduled", "cancelled"],
 };
 
@@ -252,7 +253,11 @@ function CampaignCard({ editable }: { editable: boolean }) {
 
   const campaigns = data?.items ?? [];
   const availableSegments = segments?.items ?? [];
-  const availableTemplates = templates?.items ?? [];
+  // The bot sends campaigns under the marketing policy only, so a service
+  // template cannot go out on Telegram; the API refuses the pair.
+  const availableTemplates = (templates?.items ?? []).filter(
+    (template) => form.channel !== "telegram" || template.class === "marketing",
+  );
   const chosen = availableSegments.find((segment) => segment.id === form.segmentId);
 
   async function create() {
@@ -319,7 +324,7 @@ function CampaignCard({ editable }: { editable: boolean }) {
               <div className="flex flex-col gap-1">
                 <Label htmlFor={`${nameId}-channel`}>{translate("campaigns.channel")}</Label>
                 <Select
-                  onValueChange={(channel) => setForm({ ...form, channel })}
+                  onValueChange={(channel) => setForm({ ...form, channel, templateId: "" })}
                   value={form.channel}
                 >
                   <SelectTrigger id={`${nameId}-channel`}>

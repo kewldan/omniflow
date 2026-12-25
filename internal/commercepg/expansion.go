@@ -160,7 +160,11 @@ func (store *Store) resolveSubscription(ctx context.Context, queries *dbgen.Quer
 			value := int(plan.MaxConcurrentPerCustomer.Int32)
 			planMax = &value
 		}
-		if err = store.options.Subscriptions.AllowAdditional(int(counts.TotalCount), int(counts.PlanCount), planMax); err != nil {
+		policy, _, policyErr := store.policies(ctx, queries)
+		if policyErr != nil {
+			return pgtype.UUID{}, policyErr
+		}
+		if err = policy.AllowAdditional(int(counts.TotalCount), int(counts.PlanCount), planMax); err != nil {
 			return pgtype.UUID{}, err
 		}
 	}
@@ -273,11 +277,15 @@ func (store *Store) CreateTopUpOrder(ctx context.Context, input TopUpInput) (dbg
 	if err = store.assertOperational(ctx, queries); err != nil {
 		return dbgen.Order{}, err
 	}
-	credited, err := queries.SumRecentTopups(ctx, dbgen.SumRecentTopupsParams{UserID: userID, Currency: input.Currency, WindowSeconds: store.options.TopUp.Window.Seconds()})
+	_, limits, err := store.policies(ctx, queries)
 	if err != nil {
 		return dbgen.Order{}, err
 	}
-	if reason, validateErr := store.options.TopUp.Validate(input.AmountMinor, credited); validateErr != nil {
+	credited, err := queries.SumRecentTopups(ctx, dbgen.SumRecentTopupsParams{UserID: userID, Currency: input.Currency, WindowSeconds: limits.Window.Seconds()})
+	if err != nil {
+		return dbgen.Order{}, err
+	}
+	if reason, validateErr := limits.Validate(input.AmountMinor, credited); validateErr != nil {
 		return dbgen.Order{}, fmt.Errorf("%w: %s", validateErr, reason)
 	}
 	expiresAt := store.paymentDeadline(input.ExpiresAt, input.Provider)
@@ -385,7 +393,7 @@ func (store *Store) TopUpAllowance(ctx context.Context, customerID, currency str
 	if err != nil {
 		return 0, err
 	}
-	return dbgen.New(store.pool).SumRecentTopups(ctx, dbgen.SumRecentTopupsParams{UserID: userID, Currency: currency, WindowSeconds: store.options.TopUp.Window.Seconds()})
+	return dbgen.New(store.pool).SumRecentTopups(ctx, dbgen.SumRecentTopupsParams{UserID: userID, Currency: currency, WindowSeconds: store.TopUpLimits().Window.Seconds()})
 }
 
 // ---------------------------------------------------------------------------

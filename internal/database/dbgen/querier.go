@@ -538,8 +538,9 @@ type Querier interface {
 	// A customer who re-issued their own link has just seen the result; the
 	// panel's echo of it is not news to them.
 	CustomerRotatedLinkRecently(ctx context.Context, userID pgtype.UUID) (bool, error)
-	// What a customer has spent, per currency: every settled order's payment less
-	// what was refunded from it. Draft, pending, cancelled and expired orders
+	// What a customer has spent, per currency: what providers took for every
+	// settled order, less what was refunded from it. An order's wallet part is
+	// left out, because the top-up that funded it is already here. Draft, pending, cancelled and expired orders
 	// moved no money and are left out.
 	CustomerSpendByCurrency(ctx context.Context, userID pgtype.UUID) ([]CustomerSpendByCurrencyRow, error)
 	CustomerStatus(ctx context.Context, userID pgtype.UUID) (string, error)
@@ -589,6 +590,10 @@ type Querier interface {
 	// Deliberately three separate figures rather than one "revenue": money taken
 	// through a provider, wallet credit spent, and money returned are different
 	// questions, and adding them together answers none of them.
+	//
+	// `paid_minor` on an order includes its wallet part, so the wallet part comes
+	// off. A sale belongs to the moment it was paid and a refund to the moment it
+	// was issued: neither moves when the order is touched again.
 	DashboardRevenue(ctx context.Context, arg DashboardRevenueParams) ([]DashboardRevenueRow, error)
 	DashboardSubscriptionTotals(ctx context.Context, lookback pgtype.Interval) (DashboardSubscriptionTotalsRow, error)
 	DashboardSupportTotals(ctx context.Context, staleAfter pgtype.Interval) (DashboardSupportTotalsRow, error)
@@ -798,6 +803,7 @@ type Querier interface {
 	// instead of submitting the purchase a second time. An absent one leaves the
 	// stored reference alone.
 	FailGoodsDelivery(ctx context.Context, arg FailGoodsDeliveryParams) (GoodsDelivery, error)
+	FailInterruptedBackups(ctx context.Context, olderThanSeconds float64) error
 	FailOperatorTopic(ctx context.Context, arg FailOperatorTopicParams) (OperatorTopic, error)
 	// A chargeback on the payment a method was bound from retires that method:
 	// the payer's bank disputed it, and charging it again without them would be
@@ -1241,7 +1247,7 @@ type Querier interface {
 	//
 	// Monthly recurring revenue normalises the price actually charged — net of
 	// discount, wallet included, because the wallet balance was money once — to a
-	// thirty-day month by the plan version's length. An imported period has no
+	// thirty-day month by the period the order bought. An imported period has no
 	// price here, so its figure is the list price for the same version and
 	// currency, and the kind keeps it apart as an estimate.
 	InsertSubscriptionSnapshot(ctx context.Context, arg InsertSubscriptionSnapshotParams) (int64, error)
@@ -1713,7 +1719,7 @@ type Querier interface {
 	// purpose: it is a charge that was recorded without being settled, and polling
 	// it again routes it through settlement. The order predicate is what keeps a
 	// legitimately settled intent out of the batch once its order has moved on.
-	ListPaymentIntentsForReconciliation(ctx context.Context, limit int32) ([]PaymentIntent, error)
+	ListPaymentIntentsForReconciliation(ctx context.Context, arg ListPaymentIntentsForReconciliationParams) ([]PaymentIntent, error)
 	// Customer-facing payment buttons: how each provider method is presented and
 	// to whom. See payment_method_settings in the migrations.
 	ListPaymentMethodSettings(ctx context.Context) ([]PaymentMethodSetting, error)

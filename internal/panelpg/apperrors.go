@@ -76,7 +76,7 @@ func (service *Service) ResolveAllAppErrors(ctx context.Context, actor Actor) (i
 func appErrorFrom(row dbgen.AppError) AppError {
 	return AppError{
 		ID: uuidString(row.ID), Process: row.Process, Message: row.Message, Source: row.Source,
-		Fingerprint: row.Fingerprint[:12], Occurrences: row.Occurrences,
+		Fingerprint: row.Fingerprint[:min(12, len(row.Fingerprint))], Occurrences: row.Occurrences,
 		FirstSeenAt: row.FirstSeenAt.Time, LastSeenAt: row.LastSeenAt.Time,
 		ResolvedAt: timePointer(row.ResolvedAt),
 	}

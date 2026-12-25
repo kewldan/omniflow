@@ -33,6 +33,8 @@ WITH revoked_identities AS (
 ), cleared_devices AS (
   -- Which devices the customer connected with is theirs, not evidence to keep.
   DELETE FROM device_sightings WHERE device_sightings.user_id = sqlc.arg(target_user_id)
+), cleared_device_names AS (
+  DELETE FROM device_aliases WHERE device_aliases.user_id = sqlc.arg(target_user_id)
 ), cleared_username AS (
   DELETE FROM telegram_usernames WHERE telegram_usernames.user_id = sqlc.arg(target_user_id)
 ), cleared_gift_addresses AS (
@@ -603,7 +605,8 @@ LIMIT 1;
 -- it again routes it through settlement. The order predicate is what keeps a
 -- legitimately settled intent out of the batch once its order has moved on.
 SELECT pi.* FROM payment_intents pi
-WHERE pi.provider IN ('cryptobot','yookassa')
+WHERE pi.provider = ANY(sqlc.arg(providers)::text[])
+  AND pi.created_at > now() - interval '30 days'
   AND pi.provider_reference IS NOT NULL AND pi.updated_at < now() - interval '1 minute'
   AND (
     pi.status IN ('pending','processing')
@@ -612,7 +615,7 @@ WHERE pi.provider IN ('cryptobot','yookassa')
     ))
   )
 ORDER BY pi.updated_at
-LIMIT $1;
+LIMIT sqlc.arg(page_size);
 
 -- name: UpdatePaymentIntentStatus :one
 UPDATE payment_intents
@@ -1048,7 +1051,7 @@ SELECT v.id, pr.currency
 FROM plans p
 JOIN plan_versions v ON v.plan_id = p.id
 JOIN plan_prices pr ON pr.plan_version_id = v.id
-WHERE p.kind = 'trial' AND p.archived_at IS NULL
+WHERE p.kind = 'trial' AND p.archived_at IS NULL AND v.retired_at IS NULL
 ORDER BY p.visible DESC, v.version DESC, pr.currency
 LIMIT 1;
 

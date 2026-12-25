@@ -174,6 +174,19 @@ func (recorder *statusRecorder) Write(payload []byte) (int, error) {
 	return recorder.ResponseWriter.Write(payload)
 }
 
+// Flush passes a stream's flush through. Without it the live updates and the
+// CSV exports see a writer that cannot stream.
+func (recorder *statusRecorder) Flush() {
+	if flusher, ok := recorder.ResponseWriter.(http.Flusher); ok {
+		recorder.written = true
+		flusher.Flush()
+	}
+}
+
+// Unwrap lets http.ResponseController reach the connection, which is how a
+// stream lifts its write deadline.
+func (recorder *statusRecorder) Unwrap() http.ResponseWriter { return recorder.ResponseWriter }
+
 func writeJSON(writer http.ResponseWriter, status int, value any) {
 	if writer.Header().Get("Content-Type") == "" {
 		writer.Header().Set("Content-Type", "application/json")

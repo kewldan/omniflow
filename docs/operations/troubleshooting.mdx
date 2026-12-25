@@ -36,7 +36,7 @@ provisioning rather than payment.
 4. `GET /v1/admin/fulfillment/drifts` shows entitlements whose remote state does not match.
 
 To re-drive a stalled run, `POST /v1/admin/jobs/{jobID}/retry`, or from the panel
-`/admin/system` → **Failed jobs**, which lists the operations that failed for good. The underlying fulfillment operation carries its own idempotency
+`/admin/system` → **Failed jobs**, which lists the operations that failed for good and those refused at least three times. The underlying fulfillment operation carries its own idempotency
 key, so a retry cannot double-apply something that already succeeded.
 
 The payment is never at risk here. Settlement and the durable job commit in one

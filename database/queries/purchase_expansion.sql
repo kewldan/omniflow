@@ -461,6 +461,10 @@ SELECT * FROM backups WHERE status = 'completed' AND retain_until <= now() ORDER
 -- name: MarkBackupPruned :one
 UPDATE backups SET status = 'pruned' WHERE id = $1 RETURNING *;
 
+-- name: FailInterruptedBackups :exec
+UPDATE backups SET status = 'failed', error_code = 'interrupted', completed_at = now()
+WHERE status = 'running' AND started_at < now() - make_interval(secs => sqlc.arg(older_than_seconds)::float8);
+
 -- name: CountRunningBackups :one
 SELECT count(*)::integer AS running_count FROM backups WHERE status = 'running';
 

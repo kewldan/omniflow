@@ -508,7 +508,7 @@ twice.
 
 Two overlapping surfaces exist, and the difference between them matters.
 
-**/admin → System → Failed jobs** works on `fulfillment_operations` rows and loads with `status=failed`.
+**/admin → System → Failed jobs** works on `fulfillment_operations` rows and loads with `status=failing`.
 Each row shows the creation time, the operation, the attempt count, the classified error code, and
 the correlation ID. With `system.write` an operator gets **Retry** and **Cancel**; the history view
 lists each attempt with its status, correlation ID, and error code. Neither action requires a reason,
@@ -516,13 +516,12 @@ unlike the subscription operations above, and both write an audit event
 (`panel.fulfillment.retried`, `panel.fulfillment.cancelled`).
 
 <Note>
-  **`failed` is narrower than "gave up".** The only thing that writes `status = 'failed'` is a
-  permanent failure — an operation whose desired state could not be decoded, or whose subscription
-  could not be established. A run that simply
-  exhausted its twelve attempts is left in `retrying` with its last error code. Query
-  `GET /v1/panel/system/jobs?status=retrying` to see those, and
-  `?entitlementId=` to see everything for one entitlement. Both Retry and Cancel accept a `retrying`
-  operation, so the actions work either way; it is only the default filter that will not show it.
+  **`failing` covers two states.** `status = 'failed'` is written only by a permanent failure — an
+  operation whose desired state could not be decoded, or whose subscription could not be
+  established. A push Remnawave keeps refusing stays `retrying` with its last error code, however
+  often it has been tried. The `failing` filter shows both: everything `failed`, and everything
+  `retrying` after at least three attempts. The dashboard's failed-jobs figure counts the same rows.
+  `?entitlementId=` shows everything for one entitlement.
 </Note>
 
 | Endpoint | Permission | Effect |

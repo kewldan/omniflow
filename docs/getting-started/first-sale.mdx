@@ -341,7 +341,7 @@ answers which question.
 | --- | --- |
 | Did the money arrive? | `/admin/finance` → Orders, filtered by state. The order detail shows the six amounts, every payment intent with its ordered event timeline, and every refund |
 | Did the provider callback arrive and verify? | `/admin/system` → Webhooks: received-at, provider, a signature badge, and a status. The raw body is never returned |
-| Is provisioning done? | `/admin/system` → Failed jobs lists only failed fulfillment operations. An empty tab is the good outcome |
+| Is provisioning done? | `/admin/system` → Failed jobs lists fulfillment operations that failed or keep being refused. An empty tab is the good outcome |
 | What did the customer get? | `/admin/customers/<id>` → Subscriptions: the slot, the Remnawave username, the plan code, the entitlement status, the expiry, and the traffic allowance |
 | What does the customer see? | The bot's subscription screen, or `/account` — status, expiry, remaining days, traffic, devices, and the connection instructions |
 

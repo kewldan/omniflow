@@ -1274,13 +1274,14 @@ func (handlers *AdminHandlers) testProviderConnection(writer http.ResponseWriter
 	ctx, cancel := context.WithTimeout(request.Context(), 20*time.Second)
 	defer cancel()
 
-	status, errorCode := "passed", ""
+	status, errorCode := "healthy", ""
 	switch err := payments.Probe(ctx, adapter); {
 	case err == nil:
 	case errors.Is(err, payments.ErrUnsupported):
-		status = "unsupported"
+		// The adapter cannot tell; that is not a failure, and nothing was learnt.
+		status, errorCode = "unknown", "unsupported"
 	default:
-		status, errorCode = "failed", probeErrorCode(err)
+		status, errorCode = "failing", probeErrorCode(err)
 		handlers.logger.WarnContext(
 			request.Context(), "provider connection test failed",
 			slog.String("provider", name), slog.String("error", err.Error()),

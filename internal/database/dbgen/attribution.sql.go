@@ -17,7 +17,7 @@ SELECT COALESCE(NULLIF(a.utm_source, ''), a.click_source, 'direct') AS channel,
        count(*) AS orders,
        count(*) FILTER (WHERE a.click_id IS NOT NULL) AS attributed_clicks,
        o.currency,
-       sum(o.paid_minor)::bigint AS paid_minor,
+       sum(o.paid_minor - o.wallet_minor)::bigint AS paid_minor,
        sum(o.refunded_minor)::bigint AS refunded_minor
 FROM orders o
 JOIN order_attributions a ON a.order_id = o.id
@@ -74,7 +74,7 @@ func (q *Queries) AttributionSummary(ctx context.Context, arg AttributionSummary
 const conversionsInPeriod = `-- name: ConversionsInPeriod :many
 
 
-SELECT o.id AS order_id, o.operation, o.currency, o.paid_minor, o.refunded_minor,
+SELECT o.id AS order_id, o.operation, o.currency, (o.paid_minor - o.wallet_minor)::bigint AS paid_minor, o.refunded_minor,
        o.state, o.paid_at,
        COALESCE(a.click_id, '') AS click_id,
        COALESCE(a.click_source, '') AS click_source,

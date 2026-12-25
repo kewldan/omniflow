@@ -95,10 +95,10 @@ result is cut to 128 characters; an unset template keeps the default.
 - **Retries.** A notification that fails verification, or names a payment this installation never
   opened, is answered `400`. One that failed for a transient reason is answered `503`, so providers
   that redeliver only on server errors try again.
-- **A lost notification.** The automatic reconciliation pass covers only CryptoBot and YooKassa. For
-  a provider below that supports polling, the payment is re-read when the customer opens or refreshes
-  the order, or when an operator calls `POST /v1/admin/payments/{paymentID}/reconcile`. A provider
-  without polling settles only by its notification.
+- **A lost notification.** The automatic reconciliation pass re-reads open payments of every provider
+  that supports polling, once a minute. The payment is also re-read when the customer opens or
+  refreshes the order, or when an operator asks for it. A provider without polling settles only by
+  its notification.
 - **Refunds.** None of these acquirers exposes a refund call Omniflow can use safely except
   CloudPayments. Refund the others in the provider's cabinet.
 - **Refunds reported by the provider.** Heleket, Cashera, Overpay, ParityPay, HOT Pay, CisPay,

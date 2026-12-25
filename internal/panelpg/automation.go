@@ -88,8 +88,8 @@ func (service *Service) CustomerPaymentsReport(
 		return nil, ErrValidaton
 	}
 	rows, err := service.pool.Query(ctx, `WITH payments AS (
-			SELECT o.user_id, o.currency, o.paid_minor AS amount, o.paid_at AS at, false AS legacy
-			FROM orders o WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+			SELECT o.user_id, o.currency, o.paid_minor - o.wallet_minor AS amount, o.paid_at AS at, false AS legacy
+			FROM orders o WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
 			UNION ALL
 			SELECT lp.user_id, lp.currency, lp.amount_minor, lp.paid_at, true FROM legacy_payments lp
 		), scoped AS (

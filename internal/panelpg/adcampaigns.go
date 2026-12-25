@@ -47,7 +47,7 @@ func (service *Service) AdCampaigns(ctx context.Context) ([]AdCampaign, error) {
 		(SELECT count(DISTINCT o.user_id) FROM customer_campaign_attributions a JOIN orders o ON o.user_id = a.user_id
 			WHERE a.campaign_id = c.id AND o.state IN ('paid','fulfilled','partially_refunded')
 			  AND o.operation IN ('purchase','extension','renewal','upgrade','downgrade') AND o.paid_minor > 0),
-		(SELECT COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint FROM customer_campaign_attributions a JOIN orders o ON o.user_id = a.user_id
+		(SELECT COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint FROM customer_campaign_attributions a JOIN orders o ON o.user_id = a.user_id
 			WHERE a.campaign_id = c.id AND o.currency = c.currency AND o.state IN ('paid','fulfilled','partially_refunded','refunded'))
 		FROM ad_campaigns c LEFT JOIN plans p ON p.id = c.bonus_plan_id ORDER BY c.created_at DESC`)
 	if err != nil {

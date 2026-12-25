@@ -53,20 +53,8 @@ retained.
 | AI outputs | Per-feature, operator-configured | Yes, per feature's own setting |
 | Telegram profile photos (`telegram_avatars`) | Until anonymisation; refreshed daily | Deleted by anonymisation |
 | Audit events | Kept for the life of the installation | No — append-only by design, not a retention gap |
-| Operator sessions, customer sessions, magic links | Documented as 30 days | **No** |
-| Customer security events | Documented as 180 days | **No** |
-
-<Warning>
-  **Operator sessions, customer sessions, magic links, and customer security
-  events are not swept by the retention worker.** The windows above are the
-  documented design; nothing calls the purge routine that would enforce them,
-  so these tables grow without bound today. This does not create an access
-  risk — an expired session cannot authenticate regardless of whether its row
-  still exists, because validation is by deadline, not by row presence — but
-  it is a real storage and hygiene gap, stated here rather than implied to be
-  handled. See [Security](/operations/security#sessions) for the underlying
-  detail.
-</Warning>
+| Operator sessions, customer sessions, magic links | 30 days after they end | Yes — hourly retention sweep |
+| Customer security events | 180 days | Yes — hourly retention sweep |
 
 Retention only runs on the `worker` process. An installation running only
 `api` and `bot` accumulates all of the above with no cleanup at all — see

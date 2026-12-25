@@ -281,11 +281,8 @@ and resolved drift records. It never touches financial, audit, consent, identity
 history, which is kept for the life of the installation. Retention runs only in the `worker`
 process; an installation without one accumulates everything.
 
-<Note>
-  Customer sessions, sign-in links, and customer security events have documented windows (30 and 180
-  days) that no job enforces today. Expired sessions still cannot be used, but the rows remain. See
-  [Privacy](/operations/privacy).
-</Note>
+Dead customer and operator sessions and used sign-in links go after 30 days, and the customer's own
+security log after 180. See [Privacy](/operations/privacy).
 
 ## Related
 

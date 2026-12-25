@@ -800,6 +800,7 @@ var securityTitles = map[string]phrase{
 	"admin.oidc.auto_provisioned":      {"🙋 Operator created by single sign-on", "🙋 Оператор создан через единый вход"},
 	"admin.passkey.registered":         {"🔑 Passkey added", "🔑 Добавлен ключ доступа"},
 	"admin.passkey.revoked":            {"🔑 Passkey removed", "🔑 Удалён ключ доступа"},
+	"admin.passkey.cloned":             {"🚨 Passkey clone suspected", "🚨 Подозрение на копию ключа доступа"},
 	"admin.passkey.clone_detected":     {"🚨 Passkey clone suspected", "🚨 Подозрение на копию ключа доступа"},
 	"customer_deletion_requested":      {"🗑 A customer asked to delete their data", "🗑 Клиент попросил удалить данные"},
 	"admin.passkey.sign_count_rewound": {"🚨 Passkey counter went back", "🚨 Счётчик ключа доступа откатился"},

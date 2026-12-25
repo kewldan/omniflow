@@ -88,7 +88,7 @@ SELECT d.device_handle, d.status, d.review_reason, s.user_id,
   u.status AS user_status, u.created_at AS registered_at, s.first_seen_at, s.last_seen_at,
   EXISTS (SELECT 1 FROM trial_claims c WHERE c.user_id = s.user_id) AS trial_claimed,
   EXISTS (SELECT 1 FROM orders o
-    WHERE o.user_id = s.user_id AND o.paid_minor > o.refunded_minor) AS paid,
+    WHERE o.user_id = s.user_id AND o.paid_minor - o.wallet_minor > o.refunded_minor) AS paid,
   EXISTS (SELECT 1 FROM blocklist_matches m
     WHERE m.user_id = s.user_id AND m.status <> 'allowed') AS blocklisted,
   EXISTS (SELECT 1 FROM refunds r

@@ -377,17 +377,9 @@ one holding it.
 Ending another operator's session is not possible by guessing its identifier:
 revocation verifies ownership by listing the caller's own sessions first.
 
-<Warning>
-  **Expired session rows are never purged.** Both services carry a purge routine
-  and documented retention windows — 30 days for sessions and magic links, 180
-  days for customer security events — but nothing calls either one. The
-  retention worker sweeps bot sessions and checkouts, webhook events, support
-  attachments, outbox events, telemetry events, and drift records, and does not touch
-  `admin_sessions`, `customer_sessions`, `customer_magic_links`, or
-  `customer_security_events`. Those tables grow without bound. Expired sessions
-  do not authenticate — validation is by deadline, not by row presence — so this
-  is a storage and hygiene problem rather than an access one.
-</Warning>
+The worker's hourly retention pass deletes dead rows: operator and customer sessions and sign-in
+links 30 days after they end, customer security events after 180 days. An expired session stops
+working at its deadline, whether or not its row is still there.
 
 ## CSRF and cookies
 

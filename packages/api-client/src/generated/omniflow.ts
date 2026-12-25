@@ -22154,7 +22154,7 @@ export const getSearchPanelFulfillmentUrl = (params?: SearchPanelFulfillmentPara
 };
 
 /**
- * Requires system.read. Filtering on the failed status is the dead-letter view. The error code is a classification, never a provider message.
+ * Requires system.read. Filtering on the failing status is the dead-letter view: operations that gave up and those refused at least three times. The error code is a classification, never a provider message.
  */
 export const searchPanelFulfillment = async (
   params?: SearchPanelFulfillmentParams,

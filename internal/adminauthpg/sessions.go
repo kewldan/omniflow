@@ -162,13 +162,6 @@ func (service *Service) LogoutAll(
 	return revoked, err
 }
 
-// PurgeExpiredSessions removes sessions that ended before the cutoff. It is
-// driven by the worker; expiry itself is enforced on every request, so this
-// only reclaims storage.
-func (service *Service) PurgeExpiredSessions(ctx context.Context, retention time.Duration) (int64, error) {
-	return dbgen.New(service.pool).PurgeExpiredAdminSessions(ctx, timestamp(service.now().Add(-retention)))
-}
-
 // ---------------------------------------------------------------------------
 // Keyset cursors
 // ---------------------------------------------------------------------------

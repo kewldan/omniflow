@@ -20,7 +20,7 @@ import { SupportReport } from "./support-report";
 import { TicketConversation } from "./ticket-conversation";
 import type { SupportQueue, SupportTicket } from "./types";
 
-const STATUSES = ["", "open", "pending", "resolved", "closed"] as const;
+const STATUSES = ["all", "open", "pending", "resolved", "closed"] as const;
 
 /**
  * The support desk.
@@ -67,7 +67,7 @@ function Queue({ active }: { active: boolean }) {
   const query = toQuery({
     pageSize: 50,
     queueId: filters.queueId,
-    status: filters.status || "open",
+    status: filters.status === "all" ? "" : filters.status || "open",
   });
   const {
     data,
@@ -131,12 +131,12 @@ function Queue({ active }: { active: boolean }) {
       <div className="flex flex-wrap items-center gap-2">
         {STATUSES.map((status) => (
           <Button
-            key={status || "all"}
+            key={status}
             onClick={() => setFilter("status", status)}
             size="sm"
-            variant={(filters.status || "open") === (status || "open") ? "default" : "outline"}
+            variant={(filters.status || "open") === status ? "default" : "outline"}
           >
-            {translate(`status.${status || "all"}`)}
+            {translate(`status.${status}`)}
           </Button>
         ))}
         <Button className="ml-auto" onClick={reset} size="sm" variant="ghost">

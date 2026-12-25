@@ -8,7 +8,10 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/omniflow/omniflow/internal/customerauth"
+	"github.com/omniflow/omniflow/internal/customerauthpg"
 	"github.com/omniflow/omniflow/internal/database/dbgen"
 )
 
@@ -81,6 +84,10 @@ type Result struct {
 	OutboxEvents     int64
 	TelemetryEvents  int64
 	ResolvedDrifts   int64
+	CustomerSessions int64
+	MagicLinks       int64
+	SecurityEvents   int64
+	AdminSessions    int64
 }
 
 // Sweep runs one cleanup pass. Every step is independent: one failure is logged
@@ -118,10 +125,25 @@ func (worker *Worker) Sweep(ctx context.Context) Result {
 		{"entitlement_drifts", func() (int64, error) {
 			return queries.DeleteResolvedDrifts(ctx, worker.config.Drift.Seconds())
 		}},
+		{"customer_sessions", func() (int64, error) {
+			return queries.DeleteExpiredCustomerSessions(ctx, window(customerauthpg.SessionRetention))
+		}},
+		{"customer_magic_links", func() (int64, error) {
+			return queries.DeleteExpiredCustomerMagicLinks(ctx, window(customerauth.MagicLinkRetention))
+		}},
+		{"customer_security_events", func() (int64, error) {
+			return queries.DeleteExpiredCustomerSecurityEvents(ctx, window(customerauthpg.SecurityEventRetention))
+		}},
+		{"admin_sessions", func() (int64, error) {
+			return queries.PurgeExpiredAdminSessions(ctx, pgtype.Timestamptz{
+				Time: time.Now().Add(-customerauthpg.SessionRetention), Valid: true,
+			})
+		}},
 	}
 	targets := []*int64{
 		&result.BotSessions, &result.ShopReviews, &result.CheckoutSessions, &result.WebhookEvents, &result.Attachments,
 		&result.OutboxEvents, &result.TelemetryEvents, &result.ResolvedDrifts,
+		&result.CustomerSessions, &result.MagicLinks, &result.SecurityEvents, &result.AdminSessions,
 	}
 	for index, step := range steps {
 		removed, err := step.run()
@@ -135,4 +157,9 @@ func (worker *Worker) Sweep(ctx context.Context) Result {
 		}
 	}
 	return result
+}
+
+// window is a retention length as PostgreSQL takes it.
+func window(length time.Duration) pgtype.Interval {
+	return pgtype.Interval{Microseconds: length.Microseconds(), Valid: true}
 }

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"sort"
 	"strconv"
 	"strings"
@@ -180,7 +181,10 @@ func (sender *SMTP) Send(ctx context.Context, message Message) error {
 	}
 	if sender.username != "" {
 		if err = client.Auth(smtp.PlainAuth("", sender.username, sender.password, sender.host)); err != nil {
-			return fmt.Errorf("SMTP authentication failed: %w", classifySMTP(err))
+			// A refused login is about this installation's credentials, not the
+			// message: it is never permanent, or every letter queued while a
+			// password is wrong would be dropped instead of waiting for the fix.
+			return errors.New("SMTP authentication failed" + smtpCode(err))
 		}
 	}
 	if err = client.Mail(sender.fromAddr); err != nil {
@@ -205,6 +209,15 @@ func (sender *SMTP) Send(ctx context.Context, message Message) error {
 // ErrPermanent marks a refusal the server will repeat: retrying it only adds
 // to the sender's bounce rate.
 var ErrPermanent = errors.New("permanent delivery failure")
+
+// smtpCode is the three-digit reply code in a form fit for a log line, or "".
+func smtpCode(err error) string {
+	var reply *textproto.Error
+	if errors.As(err, &reply) {
+		return fmt.Sprintf(" (SMTP %d)", reply.Code)
+	}
+	return ""
+}
 
 // classifySMTP strips the server's text, which can echo the recipient, and
 // keeps only whether the code was permanent (5xx).

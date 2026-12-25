@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/omniflow/omniflow/internal/commerce"
+	"github.com/omniflow/omniflow/internal/commercepg"
 )
 
 // OrderSummary is the customer-facing projection of an order and everything
@@ -245,6 +246,9 @@ func (store *Store) CancelOrder(ctx context.Context, customerID, orderID, reason
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM bot_checkout_sessions WHERE order_id = $1::uuid`, orderID); err != nil {
+		return err
+	}
+	if _, err = commercepg.ReleaseUnpaidOffers(ctx, tx, customerID); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

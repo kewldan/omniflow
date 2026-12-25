@@ -239,7 +239,7 @@ SELECT c.id AS campaign_id, c.code, c.name,
   count(a.user_id)::bigint AS signups,
   count(a.user_id) FILTER (WHERE EXISTS (
     SELECT 1 FROM orders o
-    WHERE o.user_id = a.user_id AND o.paid_at >= a.attributed_at AND o.paid_minor > 0
+    WHERE o.user_id = a.user_id AND o.paid_at >= a.attributed_at AND o.paid_minor > o.wallet_minor
   ))::bigint AS payers
 FROM ad_campaigns c
 LEFT JOIN customer_campaign_attributions a ON a.campaign_id = c.id
@@ -292,9 +292,9 @@ func (q *Queries) CampaignAcquisitionOutcomes(ctx context.Context, arg CampaignA
 
 const campaignAcquisitionRevenue = `-- name: CampaignAcquisitionRevenue :many
 SELECT a.campaign_id, o.currency,
-  COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint AS revenue_minor
+  COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint AS revenue_minor
 FROM customer_campaign_attributions a
-JOIN orders o ON o.user_id = a.user_id AND o.paid_at >= a.attributed_at AND o.paid_minor > 0
+JOIN orders o ON o.user_id = a.user_id AND o.paid_at >= a.attributed_at AND o.paid_minor > o.wallet_minor
 WHERE a.attributed_at >= $1::timestamptz AND a.attributed_at < $2::timestamptz
 GROUP BY a.campaign_id, o.currency
 `
@@ -621,7 +621,7 @@ SELECT
   CASE WHEN covering.kind IN ('paid', 'imported') THEN covering.currency ELSE '' END,
   count(*)::integer,
   COALESCE(sum(CASE
-    WHEN covering.kind = 'paid' THEN covering.net_minor * 2592000 / GREATEST(covering.duration_seconds, 86400)
+    WHEN covering.kind = 'paid' THEN covering.net_minor * 2592000 / GREATEST(covering.paid_seconds, 86400)
     WHEN covering.kind = 'imported' THEN covering.list_minor * 2592000 / GREATEST(covering.duration_seconds, 86400)
     ELSE 0
   END), 0)::bigint,
@@ -631,6 +631,7 @@ FROM (
     p.code AS plan_code,
     pv.billing_period,
     pv.duration_seconds,
+    COALESCE(o.period_seconds, pv.duration_seconds) AS paid_seconds,
     o.currency,
     (o.subtotal_minor - o.discount_minor) AS net_minor,
     COALESCE(pp.amount_minor, 0) AS list_minor,
@@ -672,7 +673,7 @@ type InsertSubscriptionSnapshotParams struct {
 //
 // Monthly recurring revenue normalises the price actually charged — net of
 // discount, wallet included, because the wallet balance was money once — to a
-// thirty-day month by the plan version's length. An imported period has no
+// thirty-day month by the period the order bought. An imported period has no
 // price here, so its figure is the list price for the same version and
 // currency, and the kind keeps it apart as an estimate.
 func (q *Queries) InsertSubscriptionSnapshot(ctx context.Context, arg InsertSubscriptionSnapshotParams) (int64, error) {
@@ -877,7 +878,7 @@ func (q *Queries) NodeTrafficDaily(ctx context.Context, arg NodeTrafficDailyPara
 const payerCohortRetention = `-- name: PayerCohortRetention :many
 WITH payments AS (
   SELECT o.user_id, o.paid_at AS moment FROM orders o
-  WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+  WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
   UNION ALL
   SELECT lp.user_id, lp.paid_at FROM legacy_payments lp
 ), firsts AS (
@@ -952,9 +953,9 @@ func (q *Queries) PayerCohortRetention(ctx context.Context, arg PayerCohortReten
 
 const payerCohortRevenue = `-- name: PayerCohortRevenue :many
 WITH payments AS (
-  SELECT o.user_id, o.paid_at AS moment, o.currency, (o.paid_minor - o.refunded_minor) AS amount_minor
+  SELECT o.user_id, o.paid_at AS moment, o.currency, (o.paid_minor - o.wallet_minor - o.refunded_minor) AS amount_minor
   FROM orders o
-  WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+  WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
   UNION ALL
   SELECT lp.user_id, lp.paid_at, lp.currency, lp.amount_minor FROM legacy_payments lp
 ), firsts AS (
@@ -1014,7 +1015,7 @@ func (q *Queries) PayerCohortRevenue(ctx context.Context, arg PayerCohortRevenue
 const payerCohortSizes = `-- name: PayerCohortSizes :many
 WITH payments AS (
   SELECT o.user_id, o.paid_at AS moment FROM orders o
-  WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+  WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
   UNION ALL
   SELECT lp.user_id, lp.paid_at FROM legacy_payments lp
 ), firsts AS (
@@ -1120,12 +1121,12 @@ SELECT pc.normalized_code AS code, pr.kind AS promotion_kind, o.currency,
   count(DISTINCT r.user_id)::bigint AS customers,
   count(DISTINCT r.user_id) FILTER (WHERE NOT EXISTS (
     SELECT 1 FROM orders earlier
-    WHERE earlier.user_id = r.user_id AND earlier.paid_at < o.paid_at AND earlier.paid_minor > 0
+    WHERE earlier.user_id = r.user_id AND earlier.paid_at < o.paid_at AND earlier.paid_minor > earlier.wallet_minor
   ) AND NOT EXISTS (
     SELECT 1 FROM legacy_payments lp WHERE lp.user_id = r.user_id AND lp.paid_at < o.paid_at
   ))::bigint AS new_customers,
   COALESCE(sum(r.discount_minor), 0)::bigint AS discount_minor,
-  COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint AS revenue_minor
+  COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint AS revenue_minor
 FROM promo_redemptions r
 JOIN promo_codes pc ON pc.id = r.promo_code_id
 JOIN promotions pr ON pr.id = r.promotion_id
@@ -1238,11 +1239,11 @@ func (q *Queries) RecordTicketRating(ctx context.Context, arg RecordTicketRating
 
 const revenueAndPayers = `-- name: RevenueAndPayers :many
 SELECT o.currency,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor,
+  COALESCE(sum(o.paid_minor - o.wallet_minor), 0)::bigint AS paid_minor,
   count(DISTINCT o.user_id)::bigint AS payers
 FROM orders o
 WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz
-  AND o.paid_minor > 0
+  AND o.paid_minor > o.wallet_minor
 GROUP BY o.currency
 ORDER BY o.currency
 `
@@ -1286,15 +1287,15 @@ SELECT lower(oa.utm_source)::text AS utm_source, o.currency,
   count(DISTINCT o.user_id)::bigint AS payers,
   count(DISTINCT o.user_id) FILTER (WHERE NOT EXISTS (
     SELECT 1 FROM orders earlier
-    WHERE earlier.user_id = o.user_id AND earlier.paid_at < o.paid_at AND earlier.paid_minor > 0
+    WHERE earlier.user_id = o.user_id AND earlier.paid_at < o.paid_at AND earlier.paid_minor > earlier.wallet_minor
   ) AND NOT EXISTS (
     SELECT 1 FROM legacy_payments lp WHERE lp.user_id = o.user_id AND lp.paid_at < o.paid_at
   ))::bigint AS new_payers,
-  COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint AS revenue_minor
+  COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint AS revenue_minor
 FROM orders o
 JOIN order_attributions oa ON oa.order_id = o.id
 WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz
-  AND o.paid_minor > 0
+  AND o.paid_minor > o.wallet_minor
   AND oa.utm_source IS NOT NULL AND oa.utm_source <> ''
 GROUP BY 1, o.currency
 ORDER BY revenue_minor DESC

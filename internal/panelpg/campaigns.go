@@ -344,6 +344,17 @@ func (service *Service) CreateCampaignOn(
 	if err != nil {
 		return Campaign{}, err
 	}
+	if channel == "telegram" {
+		// The bot delivers campaigns under the marketing policy only. A service
+		// template would be refused for every single recipient.
+		var class string
+		if err = service.pool.QueryRow(ctx, `SELECT class FROM message_templates WHERE id = $1`, template).Scan(&class); err != nil {
+			return Campaign{}, notFound(err)
+		}
+		if class != "marketing" {
+			return Campaign{}, ErrValidaton
+		}
+	}
 	segmentRow, err := service.queries().GetAudienceSegment(ctx, segmentUUID)
 	if err != nil {
 		return Campaign{}, notFound(err)

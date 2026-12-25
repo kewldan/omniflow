@@ -18,6 +18,7 @@ type fakeSMTP struct {
 	mu       sync.Mutex
 	messages []string
 	rcptCode string
+	authCode string
 }
 
 func newFakeSMTP(t *testing.T) *fakeSMTP {
@@ -56,6 +57,8 @@ func (server *fakeSMTP) serve(conn net.Conn) {
 			write("250 fake")
 		case strings.HasPrefix(command, "MAIL FROM"):
 			write("250 ok")
+		case strings.HasPrefix(command, "AUTH"):
+			write(server.authCode)
 		case strings.HasPrefix(command, "RCPT TO"):
 			server.mu.Lock()
 			code := server.rcptCode
@@ -151,6 +154,24 @@ func TestSMTPReportsPermanentRefusalWithoutTheAddress(t *testing.T) {
 	err := sender.Send(context.Background(), Test("client@example.com", "en"))
 	if !errors.Is(err, ErrPermanent) || strings.Contains(err.Error(), "client@example.com") {
 		t.Fatalf("error = %v, want a permanent failure that does not name the recipient", err)
+	}
+}
+
+// A wrong SMTP password says nothing about the letter: it must stay queued
+// until the password is put right.
+func TestARefusedSMTPLoginIsNotPermanent(t *testing.T) {
+	t.Parallel()
+	server := newFakeSMTP(t)
+	server.authCode = "535 5.7.8 bad credentials"
+	address := server.listener.Addr().(*net.TCPAddr)
+	sender, err := NewSMTP(Config{SMTPHost: "127.0.0.1", SMTPPort: address.Port, SMTPSecurity: SecurityNone,
+		SMTPUsername: "u", SMTPPassword: "p", From: "shop@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Test("client@example.com", "en"))
+	if err == nil || errors.Is(err, ErrPermanent) || !strings.Contains(err.Error(), "535") {
+		t.Fatalf("error = %v, want a temporary one naming the code", err)
 	}
 }
 

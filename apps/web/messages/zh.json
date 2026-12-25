@@ -542,7 +542,8 @@
         "financial": "财务",
         "support": "客服",
         "marketing": "营销",
-        "system": "系统"
+        "system": "系统",
+        "risk": "风险"
       },
       "outcomes": {
         "success": "成功",
@@ -599,7 +600,7 @@
           "lastPasskey": "这是最后一个通行密钥：请先开启密码登录。"
         },
         "passkeysOnly": "仅使用通行密钥登录",
-        "passkeysOnlyHint": "您的账户将关闭密码登录：即使密码正确也无法进入。如果通行密钥丢失，可在服务器上用命令恢复访问：docker exec omniflow-api /app admin password-login 邮箱 --for 1h。",
+        "passkeysOnlyHint": "您的账户将关闭密码登录：即使密码正确也无法进入。如果通行密钥丢失，可在服务器上用命令恢复访问：docker compose exec api /app admin password-login 邮箱 --for 1h。",
         "passkeysOnlyNeedsUse": "请先用通行密钥登录一次，以确认它可用。",
         "passwordOff": "已关闭密码登录",
         "passwordOn": "已重新开启密码登录"
@@ -2289,7 +2290,7 @@
         "minute": "分",
         "codes": "用户输入的代码（以逗号或空格分隔）",
         "plans": "折扣适用的套餐",
-        "plansHint": "未勾选任何套餐的折扣不适用于任何套餐。",
+        "plansHint": "未勾选任何套餐的折扣适用于所有套餐。",
         "conflict": "该促销代码或其中某个代码已存在。",
         "invalid": "未创建：请检查代码格式、数值和币种。",
         "create": "创建促销",
@@ -3137,7 +3138,7 @@
       "closeAll": "关闭所有待处理工单",
       "closeAllCancel": "取消",
       "closeAllPrompt": "输入 CLOSE 以确认",
-      "closeAllDescription": "所有待处理和等待中的工单都将被关闭。用户可通过回复重新打开自己的工单。",
+      "closeAllDescription": "所有待处理和等待中的工单都将被关闭。用户可重新打开自己的工单。",
       "closeAllDone": "所有待处理工单已关闭",
       "mergeSearch": "主题或工单 ID",
       "mergeNoMatch": "该客户没有匹配的工单。",
@@ -7142,7 +7143,7 @@
       },
       "status": {
         "open": "进行中",
-        "pending": "等待我们回复",
+        "pending": "已回复",
         "resolved": "已解决",
         "closed": "已关闭",
         "merged": "已合并"
@@ -7397,7 +7398,8 @@
           "connection": "连接",
           "device": "设备",
           "access": "访问",
-          "reminder": "提醒"
+          "reminder": "提醒",
+          "server": "服务器故障"
         },
         "why": {
           "quiet_hours": "已暂缓——处于您的免打扰时段",
@@ -7415,7 +7417,9 @@
           "unreachable": "未送达——无法通过 Telegram 联系到您",
           "account_inactive": "未发送——您的账户未激活",
           "delivery_blocked": "未送达——发给您的 Telegram 消息被屏蔽",
-          "classification_failed": "未发送——我方出现问题，您无需任何操作"
+          "classification_failed": "未发送——我方出现问题，您无需任何操作",
+          "kind_disabled": "未发送——上方已关闭此类通知",
+          "no_marketing_consent": "未发送——您未同意接收优惠信息"
         },
         "showAll": "显示全部（{count}）"
       },

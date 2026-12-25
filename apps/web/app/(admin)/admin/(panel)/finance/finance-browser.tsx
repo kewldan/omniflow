@@ -55,6 +55,12 @@ const OPERATIONS = [
   "addon",
   "gift",
   "goods",
+  "renewal",
+  "code",
+  "traffic_reset",
+  "traffic_change",
+  "device_reduction",
+  "squad_removal",
 ] as const;
 
 type StuckPayment = {

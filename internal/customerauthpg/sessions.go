@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/omniflow/omniflow/internal/customerauth"
 	"github.com/omniflow/omniflow/internal/database/dbgen"
 )
 
@@ -197,26 +196,6 @@ func (service *Service) RevokeSessionsForProvider(ctx context.Context, slug stri
 		return 0, err
 	}
 	return len(ids), nil
-}
-
-// PurgeExpired removes session, magic-link, and security-event rows that are
-// past their retention window. It is called by the existing cleanup job.
-func (service *Service) PurgeExpired(ctx context.Context) (sessions, links, events int64, err error) {
-	queries := dbgen.New(service.pool)
-	if sessions, err = queries.DeleteExpiredCustomerSessions(ctx, interval(SessionRetention)); err != nil {
-		return 0, 0, 0, err
-	}
-	if links, err = queries.DeleteExpiredCustomerMagicLinks(
-		ctx, interval(customerauth.MagicLinkRetention),
-	); err != nil {
-		return sessions, 0, 0, err
-	}
-	if events, err = queries.DeleteExpiredCustomerSecurityEvents(
-		ctx, interval(SecurityEventRetention),
-	); err != nil {
-		return sessions, links, 0, err
-	}
-	return sessions, links, events, nil
 }
 
 // addressString renders a stored address for display, or the empty string when

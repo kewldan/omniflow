@@ -21,6 +21,7 @@ export type AudienceSegment = {
 export type MessageTemplate = {
   id: string;
   code: string;
+  class: string;
   channel: string;
   kind: string;
   variables: string[] | null;

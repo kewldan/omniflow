@@ -1171,7 +1171,14 @@ func (app *App) handleAction(ctx context.Context, client *telegram.Bot, query *m
 			err = remnawavesync.ErrRotationDisabled
 		}
 		if err == nil {
-			err = app.remnawave.RevokeSubscription(ctx, userID)
+			err = app.rotateLinkedAccess(ctx, userID)
+		}
+		var cooldown *remnawavesync.RotationCooldownError
+		if errors.As(err, &cooldown) {
+			view = View{Text: text(locale, "subs.rotateCooldown", formatDuration(locale, time.Until(cooldown.RetryAt).Round(time.Minute))),
+				Keyboard: keyboard(row(callbackButton(text(locale, "action.back"), routeSubscription)))}
+			err = nil
+			break
 		}
 		view = app.loadView(ctx, query.From.ID, locale, routeSubscription)
 	default:

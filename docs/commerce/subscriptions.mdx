@@ -116,17 +116,12 @@ The subscription row is written when the order for it is created, before any mon
 
 **Money can still arrive for a detached order.** A manual transfer is often confirmed after its window, and a checkout left open in another tab can be paid after a cancel. Settlement then opens a fresh subscription in place of the one that was removed — under the same advisory lock and concurrency ceiling as a purchase — writes it onto the order, and builds the entitlement there, inside the settling transaction. It never falls back to another subscription the customer holds: a thirty-day second subscription confirmed late used to land on the primary one and overwrite months of remaining time. When the ceiling will not allow another subscription, the payment is classified `subscription_unavailable` and does not settle; an operator decides. For the same reason the fulfillment worker never adopts an entitlement onto a subscription other than its own and its order's: one whose subscription cannot be established fails permanently with `subscription_unresolved` instead of being provisioned onto the primary.
 
-<Warning>
-  `/admin` has a concurrent-subscription screen at
-  `PUT /v1/panel/settings/commerce/subscriptions` (`settings.write`), and it does
-  **not** govern enforcement. It writes `commerce_settings`, while the policy
-  actually checked at purchase comes from `APP_MULTI_SUBSCRIPTION_ENABLED` and
-  `APP_MAX_SUBSCRIPTIONS_PER_CUSTOMER`, read once at process start.
-
-  The stored row is read in exactly one place: it decides whether the customer
-  dashboard shows a subscription switcher. Changing the limit means changing the
-  environment and restarting the API, the bot, and the worker.
-</Warning>
+<Note>
+  The limit is edited in the panel: `/admin/settings/commerce` → concurrent subscriptions
+  (`PUT /v1/panel/settings/commerce/subscriptions`, `settings.write`). The two environment variables
+  only fill the setting in the first time it is read; after that the saved value is what every
+  purchase is checked against, and a change applies within seconds, without a restart.
+</Note>
 
 ## What changes for the customer
 

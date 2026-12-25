@@ -40,6 +40,8 @@ type Store struct {
 	// squads checks an order's squads against Remnawave before charging;
 	// nil skips the check.
 	squads *squadCheck
+	// shown is the limits as last read for display; see policy.go.
+	shown policyCache
 }
 
 // New builds the store. The pool and the fulfillment hook are required; see
@@ -58,14 +60,6 @@ func New(pool *pgxpool.Pool, enqueue EnqueueFulfillment, options Options) (*Stor
 	return store, nil
 }
 
-// SubscriptionPolicy reports the concurrency policy this store enforces.
-func (store *Store) SubscriptionPolicy() commerce.SubscriptionPolicy {
-	return store.options.Subscriptions
-}
-
-// TopUpLimits reports the wallet top-up policy this store enforces.
-func (store *Store) TopUpLimits() commerce.TopUpLimits { return store.options.TopUp }
-
 // MaintenancePass runs one commerce maintenance pass: expire orders whose
 // payment window elapsed, expire wallet credits, and sweep saved carts.
 //
@@ -74,6 +68,9 @@ func (store *Store) TopUpLimits() commerce.TopUpLimits { return store.options.To
 // ticker in every api replica, each one debiting wallets for the same carts.
 func (store *Store) MaintenancePass(ctx context.Context) error {
 	store.expirePendingOrders(ctx)
+	if _, err := ReleaseUnpaidOffers(ctx, store.pool, ""); err != nil {
+		store.options.Logger.Warn("personal offers of unpaid orders were not released", "error", err)
+	}
 	store.expireWalletCredits(ctx)
 	// A saved cart is charged as soon as any wallet credit covers it, not
 	// only when a top-up settles, so a referral reward or an operator
@@ -129,6 +126,9 @@ func (store *Store) CancelOrder(ctx context.Context, orderID, idempotencyKey, re
 		if _, err = store.releaseGhostSubscriptions(ctx, queries, order.UserID); err != nil {
 			return dbgen.Order{}, err
 		}
+	}
+	if _, err = ReleaseUnpaidOffers(ctx, tx, uuidString(order.UserID)); err != nil {
+		return dbgen.Order{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return dbgen.Order{}, err
@@ -884,6 +884,11 @@ func (store *Store) RecordProviderPayment(ctx context.Context, paymentIntentID, 
 	order, err = queries.UpdateOrderPayment(ctx, dbgen.UpdateOrderPaymentParams{OrderID: order.ID, State: string(updated.State), PaidMinor: updated.PaidMinor})
 	if err != nil {
 		return dbgen.Order{}, "", err
+	}
+	if domainOrder.State == commerce.OrderCancelled || domainOrder.State == commerce.OrderExpired {
+		if err = respendOffer(ctx, tx, order.ID); err != nil {
+			return dbgen.Order{}, "", err
+		}
 	}
 	if err = store.settlePaidOrder(ctx, tx, queries, order, "payment:"+providerEventID); err != nil {
 		return dbgen.Order{}, "", err

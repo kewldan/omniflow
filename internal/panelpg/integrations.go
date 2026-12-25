@@ -24,7 +24,7 @@ import (
 
 // WebhookTopics are the events an outgoing webhook can subscribe to: the
 // outbox topics the installation publishes.
-var WebhookTopics = []string{"order.paid", "wallet.credited", "addon.purchased"}
+var WebhookTopics = []string{"order.paid", "wallet.credited", "addon.purchased", "subscription.capacity_changed"}
 
 // APIToken is a named token for the /v1/admin surface, without its secret.
 type APIToken struct {

@@ -65,7 +65,8 @@ type LostReferral struct {
 }
 
 // LostReferrals is Bedolaga's referral diagnostics: pairs whose friend has a
-// settled subscription order but which never qualified.
+// subscription order a provider settled but which never qualified. A trial or
+// an order paid from the wallet qualifies nobody, so it is not a loss.
 func (service *Service) LostReferrals(ctx context.Context, limit int32) ([]LostReferral, error) {
 	rows, err := service.pool.Query(ctx, `SELECT a.referred_user_id::text, a.referrer_user_id::text, a.created_at,
 			first.paid_at,
@@ -79,6 +80,7 @@ func (service *Service) LostReferrals(ctx context.Context, limit int32) ([]LostR
 			WHERE o.user_id = a.referred_user_id
 			  AND o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
 			  AND o.operation IN ('purchase', 'extension', 'renewal', 'upgrade', 'downgrade')
+			  AND o.paid_minor > o.wallet_minor
 			ORDER BY o.created_at LIMIT 1
 		) first ON true
 		WHERE a.qualified_at IS NULL AND a.review_state <> 'rejected'

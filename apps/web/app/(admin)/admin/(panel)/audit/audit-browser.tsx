@@ -38,6 +38,7 @@ const CATEGORIES = [
   "support",
   "marketing",
   "system",
+  "risk",
 ] as const;
 
 const OUTCOMES = ["success", "failure", "denied"] as const;

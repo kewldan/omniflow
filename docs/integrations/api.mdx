@@ -185,7 +185,7 @@ A webhook posts installation events to another system. Create one on `/admin/sys
 (`POST /v1/panel/integrations/webhooks`, `system.write`) with a name, a public `https://`
 address — checked against the same egress policy as every outbound call, so private and
 loopback addresses are refused — and the events: `order.paid`, `wallet.credited`,
-`addon.purchased`. The signing secret starts with `whsec_`, is shown once, and is sealed at
+`addon.purchased`, `subscription.capacity_changed`. The signing secret starts with `whsec_`, is shown once, and is sealed at
 rest. The whole string, prefix included, is the HMAC key.
 
 Every fifteen seconds the worker turns new outbox events into deliveries, at most one per

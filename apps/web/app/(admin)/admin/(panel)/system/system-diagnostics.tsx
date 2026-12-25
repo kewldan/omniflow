@@ -102,7 +102,7 @@ function Jobs({ active }: { active: boolean }) {
   const { run, pending } = useOperatorAction();
 
   const { data, isLoading, mutate } = useSWR<Page<FulfillmentOperation>, ApiError>(
-    active ? "/v1/panel/system/jobs?status=failed" : null,
+    active ? "/v1/panel/system/jobs?status=failing" : null,
     fetcher,
   );
 

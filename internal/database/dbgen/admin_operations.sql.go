@@ -424,12 +424,12 @@ func (q *Queries) CreatePlanVersionFull(ctx context.Context, arg CreatePlanVersi
 
 const customerSpendByCurrency = `-- name: CustomerSpendByCurrency :many
 SELECT o.currency,
-       COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint AS spent_minor,
+       COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint AS spent_minor,
        count(*)::bigint AS order_count
 FROM orders o
 WHERE o.user_id = $1
   AND o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
-  AND o.paid_minor > 0
+  AND o.paid_minor > o.wallet_minor
 GROUP BY o.currency
 ORDER BY o.currency
 `
@@ -440,8 +440,9 @@ type CustomerSpendByCurrencyRow struct {
 	OrderCount int64  `json:"order_count"`
 }
 
-// What a customer has spent, per currency: every settled order's payment less
-// what was refunded from it. Draft, pending, cancelled and expired orders
+// What a customer has spent, per currency: what providers took for every
+// settled order, less what was refunded from it. An order's wallet part is
+// left out, because the top-up that funded it is already here. Draft, pending, cancelled and expired orders
 // moved no money and are left out.
 func (q *Queries) CustomerSpendByCurrency(ctx context.Context, userID pgtype.UUID) ([]CustomerSpendByCurrencyRow, error) {
 	rows, err := q.db.Query(ctx, customerSpendByCurrency, userID)
@@ -579,12 +580,12 @@ func (q *Queries) DashboardDailyActivity(ctx context.Context, days int32) ([]Das
 const dashboardDailyRevenue = `-- name: DashboardDailyRevenue :many
 SELECT
   o.currency,
-  LEAST(floor(extract(epoch FROM now() - o.updated_at) / 86400)::int, $1::int - 1)::int AS bucket,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor
+  LEAST(floor(extract(epoch FROM now() - o.paid_at) / 86400)::int, $1::int - 1)::int AS bucket,
+  COALESCE(sum(o.paid_minor - o.wallet_minor), 0)::bigint AS paid_minor
 FROM orders o
 WHERE o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
-  AND o.updated_at >= now() - make_interval(days => $1::int)
-  AND o.updated_at < now()
+  AND o.paid_at >= now() - make_interval(days => $1::int)
+  AND o.paid_at < now()
 GROUP BY 1, 2
 ORDER BY 1, 2
 `
@@ -641,7 +642,8 @@ func (q *Queries) DashboardDriftTotals(ctx context.Context) (DashboardDriftTotal
 const dashboardJobHealth = `-- name: DashboardJobHealth :one
 SELECT
   count(*) FILTER (WHERE status IN ('pending', 'retrying'))::bigint AS queued,
-  count(*) FILTER (WHERE status = 'failed')::bigint AS failed,
+  -- The same rule as the ` + "`" + `failing` + "`" + ` filter of SearchFulfillmentOperations.
+  count(*) FILTER (WHERE status = 'failed' OR (status = 'retrying' AND attempt_count >= 3))::bigint AS failed,
   count(*) FILTER (
     WHERE status IN ('pending', 'retrying') AND next_attempt_at < now() - $1::interval
   )::bigint AS overdue
@@ -772,18 +774,27 @@ func (q *Queries) DashboardProviderHealth(ctx context.Context) ([]DashboardProvi
 }
 
 const dashboardRevenue = `-- name: DashboardRevenue :many
-SELECT
-  o.currency,
-  COALESCE(sum(o.paid_minor), 0)::bigint AS paid_minor,
-  COALESCE(sum(o.wallet_minor), 0)::bigint AS wallet_minor,
-  COALESCE(sum(o.refunded_minor), 0)::bigint AS refunded_minor,
-  count(*)::bigint AS order_count
-FROM orders o
-WHERE o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
-  AND o.updated_at >= now() - $1::interval - $2::interval
-  AND o.updated_at < now() - $2::interval
-GROUP BY o.currency
-ORDER BY o.currency
+SELECT moved.currency,
+  COALESCE(sum(moved.paid_minor), 0)::bigint AS paid_minor,
+  COALESCE(sum(moved.wallet_minor), 0)::bigint AS wallet_minor,
+  COALESCE(sum(moved.refunded_minor), 0)::bigint AS refunded_minor,
+  COALESCE(sum(moved.orders), 0)::bigint AS order_count
+FROM (
+  SELECT o.currency, o.paid_minor - o.wallet_minor AS paid_minor, o.wallet_minor,
+    0::bigint AS refunded_minor, 1 AS orders
+  FROM orders o
+  WHERE o.state IN ('paid', 'fulfilled', 'partially_refunded', 'refunded')
+    AND o.paid_at >= now() - $1::interval - $2::interval
+    AND o.paid_at < now() - $2::interval
+  UNION ALL
+  SELECT r.currency, 0, 0, r.amount_minor, 0
+  FROM refunds r
+  WHERE r.status = 'succeeded'
+    AND r.created_at >= now() - $1::interval - $2::interval
+    AND r.created_at < now() - $2::interval
+) moved
+GROUP BY moved.currency
+ORDER BY moved.currency
 `
 
 type DashboardRevenueParams struct {
@@ -802,6 +813,10 @@ type DashboardRevenueRow struct {
 // Deliberately three separate figures rather than one "revenue": money taken
 // through a provider, wallet credit spent, and money returned are different
 // questions, and adding them together answers none of them.
+//
+// `paid_minor` on an order includes its wallet part, so the wallet part comes
+// off. A sale belongs to the moment it was paid and a refund to the moment it
+// was issued: neither moves when the order is touched again.
 func (q *Queries) DashboardRevenue(ctx context.Context, arg DashboardRevenueParams) ([]DashboardRevenueRow, error) {
 	rows, err := q.db.Query(ctx, dashboardRevenue, arg.Lookback, arg.Shift)
 	if err != nil {
@@ -836,9 +851,13 @@ SELECT
   count(*) FILTER (
     WHERE e.status = 'active' AND e.ends_at BETWEEN now() AND now() + $1::interval
   )::bigint AS renewals_due,
-  COALESCE(sum((s.observed_state->>'usedTrafficBytes')::bigint), 0)::bigint AS observed_traffic_bytes
+  -- Once per subscription: every renewal leaves another entitlement behind it.
+  COALESCE((
+    SELECT sum((s.observed_state->>'usedTrafficBytes')::bigint) FROM subscriptions s
+    WHERE EXISTS (SELECT 1 FROM entitlements live
+      WHERE live.subscription_id = s.id AND live.status IN ('active', 'limited'))
+  ), 0)::bigint AS observed_traffic_bytes
 FROM entitlements e
-LEFT JOIN subscriptions s ON s.id = e.subscription_id
 `
 
 type DashboardSubscriptionTotalsRow struct {
@@ -3247,7 +3266,11 @@ WHERE (
     $1::timestamptz IS NULL
     OR (f.created_at, f.id) < ($1::timestamptz, $2::uuid)
   )
-  AND ($3::text IS NULL OR f.status = $3)
+  -- ` + "`" + `failing` + "`" + ` is the dead-letter view: what gave up, and what has been refused
+  -- three times and is still trying. A push Remnawave keeps refusing is retried
+  -- for ever, so ` + "`" + `failed` + "`" + ` alone would never show it.
+  AND ($3::text IS NULL OR f.status = $3
+    OR ($3 = 'failing' AND (f.status = 'failed' OR (f.status = 'retrying' AND f.attempt_count >= 3))))
   AND ($4::text IS NULL OR f.operation = $4)
   AND ($5::uuid IS NULL OR f.entitlement_id = $5)
 ORDER BY f.created_at DESC, f.id DESC

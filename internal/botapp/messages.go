@@ -470,7 +470,7 @@ var catalog = map[string]phrase{
 	"renew.unsupported": {ru: "♻️ <b>Автопродление</b>\n\nНи один подключённый способ оплаты не поддерживает автосписание. Мы напомним о продлении заранее.",
 		en: "♻️ <b>Auto-renew</b>\n\nNo configured payment method supports recurring charges. We will remind you before expiry instead."},
 	"renew.on":      {ru: "♻️ <b>Автопродление включено</b>\n\nТариф: <b>%s</b>\nСпособ: <b>%s</b>\n\nОтключить можно в любой момент.", en: "♻️ <b>Auto-renew is on</b>\n\nPlan: <b>%s</b>\nMethod: <b>%s</b>\n\nYou can turn it off at any time."},
-	"renew.off":     {ru: "♻️ <b>Автопродление выключено</b>\n\nМы напомним о продлении за 7, 3 и 1 день до окончания.", en: "♻️ <b>Auto-renew is off</b>\n\nWe will remind you 7, 3, and 1 day before expiry."},
+	"renew.off":     {ru: "♻️ <b>Автопродление выключено</b>\n\nМы напомним о продлении заранее, до окончания подписки.", en: "♻️ <b>Auto-renew is off</b>\n\nWe will remind you ahead of expiry."},
 	"renew.enable":  {ru: "Включить автопродление", en: "Turn auto-renew on"},
 	"renew.disable": {ru: "Выключить автопродление", en: "Turn auto-renew off"},
 
@@ -662,7 +662,7 @@ var catalog = map[string]phrase{
 	"offer.lastDay":   {ru: "Последний день", en: "Last day"},
 	"offer.expired":   {ru: "Срок истёк", en: "Expired"},
 	"offer.code":      {ru: "Промокод: <code>%s</code>", en: "Promo code: <code>%s</code>"},
-	"offer.singleUse": {ru: "Предложение можно использовать один раз. Введите промокод при оформлении заказа.",
+	"offer.singleUse": {ru: "Предложение можно использовать один раз. Скидка применится сама при оформлении заказа.",
 		en: "The offer can be used once. Enter the promo code at checkout."},
 
 	// Connection instructions.
@@ -770,6 +770,7 @@ var catalog = map[string]phrase{
 		en: "🟢 <b>%s %s is back</b>\n\nIts servers are answering again. Thanks for bearing with us!",
 	},
 	"settings.marketing": {ru: "%s Рекламные сообщения", en: "%s Marketing messages"},
+	"settings.autoRenew": {ru: "♻️ Автопродление", en: "♻️ Auto-renew"},
 	"settings.quiet":     {ru: "🌙 Тихие часы: %s", en: "🌙 Quiet hours: %s"},
 	"settings.quietOff":  {ru: "выключены", en: "off"},
 	"settings.timezone":  {ru: "🌍 Часовой пояс: %s", en: "🌍 Time zone: %s"},

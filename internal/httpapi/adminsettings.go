@@ -468,6 +468,8 @@ func (handlers *AdminHandlers) telemetryPreview(writer http.ResponseWriter, requ
 		Enabled  bool   `json:"enabled"`
 		Endpoint string `json:"endpoint"`
 	}
+	// Telemetry is on until the section says otherwise, as for the sender.
+	configured.Enabled = true
 	_ = json.Unmarshal(section.Document, &configured)
 
 	preview, err := handlers.operations.TelemetryPreview(

@@ -43,8 +43,8 @@ type FulfillmentPage struct {
 
 // SearchFulfillment lists provisioning operations.
 //
-// Filtering on status "failed" is the dead-letter view: an operation that has
-// exhausted its retries sits there until an operator retries or cancels it.
+// Filtering on status "failing" is the dead-letter view: operations that gave up
+// and those refused at least three times that are still being retried.
 func (service *Service) SearchFulfillment(
 	ctx context.Context, filter FulfillmentFilter,
 ) (FulfillmentPage, error) {

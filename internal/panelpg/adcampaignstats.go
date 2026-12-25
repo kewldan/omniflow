@@ -99,7 +99,7 @@ func (service *Service) AdCampaignStats(ctx context.Context, campaignID string, 
 			GROUP BY 1
 		), revenue AS (
 			SELECT (COALESCE(o.paid_at, o.created_at) AT TIME ZONE 'UTC')::date AS day,
-				sum(o.paid_minor - o.refunded_minor) AS n
+				sum(o.paid_minor - o.wallet_minor - o.refunded_minor) AS n
 			FROM members m JOIN orders o ON o.user_id = m.user_id
 			WHERE o.currency = $3 AND o.state IN ('paid','fulfilled','partially_refunded','refunded')
 			GROUP BY 1

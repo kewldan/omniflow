@@ -49,6 +49,8 @@ WITH revoked_identities AS (
 ), cleared_devices AS (
   -- Which devices the customer connected with is theirs, not evidence to keep.
   DELETE FROM device_sightings WHERE device_sightings.user_id = $1
+), cleared_device_names AS (
+  DELETE FROM device_aliases WHERE device_aliases.user_id = $1
 ), cleared_username AS (
   DELETE FROM telegram_usernames WHERE telegram_usernames.user_id = $1
 ), cleared_gift_addresses AS (
@@ -1982,7 +1984,7 @@ SELECT v.id, pr.currency
 FROM plans p
 JOIN plan_versions v ON v.plan_id = p.id
 JOIN plan_prices pr ON pr.plan_version_id = v.id
-WHERE p.kind = 'trial' AND p.archived_at IS NULL
+WHERE p.kind = 'trial' AND p.archived_at IS NULL AND v.retired_at IS NULL
 ORDER BY p.visible DESC, v.version DESC, pr.currency
 LIMIT 1
 `
@@ -2963,7 +2965,8 @@ func (q *Queries) ListOpenEntitlementDrifts(ctx context.Context, limit int32) ([
 
 const listPaymentIntentsForReconciliation = `-- name: ListPaymentIntentsForReconciliation :many
 SELECT pi.id, pi.order_id, pi.provider, pi.status, pi.amount_minor, pi.currency, pi.provider_reference, pi.checkout_url, pi.idempotency_key, pi.capabilities, pi.receipt_metadata, pi.created_at, pi.updated_at, pi.save_method_consent_at, pi.method FROM payment_intents pi
-WHERE pi.provider IN ('cryptobot','yookassa')
+WHERE pi.provider = ANY($1::text[])
+  AND pi.created_at > now() - interval '30 days'
   AND pi.provider_reference IS NOT NULL AND pi.updated_at < now() - interval '1 minute'
   AND (
     pi.status IN ('pending','processing')
@@ -2972,8 +2975,13 @@ WHERE pi.provider IN ('cryptobot','yookassa')
     ))
   )
 ORDER BY pi.updated_at
-LIMIT $1
+LIMIT $2
 `
+
+type ListPaymentIntentsForReconciliationParams struct {
+	Providers []string `json:"providers"`
+	PageSize  int32    `json:"page_size"`
+}
 
 // Intents the provider may have settled without Omniflow hearing about it.
 //
@@ -2981,8 +2989,8 @@ LIMIT $1
 // purpose: it is a charge that was recorded without being settled, and polling
 // it again routes it through settlement. The order predicate is what keeps a
 // legitimately settled intent out of the batch once its order has moved on.
-func (q *Queries) ListPaymentIntentsForReconciliation(ctx context.Context, limit int32) ([]PaymentIntent, error) {
-	rows, err := q.db.Query(ctx, listPaymentIntentsForReconciliation, limit)
+func (q *Queries) ListPaymentIntentsForReconciliation(ctx context.Context, arg ListPaymentIntentsForReconciliationParams) ([]PaymentIntent, error) {
+	rows, err := q.db.Query(ctx, listPaymentIntentsForReconciliation, arg.Providers, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}

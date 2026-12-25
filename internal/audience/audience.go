@@ -276,7 +276,7 @@ func compileOne(
 			return "", "", nil, ErrInvalidValue
 		}
 		args = append(args, amount)
-		return fmt.Sprintf(`COALESCE((SELECT sum(o.paid_minor) FROM orders o
+		return fmt.Sprintf(`COALESCE((SELECT sum(o.paid_minor - o.wallet_minor) FROM orders o
 			WHERE o.user_id = u.id AND o.state IN ('paid', 'fulfilled')), 0)
 			+ COALESCE((SELECT sum(lp.amount_minor) FROM legacy_payments lp WHERE lp.user_id = u.id), 0) >= %s::bigint`, next()),
 			fmt.Sprintf("has spent at least %d (minor units)", amount), args, nil

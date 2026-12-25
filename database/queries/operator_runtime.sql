@@ -74,8 +74,8 @@ SELECT
   (SELECT count(*) FROM orders WHERE paid_at >= sqlc.arg(window_start) AND paid_at < sqlc.arg(window_end)
      AND operation = 'topup')::bigint AS topups,
   COALESCE((SELECT jsonb_object_agg(currency, total) FROM (
-     SELECT currency, sum(paid_minor)::bigint AS total FROM orders
-     WHERE paid_at >= sqlc.arg(window_start) AND paid_at < sqlc.arg(window_end) AND paid_minor > 0
+     SELECT currency, sum(paid_minor - wallet_minor)::bigint AS total FROM orders
+     WHERE paid_at >= sqlc.arg(window_start) AND paid_at < sqlc.arg(window_end) AND paid_minor > wallet_minor
      GROUP BY currency) revenue), '{}'::jsonb)::jsonb AS revenue,
   (SELECT count(*) FROM support_tickets st WHERE st.created_at >= sqlc.arg(window_start)::timestamptz AND st.created_at < sqlc.arg(window_end)::timestamptz)::bigint AS tickets_opened,
   (SELECT count(*) FROM support_tickets WHERE status IN ('open', 'pending'))::bigint AS tickets_waiting,

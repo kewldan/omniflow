@@ -96,6 +96,21 @@ export function TicketConversation({
     }
   }, [entries, ticketId]);
 
+  // Opening a conversation is reading it, including what arrives while it is
+  // open. Someone who can only look leaves the badge for whoever answers.
+  const unread = data?.ticket.id === ticketId ? data.ticket.unreadCount : 0;
+  const answers = can("support.write");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onChanged is new on every render, and only unread messages should send this
+  useEffect(() => {
+    if (!answers || unread === 0) {
+      return;
+    }
+    apiFetch(`/v1/panel/support/tickets/${ticketId}/read`, { method: "POST" })
+      .then(() => Promise.all([mutate(), onChanged()]))
+      // Not worth a toast: the badge clears on the next successful open.
+      .catch(() => undefined);
+  }, [answers, unread, ticketId]);
+
   if (error) {
     return <StateNotice title={translate("loadFailed")} variant="danger" />;
   }

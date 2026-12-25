@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/omniflow/omniflow/internal/commerce"
 	"github.com/omniflow/omniflow/internal/commercepg"
@@ -650,6 +651,26 @@ func (app *App) removeSubscriptionDevices(ctx context.Context, session commerceC
 		return actionErrorView(session.Locale)
 	}
 	return app.subscriptionRemnawaveView(ctx, session, subscriptionID, "devices")
+}
+
+// rotateLinkedAccess re-issues the link of the Remnawave user behind the
+// customer's Telegram account, under the same cooldown as everywhere else. A
+// user no subscription of ours points at has no cooldown to keep.
+func (app *App) rotateLinkedAccess(ctx context.Context, remnawaveID int64) error {
+	if app.customers == nil {
+		return app.remnawave.RevokeSubscription(ctx, remnawaveID)
+	}
+	var customerID, subscriptionID pgtype.UUID
+	err := app.customers.pool.QueryRow(ctx, `SELECT user_id, id FROM subscriptions
+		WHERE remnawave_user_id = $1 AND status = 'active' LIMIT 1`, remnawaveID).Scan(&customerID, &subscriptionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return app.remnawave.RevokeSubscription(ctx, remnawaveID)
+	}
+	if err != nil {
+		return err
+	}
+	return remnawavesync.RotateLink(ctx, app.customers.pool, app.remnawave, app.settings.Connect,
+		customerID, subscriptionID, remnawaveID)
 }
 
 // rotateSubscriptionLink revokes and reissues one subscription's access link.

@@ -542,7 +542,8 @@
         "financial": "Financial",
         "support": "Support",
         "marketing": "Marketing",
-        "system": "System"
+        "system": "System",
+        "risk": "Risk"
       },
       "outcomes": {
         "success": "Success",
@@ -599,7 +600,7 @@
           "lastPasskey": "This is your last passkey: turn password sign-in back on first."
         },
         "passkeysOnly": "Sign in with passkeys only",
-        "passkeysOnlyHint": "Password sign-in is turned off for your account: even a correct password will not let anyone in. If your passkey is lost, a command on the server brings access back: docker exec omniflow-api /app admin password-login EMAIL --for 1h.",
+        "passkeysOnlyHint": "Password sign-in is turned off for your account: even a correct password will not let anyone in. If your passkey is lost, a command on the server brings access back: docker compose exec api /app admin password-login EMAIL --for 1h.",
         "passkeysOnlyNeedsUse": "Sign in with a passkey once first, so it is known to work.",
         "passwordOff": "Password sign-in is off",
         "passwordOn": "Password sign-in is on again"
@@ -2299,7 +2300,7 @@
         "minute": "Minute",
         "codes": "Codes customers enter (comma or space separated)",
         "plans": "Plans the discount applies to",
-        "plansHint": "A discount with no plan ticked applies to no plan.",
+        "plansHint": "A discount with no plan ticked applies to every plan.",
         "conflict": "That promotion code or one of the codes already exists.",
         "invalid": "Not created: check the code format, the value, and the currency.",
         "create": "Create promotion",
@@ -3210,7 +3211,7 @@
       "closeAll": "Close all open tickets",
       "closeAllCancel": "Cancel",
       "closeAllPrompt": "Type CLOSE to confirm",
-      "closeAllDescription": "Every open and pending ticket is closed. Customers can reopen theirs by replying.",
+      "closeAllDescription": "Every open and pending ticket is closed. A customer can reopen theirs.",
       "closeAllDone": "All open tickets were closed",
       "mergeSearch": "Subject or ticket ID",
       "mergeNoMatch": "No ticket of this customer matches.",
@@ -4804,7 +4805,7 @@
     },
     "integrations": {
       "title": "API tokens and webhooks",
-      "description": "Named tokens for the /v1/admin API, each with its own request log, and webhooks that post signed events (order.paid, wallet.credited, addon.purchased) to your systems. A token or signing secret is shown once.",
+      "description": "Named tokens for the /v1/admin API, each with its own request log, and webhooks that post signed events (order.paid, wallet.credited, addon.purchased, subscription.capacity_changed) to your systems. A token or signing secret is shown once.",
       "failed": "Not created — check the name and that the address is public https",
       "showOnce": "Copy it now; it will not be shown again:",
       "dismiss": "Done",
@@ -7215,7 +7216,7 @@
       },
       "status": {
         "open": "Open",
-        "pending": "Waiting for us",
+        "pending": "Answered",
         "resolved": "Resolved",
         "closed": "Closed",
         "merged": "Merged"
@@ -7470,7 +7471,8 @@
           "connection": "Connection",
           "device": "Device",
           "access": "Access",
-          "reminder": "Reminder"
+          "reminder": "Reminder",
+          "server": "Server outage"
         },
         "why": {
           "quiet_hours": "Held back — it fell inside your quiet hours",
@@ -7488,7 +7490,9 @@
           "unreachable": "Not delivered — we cannot reach you in Telegram",
           "account_inactive": "Not sent — your account is not active",
           "delivery_blocked": "Not delivered — Telegram messages to you are blocked",
-          "classification_failed": "Not sent — a problem on our side; nothing for you to do"
+          "classification_failed": "Not sent — a problem on our side; nothing for you to do",
+          "kind_disabled": "Not sent — this kind is switched off above",
+          "no_marketing_consent": "Not sent — you have not agreed to receive offers"
         },
         "showAll": "Show all ({count})"
       },

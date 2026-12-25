@@ -66,7 +66,7 @@ func customerSettingsView(locale Locale, preferences CustomerPreferences, market
 		row(actionButton(text(locale, "settings.marketing", toggleLabel(preferences.MarketingEnabled)), "notify:marketing")),
 		row(actionButton(text(locale, "settings.quiet", quiet), "quiet-menu")),
 		row(actionButton(text(locale, "settings.timezone", timezoneLabel(locale, preferences.Timezone, now)), "tz-menu")),
-		row(callbackButton(text(locale, "menu.renew"), routeAutoRenew)),
+		row(callbackButton(text(locale, "settings.autoRenew"), routeAutoRenew)),
 		row(callbackButton(text(locale, "action.back"), routeHome)),
 	)
 	return View{Text: body, Keyboard: keyboard(rows...), RetryRoute: routeSettings}

@@ -269,7 +269,8 @@ failure.
 
 ## What an operator configures
 
-Top-up limits and the cart lifetime are environment variables, read at process start.
+The cart lifetime is an environment variable, read at process start. Top-up limits are edited in
+`/admin/settings/commerce`; the variables below fill them in the first time they are read.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -285,13 +286,11 @@ Startup refuses a configuration whose non-zero maximum is below the minimum, bec
 combination can only ever reject every amount. The full variable reference is
 [Configuration](/getting-started/configuration).
 
-<Warning>
-  `/admin/settings/commerce` shows a **Wallet top-up** card with the same fields, and saving it writes the
-  `commerce_settings` row and an audit event — but the limits the store actually enforces come from
-  the environment variables above. Nothing reads `commerce_settings` back into the order path, so
-  changing the numbers in the panel changes what that page displays and nothing else. Configure
-  top-up limits in the environment and restart the affected processes.
-</Warning>
+<Note>
+  Once the **Wallet top-up** card in `/admin/settings/commerce` holds a value, that value is what orders
+  are checked against, and changing a variable no longer has an effect. A change in the panel applies
+  within seconds, without a restart.
+</Note>
 
 ## The invariants behind both features
 

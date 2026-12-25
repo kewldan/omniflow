@@ -69,11 +69,10 @@ flowchart TD
 ```
 
 <Warning>
-  "Already running" is read from the `backups` table, and nothing expires such a row. If the
-  process is stopped in the middle of a backup, its row stays `running` and **every later
-  backup is skipped**: a scheduled one silently, a manual one with *"A backup is already
-  running"*. Look at the time of the latest `completed` backup after a restart, and
-  [clear the row](#a-backup-stuck-in-running) if one is stuck.
+  "Already running" is read from the `backups` table. A process killed in the middle of a backup
+  leaves its row `running`, and **backups are skipped for up to six hours** after that one started;
+  then the row is closed as `interrupted` and the next backup runs. To take one sooner,
+  [clear the row](#a-backup-stuck-in-running).
 </Warning>
 
 ## Enabling backups
@@ -133,7 +132,8 @@ This runs on every backup, not only on demand. An unverified backup is a guess.
 | `command_exit_N` | `pg_dump` or `pg_restore` exited non-zero |
 | `verification_failed` | The file could not be read back, or its digest did not match |
 | `file_missing` | The backup directory is not writable or not mounted |
-| `cancelled` | The backup was cancelled. A process that shuts down mid-backup usually cannot record it, and leaves the row `running` instead |
+| `cancelled` | The backup was cancelled, for example by the worker shutting down |
+| `interrupted` | The process was killed mid-backup; closed by a later backup six hours on |
 | `backup_failed` | Anything else the service could not classify |
 
 ### A backup stuck in `running`

@@ -530,7 +530,7 @@ func (q *Queries) OperatingCostShares(ctx context.Context, arg OperatingCostShar
 const payerChannelValue = `-- name: PayerChannelValue :many
 WITH payments AS (
   SELECT o.user_id, o.paid_at AS moment FROM orders o
-  WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+  WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
   UNION ALL
   SELECT lp.user_id, lp.paid_at FROM legacy_payments lp
 ), firsts AS (
@@ -547,7 +547,7 @@ WITH payments AS (
         WHERE ra.referred_user_id = firsts.user_id AND ra.review_state <> 'rejected' LIMIT 1),
       (SELECT 'utm:' || lower(oa.utm_source) FROM orders fo
         JOIN order_attributions oa ON oa.order_id = fo.id
-        WHERE fo.user_id = firsts.user_id AND fo.paid_minor > 0
+        WHERE fo.user_id = firsts.user_id AND fo.paid_minor > fo.wallet_minor
           AND oa.utm_source IS NOT NULL AND oa.utm_source <> ''
         ORDER BY fo.paid_at LIMIT 1),
       'organic'
@@ -556,9 +556,9 @@ WITH payments AS (
   WHERE firsts.first_paid >= $1::timestamptz AND firsts.first_paid < $2::timestamptz
 ), per_customer AS (
   SELECT cohort.user_id, cohort.channel, cohort.months, o.currency,
-    sum(o.paid_minor - o.refunded_minor) AS revenue_minor
+    sum(o.paid_minor - o.wallet_minor - o.refunded_minor) AS revenue_minor
   FROM cohort
-  JOIN orders o ON o.user_id = cohort.user_id AND o.paid_at IS NOT NULL AND o.paid_minor > 0
+  JOIN orders o ON o.user_id = cohort.user_id AND o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
   GROUP BY cohort.user_id, cohort.channel, cohort.months, o.currency
 )
 SELECT per_customer.channel, per_customer.currency,
@@ -684,7 +684,7 @@ func (q *Queries) PayingBaseUsage(ctx context.Context) (PayingBaseUsageRow, erro
 
 const providerMoneyAndFees = `-- name: ProviderMoneyAndFees :many
 WITH paid AS (
-  SELECT o.id, o.paid_at, o.currency, o.paid_minor,
+  SELECT o.id, o.paid_at, o.currency, o.paid_minor - o.wallet_minor AS paid_minor,
     COALESCE((
       SELECT pi.provider FROM payment_intents pi
       WHERE pi.order_id = o.id AND pi.status = 'succeeded'
@@ -692,7 +692,7 @@ WITH paid AS (
     ), 'unknown')::text AS provider
   FROM orders o
   WHERE o.paid_at >= $1::timestamptz AND o.paid_at < $2::timestamptz
-    AND o.paid_minor > 0
+    AND o.paid_minor > o.wallet_minor
 )
 SELECT paid.provider, paid.currency,
   count(*)::bigint AS payments,
@@ -772,7 +772,7 @@ WITH usage AS (
   GROUP BY 1
 ), payments AS (
   SELECT o.user_id, o.paid_at AS moment FROM orders o
-  WHERE o.paid_at IS NOT NULL AND o.paid_minor > 0
+  WHERE o.paid_at IS NOT NULL AND o.paid_minor > o.wallet_minor
   UNION ALL
   SELECT lp.user_id, lp.paid_at FROM legacy_payments lp
 ), firsts AS (
@@ -874,7 +874,8 @@ WITH instants AS (
     instants.side, e.user_id, o.currency,
     (CASE WHEN o.idempotency_key LIKE 'bedolaga:%' THEN COALESCE(pp.amount_minor, 0)
       ELSE o.subtotal_minor - o.discount_minor END)
-      * 2592000 / GREATEST(pv.duration_seconds, 86400) AS mrr
+      * 2592000 / GREATEST(CASE WHEN o.idempotency_key LIKE 'bedolaga:%' THEN pv.duration_seconds
+        ELSE COALESCE(o.period_seconds, pv.duration_seconds) END, 86400) AS mrr
   FROM instants
   JOIN entitlements e ON e.starts_at <= instants.at AND e.ends_at > instants.at
   JOIN orders o ON o.id = e.order_id
@@ -897,7 +898,7 @@ WITH instants AS (
   SELECT per_customer.user_id, per_customer.currency, per_customer.start_mrr, per_customer.end_mrr,
     (per_customer.start_mrr = 0 AND (
       EXISTS (SELECT 1 FROM orders earlier WHERE earlier.user_id = per_customer.user_id
-        AND earlier.paid_minor > 0 AND earlier.paid_at < $1::timestamptz)
+        AND earlier.paid_minor > earlier.wallet_minor AND earlier.paid_at < $1::timestamptz)
       OR EXISTS (SELECT 1 FROM legacy_payments lp WHERE lp.user_id = per_customer.user_id
         AND lp.paid_at < $1::timestamptz)
     )) AS returning
@@ -997,7 +998,7 @@ SELECT
   count(*) FILTER (WHERE ra.review_state = 'rejected')::bigint AS rejected,
   count(*) FILTER (WHERE EXISTS (
     SELECT 1 FROM orders o
-    WHERE o.user_id = ra.referred_user_id AND o.paid_at >= ra.created_at AND o.paid_minor > 0
+    WHERE o.user_id = ra.referred_user_id AND o.paid_at >= ra.created_at AND o.paid_minor > o.wallet_minor
   ))::bigint AS payers
 FROM referral_attributions ra
 WHERE ra.created_at >= $1::timestamptz AND ra.created_at < $2::timestamptz
@@ -1030,9 +1031,9 @@ func (q *Queries) ReferralOutcomes(ctx context.Context, arg ReferralOutcomesPara
 }
 
 const referralRevenue = `-- name: ReferralRevenue :many
-SELECT o.currency, COALESCE(sum(o.paid_minor - o.refunded_minor), 0)::bigint AS revenue_minor
+SELECT o.currency, COALESCE(sum(o.paid_minor - o.wallet_minor - o.refunded_minor), 0)::bigint AS revenue_minor
 FROM referral_attributions ra
-JOIN orders o ON o.user_id = ra.referred_user_id AND o.paid_at >= ra.created_at AND o.paid_minor > 0
+JOIN orders o ON o.user_id = ra.referred_user_id AND o.paid_at >= ra.created_at AND o.paid_minor > o.wallet_minor
 WHERE ra.created_at >= $1::timestamptz AND ra.created_at < $2::timestamptz
   AND ra.review_state <> 'rejected'
 GROUP BY o.currency
@@ -1262,7 +1263,7 @@ WITH usage AS (
   SELECT tc.user_id, tc.claimed_at, usage.first_connected_at,
     EXISTS (
       SELECT 1 FROM orders o
-      WHERE o.user_id = tc.user_id AND o.paid_at >= tc.claimed_at AND o.paid_minor > 0
+      WHERE o.user_id = tc.user_id AND o.paid_at >= tc.claimed_at AND o.paid_minor > o.wallet_minor
     ) AS paid
   FROM trial_claims tc
   LEFT JOIN usage ON usage.user_id = tc.user_id

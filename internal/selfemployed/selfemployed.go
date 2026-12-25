@@ -476,14 +476,16 @@ func (service *Service) List(ctx context.Context, status string, limit int) ([]R
 	})
 }
 
-// Retry puts a failed receipt back in the queue.
+// Retry puts a failed receipt back in the queue. It goes back as `uncertain`:
+// any of the failed attempts may have created the receipt without the answer
+// arriving, so the next one looks for it before sending another.
 func (service *Service) Retry(ctx context.Context, receiptID string, actor panelpg.Actor) error {
 	tx, err := service.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	tag, err := tx.Exec(ctx, `UPDATE self_employed_receipts SET status = 'pending', attempts = 0, next_attempt_at = now()
+	tag, err := tx.Exec(ctx, `UPDATE self_employed_receipts SET status = 'uncertain', attempts = 0, next_attempt_at = now()
 		WHERE id = $1::uuid AND status = 'failed'`, receiptID)
 	if err != nil {
 		return err

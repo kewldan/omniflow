@@ -112,9 +112,9 @@ Either answers `422 job_mutation_rejected` when the job's current state forbids 
 
 ### Fulfillment operations, in the panel
 
-`/admin/system` → **Failed jobs** (permission `system.read`) is hard-filtered to failed fulfillment operations, which is the dead-letter view an operator actually needs: created-at, operation, attempt count, error code and correlation ID. It never shows a provider payload or a Remnawave response body — a status, a classification and a correlation identifier is what you need to decide whether to retry, and none of it can leak a subscription link onto an operator's screen.
+`/admin/system` → **Failed jobs** (permission `system.read`) shows fulfillment operations that `failed`, and those still `retrying` after at least three attempts, which is the dead-letter view an operator actually needs: created-at, operation, attempt count, error code and correlation ID. It never shows a provider payload or a Remnawave response body — a status, a classification and a correlation identifier is what you need to decide whether to retry, and none of it can leak a subscription link onto an operator's screen.
 
-An operation that keeps failing because Remnawave does not answer stays `retrying` and is therefore not in this list; the operator notice and `GET /v1/admin/jobs` show it.
+An operation that keeps failing because Remnawave does not answer stays `retrying` and appears in this list from its third attempt; `GET /v1/admin/jobs` shows the queue underneath.
 
 With `system.write`:
 
@@ -159,7 +159,7 @@ A pass gets one attempt. A failure is logged as `periodic task failed` with the 
 | `bulk_actions` | 15 s | 5 min | Applies previewed bulk operations one item at a time, batch 50 |
 | `blocked_bot_subscriptions` | 15 min | 15 min | Disables live subscriptions of customers who blocked the bot past the grace period, and re-enables them when they return, when Settings → Marketing switches it on; batch 200 |
 | `loyalty_evaluation` | 5 min | 10 min | Re-evaluates loyalty tiers of customers with a newly settled payment or an elapsed grace period, and everybody once after a recalculation request; batch 200. Needs `APP_DATA_ENCRYPTION_KEY` |
-| `retention` | `APP_RETENTION_INTERVAL_HOURS` (1 h) | interval | Eight cleanup steps, below |
+| `retention` | `APP_RETENTION_INTERVAL_HOURS` (1 h) | interval | Twelve cleanup steps, below |
 | `api_token_log_prune` | 6 h | interval | Deletes API-token request logs older than 90 days |
 | `customer_activity_prune` | 6 h | interval | Deletes customer activity records older than 90 days |
 | `goods_delivery_schedule` | 30 s | interval | Enqueues up to 200 due deliveries |
@@ -211,7 +211,7 @@ The bot's loops are safe because the bot runs as exactly one instance: Telegram 
 
 ## Retention sweeps
 
-The hourly retention pass deletes disposable operational data. It never touches financial, audit, consent, identity or entitlement history, which is append-only for the life of the installation. Eight independent steps run in order, and one failing step is logged and skipped so a single locked table cannot stall retention.
+The hourly retention pass deletes disposable operational data. It never touches financial, audit, consent, identity or entitlement history, which is append-only for the life of the installation. Twelve independent steps run in order, and one failing step is logged and skipped so a single locked table cannot stall retention.
 
 | Step | Deletes | Window |
 | --- | --- | --- |
@@ -223,6 +223,10 @@ The hourly retention pass deletes disposable operational data. It never touches 
 | `outbox_events` | Published events | `APP_RETENTION_OUTBOX_DAYS` (7) |
 | `telemetry_events` | Collected telemetry by `received_at` | `APP_RETENTION_TELEMETRY_DAYS` (30) |
 | `entitlement_drifts` | Drifts whose status is not `open`, by `resolved_at` | `APP_RETENTION_DRIFT_DAYS` (90) |
+| `customer_sessions` | Customer sessions past their absolute expiry | 30 days |
+| `customer_magic_links` | Used and expired sign-in links | 30 days |
+| `customer_security_events` | The customer's own security log | 180 days |
+| `admin_sessions` | Operator sessions past their expiry or revocation | 30 days |
 
 A step that removed rows logs `retention sweep removed rows` with the table and the count.
 

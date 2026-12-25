@@ -133,6 +133,10 @@ func (service *Service) Run(ctx context.Context) {
 	}
 }
 
+// abandonedAfter is how long a backup may stay `running` before it is taken
+// for one whose worker died.
+const abandonedAfter = 6 * time.Hour
+
 // Create takes one backup: pg_dump in PostgreSQL's custom format, encrypted
 // with AES-256-GCM, written to the backup directory, then verified by re-reading
 // the file and checking both its SHA-256 digest and that every frame opens.
@@ -141,6 +145,11 @@ func (service *Service) Create(ctx context.Context, kind, requestedBy string) (d
 		return dbgen.Backup{}, ErrDisabled
 	}
 	queries := dbgen.New(service.pool)
+	// A backup whose worker was killed never recorded its end; left as it is,
+	// it would refuse every later one.
+	if err := queries.FailInterruptedBackups(ctx, abandonedAfter.Seconds()); err != nil {
+		return dbgen.Backup{}, err
+	}
 	running, err := queries.CountRunningBackups(ctx)
 	if err != nil {
 		return dbgen.Backup{}, err
@@ -162,6 +171,9 @@ func (service *Service) Create(ctx context.Context, kind, requestedBy string) (d
 	}
 	path := filepath.Join(service.config.Directory, fileName)
 	size, digest, dumpErr := service.dump(ctx, path)
+	// The outcome is recorded even when the worker is shutting down: that is
+	// what cancels a dump, and the row must not stay `running` because of it.
+	ctx = context.WithoutCancel(ctx)
 	if dumpErr != nil {
 		_ = os.Remove(path)
 		if _, failErr := queries.FailBackup(ctx, dbgen.FailBackupParams{BackupID: record.ID, ErrorCode: classify(dumpErr)}); failErr != nil {
