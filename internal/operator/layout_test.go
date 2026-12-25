@@ -36,8 +36,8 @@ func TestANewTicketLooksLikeThePreviousBots(t *testing.T) {
 		Payload: payloadOf(t, `{"ticketId":"`+testTicket+`","queueId":"q"}`),
 		Facts: noticeFacts{
 			Ticket: &ticketFacts{ID: testTicket, QueueName: "Общие", Status: "open", CustomerID: testCustomer,
-				Subject: "Не подключается", Message: "Приложение пишет ошибку <друга>", CreatedAt: created},
-			Customer: &customerFacts{ID: testCustomer, TelegramID: 777000001, Username: "example_user", FirstName: "G"},
+				Subject: "Не приходит письмо", Message: "Проверил папку <спам>", CreatedAt: created},
+			Customer: &customerFacts{ID: testCustomer, TelegramID: 7000000001, Username: "example_user", FirstName: "Анна"},
 		},
 		At: created.Add(time.Minute), Locale: "ru", Location: moscow, PanelURL: "https://lk.example.test", Actions: true,
 	})
@@ -45,13 +45,13 @@ func TestANewTicketLooksLikeThePreviousBots(t *testing.T) {
 		"<b>🎫 НОВЫЙ ТИКЕТ</b>",
 		"",
 		"🆔 <b>ID:</b> <code>0d9b1f2c</code>",
-		"👤 <b>Пользователь:</b> G",
-		"🆔 <b>Telegram ID:</b> <code>777000001</code>",
+		"👤 <b>Пользователь:</b> Анна",
+		"🆔 <b>Telegram ID:</b> <code>7000000001</code>",
 		"📱 <b>Username:</b> @example_user",
 		"📂 <b>Очередь:</b> Общие",
-		"📝 <b>Заголовок:</b> Не подключается",
+		"📝 <b>Заголовок:</b> Не приходит письмо",
 		"📩 <b>Сообщение:</b>",
-		"Приложение пишет ошибку &lt;друга&gt;",
+		"Проверил папку &lt;спам&gt;",
 		"📅 <b>Создан:</b> 20 ноя, 21:31 MSK",
 	}, "\n")
 	if text != want {
@@ -171,9 +171,9 @@ func TestAFailedDeliveryOffersARetry(t *testing.T) {
 
 func TestStartReport(t *testing.T) {
 	report := StartReport{
-		Name: "Omniflow", Version: "1.4.1", UsersTotal: 2894, UsersNew: 1,
-		PaidSubscriptions: 240, TrialSubscriptions: 5,
-		TopupsDay: map[string]int64{"RUB": 151800}, Balances: map[string]int64{"RUB": 431300},
+		Name: "Omniflow", Version: "1.4.1", UsersTotal: 1850, UsersNew: 1,
+		PaidSubscriptions: 1200, TrialSubscriptions: 40,
+		TopupsDay: map[string]int64{"RUB": 250000}, Balances: map[string]int64{"RUB": 900000},
 		AwaitingReply: 1, OpenTickets: 1, RemnawaveChecked: true, RemnawaveReachable: true,
 		RemnawaveLatency: 341 * time.Millisecond, SalesMode: "open",
 	}
@@ -186,9 +186,9 @@ func TestStartReport(t *testing.T) {
 	for _, want := range []string{
 		"<b>🚀 Omniflow · v1.4.1</b>\nЗапущен и готов к работе",
 		"⚠️ <b>Требует внимания</b>\n• Тикетов ждут ответа: <b>1</b>",
-		"👥 <b>Пользователи</b>\nВсего: <b>2 894</b>\nНовых за сутки: <b>+1</b>",
-		"Платных: <b>240</b>\nПробных: <b>5</b>",
-		"Пополнения за сутки: <b>1 518 ₽</b>\nНа балансах: <b>4 313 ₽</b>",
+		"👥 <b>Пользователи</b>\nВсего: <b>1 850</b>\nНовых за сутки: <b>+1</b>",
+		"Платных: <b>1 200</b>\nПробных: <b>40</b>",
+		"Пополнения за сутки: <b>2 500 ₽</b>\nНа балансах: <b>9 000 ₽</b>",
 		"Remnawave: 🟢 на связи · 341 мс",
 		"Тикетов открыто: <b>1</b>",
 		"Продажи: открыты для всех",

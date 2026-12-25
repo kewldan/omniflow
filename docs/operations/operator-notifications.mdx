@@ -7,7 +7,7 @@ An operator supplies one thing: a Telegram group. The bot creates a topic for ev
 notice stream inside it, saves each topic's thread ID in the routing by itself, keeps them
 bound, and re-creates one that was deleted. Nobody types a thread ID.
 
-A notice is laid out the way the previous bot laid it out: a short header in capitals, one
+A notice has a fixed layout: a short header in capitals, one
 line per fact with an emoji and a bold label, the time, and buttons — the customer's
 Telegram, their card in the panel, the order, and the few actions that are safe to take
 from a chat. Plain HTML only: no quotes, no mixed fonts.
@@ -62,9 +62,9 @@ Russian. The emoji in the first column below is the icon.
 | 💰 Wallet top-ups | `topup` | Credited top-ups, including over- and underpayments | Top-up settlement |
 | 💸 Refunds | `refund` | Recorded refunds | Refund recording |
 | ❗️ Fulfillment failures | `fulfillment_failure` | Provisioning runs that stopped being a blip, digital-goods delivery failures, and add-ons that settled with no live entitlement | Fulfillment worker, goods worker, settlement |
-| ‼️ Incidents | `incident` | Payments that need a look: a duplicate, under- or overpayment, currency mismatch, or wallet shortfall that left money at the provider with the order open, and a payment that settled an order the customer had cancelled; a chargeback, a refund whose outcome at the provider is unknown, and a refunded top-up the wallet no longer holds; a digital-goods provider out of balance, and a goods delivery that arrived after an operator had already resolved the order; and every maintenance transition, automatic or manual | Payment settlement, refunds and reversals, the goods delivery worker, the api's maintenance controller |
+| ‼️ Incidents | `incident` | Payments that need a look: a duplicate, under- or overpayment, currency mismatch, or wallet shortfall that left money at the provider with the order open, and a payment that settled an order the customer had cancelled; a chargeback, a refund whose outcome at the provider is unknown, and a refunded top-up the wallet no longer holds; a digital-goods provider out of balance, and a goods delivery that arrived after an operator had already resolved the order; and every automatic maintenance transition (one an operator makes by hand is recorded in the audit log only) | Payment settlement, refunds and reversals, the goods delivery worker, the api's maintenance controller |
 | 📁 Backups | `backup` | Backup outcomes — completed with its size, or failed with the error code — and restore outcomes | The process that took or restored the backup |
-| 👮‍♂️ Admin security | `security` | Operator sign-ins from a new address, password changes and resets, two-factor removal, and owner grants | Operator identity service |
+| 👮‍♂️ Admin security | `security` | Operator sign-ins from a new address, password changes and resets, two-factor removal, passkeys added and removed, role changes and owner grants, accepted invitations, and a customer's request to delete their data | Operator identity service |
 | 💬 Support tickets | `support` | Every new support ticket, and every later customer message in a ticket (`event: customer_reply`), from the bot or the web panel. The notice shows the ticket's subject and the customer's message, read from the database when it is sent, unless the support section's **Show the ticket's subject and message in the group** is off | Database triggers on `support_tickets` and `support_messages` |
 | 📣 Campaign previews | `campaign_test` | One copy of a campaign's message, asked for before the audience is committed to | Campaign test send |
 | 📰 Notice previews | `notice_test` | One rendered copy of a transactional notice an operator is rewording | Notice test send |
@@ -123,6 +123,10 @@ notice buttons, the cap and its window, and which streams are switched off. Quie
 notices pending until the window ends, counted in the branding time zone. See
 [Installation settings](/operations/installation-settings).
 
+The list of streams to switch off in the panel does not offer **Remnawave nodes**, **Usage
+monitoring**, **Loyalty and referrals**, **Self-employed receipts**, or the two preview topics;
+mute the topic in Telegram if one is too loud.
+
 ## When binding fails
 
 A topic that cannot be created is recorded as `failed` on `operator_topics` with a
@@ -176,7 +180,7 @@ Each notice ends in exactly one terminal state:
 | --- | --- |
 | `pending` | Queued, not yet attempted. Rows stay here indefinitely while no group is configured. |
 | `sent` | Delivered, with `sent_at` recorded. |
-| `suppressed` | The volume cap was reached; `error_code = volume_cap`. |
+| `suppressed` | The volume cap was reached (`error_code = volume_cap`), or the stream is switched off in the settings (`disabled`). |
 | `failed` | Telegram refused, with a classified `error_code`. |
 
 A `failed` notice is not retried. The row and its payload remain in the database, so the
@@ -234,41 +238,41 @@ profile, the order, the ticket) appear when `APP_PUBLIC_URL` is an `https://` ad
 topics created after it was chosen are named in it too. A new ticket reads like this:
 
 ```text
-🎫 НОВЫЙ ТИКЕТ
+🎫 NEW TICKET
 
-🆔 ID: 0d9b1f2c
-👤 Пользователь: G
-🆔 Telegram ID: 777000001
+🆔 ID: 1a2b3c4d
+👤 Customer: Alex
+🆔 Telegram ID: 777000
 📱 Username: @example_user
-📂 Очередь: Общие вопросы
-📝 Заголовок: Не подключается
-📩 Сообщение:
-Приложение пишет ошибку друга…
-📅 Создан: 20 ноя, 21:31 MSK
+📂 Queue: General
+📝 Subject: Cannot connect
+📩 Message:
+The app says there is no server…
+📅 Created: 20 Nov, 12:00 UTC
 
-[✉️ ЛС] [👤 Профиль]
-[💬 Открыть тикет]
-[🔒 Закрыть тикет]
-[🚫 Заблокировать]
+[✉️ DM] [👤 Profile]
+[💬 Open the ticket]
+[🔒 Close the ticket]
+[🚫 Block]
 ```
 
 A wallet top-up names who paid, how much, how, and the balance before and after:
 
 ```text
-💰 ПОПОЛНЕНИЕ БАЛАНСА
+💰 WALLET TOP-UP
 
-👤 Пользователь: Иван
+👤 Customer: Alex
 🆔 Telegram ID: 777000
-📱 Username: @ivan
-💵 Сумма: +500 ₽
-💳 Способ: YooKassa · СБП
-💼 Баланс: 250 ₽ → 750 ₽
-🔁 Оплата: 3-я
-🧾 Заказ: 4c5d6e7f
-📅 Время: 22 ноя, 00:52 MSK
+📱 Username: @example_user
+💵 Amount: +500 ₽
+💳 Method: YooKassa · SBP
+💼 Balance: 250 ₽ → 750 ₽
+🔁 Payment: 3rd
+🧾 Order: 5e6f7a8b
+📅 Time: 20 Nov, 12:00 UTC
 
-[✉️ ЛС] [👤 Профиль]
-[🧾 Заказ]
+[✉️ DM] [👤 Profile]
+[🧾 Order]
 ```
 
 The payload is still a fixed allowlist — anything else a payload happens to hold is dropped
@@ -328,36 +332,36 @@ it notices carry links only.
 
 ## The startup report
 
-When the bot starts it updates one status message in the infrastructure topic. Autodeploy
-restarts the bot after nearly every commit, so the report is not posted again each time: the bot
-keeps a single message, pinned in that topic, and edits it on every start. It posts (and pins) a
+When the bot starts it updates one status message in the infrastructure topic. The report is
+not posted again after every restart: the bot keeps a single message, pinned in that topic, and
+edits it on every start. It posts (and pins) a
 new one only when there is none yet, when the old one was deleted, or when the topics were
 recreated. Pinning needs the bot's **Pin messages** right; without it the message is posted
 unpinned. The message reads:
 
 ```text
 🚀 Omniflow · v1.4.1
-Запущен и готов к работе
+Started and ready to work
 
-⚠️ Требует внимания
-• Тикетов ждут ответа: 1
+⚠️ Needs attention
+• Tickets waiting for a reply: 2
 
-👥 Пользователи
-Всего: 2 894
-Новых за сутки: +1
+👥 Customers
+Total: 1 000
+New in 24 hours: +10
 
-💳 Активные подписки
-Платных: 240
-Пробных: 5
+💳 Active subscriptions
+Paid: 500
+Trials: 20
 
-💰 Деньги
-Пополнения за сутки: 1 518 ₽
-На балансах: 4 313 ₽
+💰 Money
+Top-ups in 24 hours: 5 000 ₽
+On balances: 10 000 ₽
 
-🛠 Система
-Remnawave: 🟢 на связи · 341 мс
-Тикетов открыто: 1
-Продажи: открыты для всех
+🛠 System
+Remnawave: 🟢 online · 100 ms
+Open tickets: 3
+Sales: open to everyone
 ```
 
 **Needs attention** lists tickets waiting for the desk, a Remnawave panel that does not
