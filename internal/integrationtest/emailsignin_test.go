@@ -4,6 +4,8 @@ package integrationtest
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -14,9 +16,15 @@ import (
 	"github.com/omniflow/omniflow/internal/mailer"
 )
 
-type capturingMailer struct{ sent []mailer.Message }
+type capturingMailer struct {
+	sent []mailer.Message
+	fail error
+}
 
 func (capture *capturingMailer) Send(_ context.Context, message mailer.Message) error {
+	if capture.fail != nil {
+		return capture.fail
+	}
 	capture.sent = append(capture.sent, message)
 	return nil
 }
@@ -102,5 +110,18 @@ func TestEmailSignInFindsOrCreatesTheCustomer(t *testing.T) {
 
 	if err := service.RequestEmailSignIn(ctx, "not an address", "en", request); err != customerauthpg.ErrEmailInvalid {
 		t.Fatalf("invalid address: %v", err)
+	}
+
+	// The provider refusing the address for good is the visitor's typo; any
+	// other delivery failure is still the installation's.
+	mail.fail = fmt.Errorf("%w: resend answered HTTP 422", mailer.ErrPermanent)
+	err = service.RequestEmailSignIn(ctx, "typo@example.invalid", "en", request)
+	if !errors.Is(err, customerauthpg.ErrEmailInvalid) || !errors.Is(err, mailer.ErrPermanent) {
+		t.Fatalf("permanently refused address: %v", err)
+	}
+	mail.fail = errors.New("resend answered HTTP 503")
+	err = service.RequestEmailSignIn(ctx, "later@example.com", "en", request)
+	if err == nil || errors.Is(err, customerauthpg.ErrEmailInvalid) {
+		t.Fatalf("temporary failure: %v", err)
 	}
 }

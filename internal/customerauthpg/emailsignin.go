@@ -107,7 +107,15 @@ func (service *Service) RequestEmailSignIn(
 	if locale == "" {
 		locale = customerauth.ResolveSignUpLocale("", request.AcceptLanguage)
 	}
-	return service.emailSignIn.mailer.Send(ctx, signInMessage(email, link, locale))
+	err = service.emailSignIn.mailer.Send(ctx, signInMessage(email, link, locale))
+	if errors.Is(err, mailer.ErrPermanent) {
+		// The provider refused this address for good: a typo or a domain that
+		// takes no mail passes emailPattern. That is the visitor's to correct,
+		// not a fault of the installation. The provider's answer stays in the
+		// chain, so the handler can still leave a trace of it.
+		return errors.Join(ErrEmailInvalid, err)
+	}
+	return err
 }
 
 func signInMessage(to, link, locale string) mailer.Message {

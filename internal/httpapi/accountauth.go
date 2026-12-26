@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/omniflow/omniflow/internal/customerauth"
 	"github.com/omniflow/omniflow/internal/customerauthpg"
+	"github.com/omniflow/omniflow/internal/mailer"
 )
 
 // accountFlowCookie carries the anti-forgery state, the PKCE verifier, and the
@@ -316,6 +317,11 @@ func (handlers *AccountHandlers) requestEmailSignIn(writer http.ResponseWriter, 
 	case errors.Is(err, customerauth.ErrMagicLinkUnavailable):
 		writeProblem(writer, request, http.StatusNotFound, "method_unavailable", "That sign-in method is not available")
 	case errors.Is(err, customerauthpg.ErrEmailInvalid):
+		if errors.Is(err, mailer.ErrPermanent) {
+			// A warning, not an error: a mistyped address needs no operator,
+			// but a run of these would mean the provider refuses the sender.
+			handlers.logger.WarnContext(request.Context(), "sign-in e-mail refused by the mail provider", "error", err)
+		}
 		writeProblem(writer, request, http.StatusUnprocessableEntity, "email_invalid", "Enter a valid e-mail address")
 	case errors.Is(err, customerauth.ErrMagicLinkThrottled):
 		writeProblem(writer, request, http.StatusTooManyRequests, "rate_limited", "Too many sign-in e-mails were requested; try again later")
