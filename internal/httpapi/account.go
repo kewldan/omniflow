@@ -141,6 +141,7 @@ func (handlers *AccountHandlers) Mount(router chi.Router) {
 		account.With(requireSameOriginJSON).Post("/auth/telegram/miniapp", handlers.signInWithMiniApp)
 		account.With(requireSameOriginJSON).Post("/auth/telegram/miniapp/avatar", handlers.miniAppAvatar)
 		account.With(requireSameOriginJSON).Post("/auth/link", handlers.completeMagicLink)
+		account.Get("/auth/email/challenge", handlers.emailSignInChallenge)
 		account.With(requireSameOriginJSON).Post("/auth/email", handlers.requestEmailSignIn)
 		account.Get("/auth/link", handlers.checkMagicLink)
 		// The link is the credential here; see accountexportlink.go.

@@ -8585,6 +8585,20 @@ type DependencyCheck struct {
 // DependencyCheckError Stable classification; never the underlying driver message.
 type DependencyCheckError string
 
+// EmailSignInChallenge defines model for EmailSignInChallenge.
+type EmailSignInChallenge struct {
+	// Bits Leading zero bits the hash must have.
+	Bits      int       `json:"bits"`
+	Challenge string    `json:"challenge"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// EmailSignInProof defines model for EmailSignInProof.
+type EmailSignInProof struct {
+	Challenge string `json:"challenge"`
+	Solution  string `json:"solution"`
+}
+
 // FulfillmentDrift defines model for FulfillmentDrift.
 type FulfillmentDrift struct {
 	DetectedAt    *time.Time              `json:"detectedAt,omitempty"`
@@ -13047,6 +13061,7 @@ type PlanVersion = PlanVersionInput
 type AccountRequestEmailSignInJSONBody struct {
 	Email  string                                   `json:"email"`
 	Locale *AccountRequestEmailSignInJSONBodyLocale `json:"locale,omitempty"`
+	Proof  EmailSignInProof                         `json:"proof"`
 }
 
 // AccountRequestEmailSignInJSONBodyLocale defines parameters for AccountRequestEmailSignIn.
@@ -16409,6 +16424,9 @@ type ServerInterface interface {
 	// (POST /v1/account/auth/email)
 	AccountRequestEmailSignIn(w http.ResponseWriter, r *http.Request)
 
+	// (GET /v1/account/auth/email/challenge)
+	AccountEmailSignInChallenge(w http.ResponseWriter, r *http.Request)
+
 	// (GET /v1/account/auth/link)
 	AccountCheckMagicLink(w http.ResponseWriter, r *http.Request, params AccountCheckMagicLinkParams)
 
@@ -17788,6 +17806,11 @@ func (_ Unimplemented) AccountCompleteAppSignIn(w http.ResponseWriter, r *http.R
 
 // (POST /v1/account/auth/email)
 func (_ Unimplemented) AccountRequestEmailSignIn(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /v1/account/auth/email/challenge)
+func (_ Unimplemented) AccountEmailSignInChallenge(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -20120,6 +20143,20 @@ func (siw *ServerInterfaceWrapper) AccountRequestEmailSignIn(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AccountRequestEmailSignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AccountEmailSignInChallenge operation middleware
+func (siw *ServerInterfaceWrapper) AccountEmailSignInChallenge(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AccountEmailSignInChallenge(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40275,6 +40312,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/v1/account/auth/link", wrapper.AccountCompleteMagicLink)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/account/auth/email/challenge", wrapper.AccountEmailSignInChallenge)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/v1/account/auth/email", wrapper.AccountRequestEmailSignIn)
 	})
 	r.Group(func(r chi.Router) {
@@ -41068,6 +41108,43 @@ func (response AccountRequestEmailSignIn502ApplicationProblemPlusJSONResponse) V
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountEmailSignInChallengeRequestObject struct {
+}
+
+type AccountEmailSignInChallengeResponseObject interface {
+	VisitAccountEmailSignInChallengeResponse(w http.ResponseWriter) error
+}
+
+type AccountEmailSignInChallenge200JSONResponse EmailSignInChallenge
+
+func (response AccountEmailSignInChallenge200JSONResponse) VisitAccountEmailSignInChallengeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AccountEmailSignInChallenge404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AccountEmailSignInChallenge404ApplicationProblemPlusJSONResponse) VisitAccountEmailSignInChallengeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -62461,6 +62538,9 @@ type StrictServerInterface interface {
 	// (POST /v1/account/auth/email)
 	AccountRequestEmailSignIn(ctx context.Context, request AccountRequestEmailSignInRequestObject) (AccountRequestEmailSignInResponseObject, error)
 
+	// (GET /v1/account/auth/email/challenge)
+	AccountEmailSignInChallenge(ctx context.Context, request AccountEmailSignInChallengeRequestObject) (AccountEmailSignInChallengeResponseObject, error)
+
 	// (GET /v1/account/auth/link)
 	AccountCheckMagicLink(ctx context.Context, request AccountCheckMagicLinkRequestObject) (AccountCheckMagicLinkResponseObject, error)
 
@@ -63999,6 +64079,30 @@ func (sh *strictHandler) AccountRequestEmailSignIn(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AccountRequestEmailSignInResponseObject); ok {
 		if err := validResponse.VisitAccountRequestEmailSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AccountEmailSignInChallenge operation middleware
+func (sh *strictHandler) AccountEmailSignInChallenge(w http.ResponseWriter, r *http.Request) {
+	var request AccountEmailSignInChallengeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AccountEmailSignInChallenge(ctx, request.(AccountEmailSignInChallengeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AccountEmailSignInChallenge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AccountEmailSignInChallengeResponseObject); ok {
+		if err := validResponse.VisitAccountEmailSignInChallengeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

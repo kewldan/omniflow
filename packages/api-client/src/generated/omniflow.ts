@@ -5637,6 +5637,20 @@ export interface TelegramLoginWidgetPayload {
   [key: string]: unknown;
 }
 
+export interface EmailSignInChallenge {
+  challenge: string;
+  /** Leading zero bits the hash must have. */
+  bits: number;
+  expiresAt: string;
+}
+
+export interface EmailSignInProof {
+  /** @maxLength 128 */
+  challenge: string;
+  /** @maxLength 11 */
+  solution: string;
+}
+
 export interface MagicLinkRedeemInput {
   /** The token from the link the bot delivered. */
   token: string;
@@ -9136,6 +9150,7 @@ export type AccountRequestEmailSignInBody = {
   /** @maxLength 254 */
   email: string;
   locale?: AccountRequestEmailSignInBodyLocale;
+  proof: EmailSignInProof;
 };
 
 export type StartAccountOidcParams = {
@@ -34949,6 +34964,77 @@ export const useAccountCompleteMagicLink = <TError = Promise<ProblemResponse>>(o
   };
 };
 
+export type accountEmailSignInChallengeResponse200 = {
+  data: EmailSignInChallenge;
+  status: 200;
+};
+
+export type accountEmailSignInChallengeResponse404 = {
+  data: ProblemResponse;
+  status: 404;
+};
+
+export type accountEmailSignInChallengeResponseSuccess = accountEmailSignInChallengeResponse200 & {
+  headers: Headers;
+};
+export type accountEmailSignInChallengeResponseError = accountEmailSignInChallengeResponse404 & {
+  headers: Headers;
+};
+
+export type accountEmailSignInChallengeResponse =
+  | accountEmailSignInChallengeResponseSuccess
+  | accountEmailSignInChallengeResponseError;
+
+export const getAccountEmailSignInChallengeUrl = () => {
+  return `/v1/account/auth/email/challenge`;
+};
+
+/**
+ * Issues the puzzle to solve before asking for a sign-in e-mail: find a decimal number of at most 11 digits for which the SHA-256 of `<challenge>:<number>` starts with `bits` zero bits. A challenge is good for one request until `expiresAt`.
+ */
+export const accountEmailSignInChallenge = async (
+  options?: RequestInit,
+): Promise<accountEmailSignInChallengeResponse> => {
+  const res = await fetch(getAccountEmailSignInChallengeUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: accountEmailSignInChallengeResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as accountEmailSignInChallengeResponse;
+};
+
+export const getAccountEmailSignInChallengeKey = () =>
+  [`/v1/account/auth/email/challenge`] as const;
+
+export type AccountEmailSignInChallengeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof accountEmailSignInChallenge>>
+>;
+
+export const useAccountEmailSignInChallenge = <TError = Promise<ProblemResponse>>(options?: {
+  swr?: SWRConfiguration<Awaited<ReturnType<typeof accountEmailSignInChallenge>>, TError> & {
+    swrKey?: Key;
+    enabled?: boolean;
+  };
+  fetch?: RequestInit;
+}) => {
+  const { swr: swrOptions, fetch: fetchOptions } = options ?? {};
+
+  const isEnabled = swrOptions?.enabled !== false;
+  const swrKey =
+    swrOptions?.swrKey ?? (() => (isEnabled ? getAccountEmailSignInChallengeKey() : null));
+  const swrFn = () => accountEmailSignInChallenge(fetchOptions);
+
+  const query = useSwr<Awaited<ReturnType<typeof swrFn>>, TError>(swrKey, swrFn, swrOptions);
+
+  return {
+    swrKey,
+    ...query,
+  };
+};
+
 export type accountRequestEmailSignInResponse202 = {
   data: void;
   status: 202;
@@ -35007,7 +35093,7 @@ export const getAccountRequestEmailSignInUrl = () => {
 };
 
 /**
- * E-mails a one-time sign-in link through the configured mail transport. Answers 202 whether or not the address belongs to a customer, so the form cannot reveal who has an account. A known address receives a link to its customer; an unknown one a link that creates the customer when redeemed. The link lands on GET /v1/account/auth/link like a bot link. Throttled per address and per client. Requires Content-Type application/json and a same-origin request.
+ * E-mails a one-time sign-in link through the configured mail transport. Answers 202 whether or not the address belongs to a customer, so the form cannot reveal who has an account. A known address receives a link to its customer; an unknown one a link that creates the customer when redeemed. The link lands on GET /v1/account/auth/link like a bot link. Throttled per address and per client. Needs a solved challenge from GET /v1/account/auth/email/challenge; a missing, wrong, expired, or already used one answers 403 proof_rejected. Requires Content-Type application/json and a same-origin request.
  */
 export const accountRequestEmailSignIn = async (
   accountRequestEmailSignInBody: AccountRequestEmailSignInBody,

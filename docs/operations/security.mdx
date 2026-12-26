@@ -595,6 +595,13 @@ window instead — one minute for the widget, one hour for the Mini App. Asking 
 a sign-in email is limited per client IP, as above, and magic links are bounded to
 five per account or email address per hour at issue time.
 
+**A sign-in email also needs a proof of work.** The browser takes a challenge from
+`GET /v1/account/auth/email/challenge` and finds a number whose SHA-256 together
+with it starts with 17 zero bits, about 131,000 hashes. A challenge lives ten
+minutes and is good for one request; anything else answers `403 proof_rejected`.
+It makes bulk sending cost something. It does not stop someone running a real
+browser from many addresses.
+
 ## Security headers
 
 Every `/v1/panel` and `/v1/account` response carries a fixed, restrictive set.

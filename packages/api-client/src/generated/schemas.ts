@@ -11423,13 +11423,30 @@ export const AccountCompleteMagicLinkResponse = zod.object({
 });
 
 /**
- * E-mails a one-time sign-in link through the configured mail transport. Answers 202 whether or not the address belongs to a customer, so the form cannot reveal who has an account. A known address receives a link to its customer; an unknown one a link that creates the customer when redeemed. The link lands on GET /v1/account/auth/link like a bot link. Throttled per address and per client. Requires Content-Type application/json and a same-origin request.
+ * Issues the puzzle to solve before asking for a sign-in e-mail: find a decimal number of at most 11 digits for which the SHA-256 of `<challenge>:<number>` starts with `bits` zero bits. A challenge is good for one request until `expiresAt`.
+ */
+export const AccountEmailSignInChallengeResponse = zod.object({
+  challenge: zod.string(),
+  bits: zod.int().describe("Leading zero bits the hash must have."),
+  expiresAt: zod.iso.datetime({ offset: true }),
+});
+
+/**
+ * E-mails a one-time sign-in link through the configured mail transport. Answers 202 whether or not the address belongs to a customer, so the form cannot reveal who has an account. A known address receives a link to its customer; an unknown one a link that creates the customer when redeemed. The link lands on GET /v1/account/auth/link like a bot link. Throttled per address and per client. Needs a solved challenge from GET /v1/account/auth/email/challenge; a missing, wrong, expired, or already used one answers 403 proof_rejected. Requires Content-Type application/json and a same-origin request.
  */
 export const accountRequestEmailSignInBodyEmailMax = 254;
+
+export const accountRequestEmailSignInBodyProofChallengeMax = 128;
+
+export const accountRequestEmailSignInBodyProofSolutionMax = 11;
 
 export const AccountRequestEmailSignInBody = zod.object({
   email: zod.string().max(accountRequestEmailSignInBodyEmailMax),
   locale: zod.enum(["ru", "en"]).optional(),
+  proof: zod.object({
+    challenge: zod.string().max(accountRequestEmailSignInBodyProofChallengeMax),
+    solution: zod.string().max(accountRequestEmailSignInBodyProofSolutionMax),
+  }),
 });
 
 export const AccountRequestEmailSignInResponse = zod.void();

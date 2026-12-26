@@ -4456,6 +4456,19 @@ paths:
         "403": {$ref: "#/components/responses/Problem"}
         "404": {$ref: "#/components/responses/Problem"}
         "415": {$ref: "#/components/responses/Problem"}
+  /v1/account/auth/email/challenge:
+    get:
+      operationId: accountEmailSignInChallenge
+      tags: [account]
+      security: []
+      description: >-
+        Issues the puzzle to solve before asking for a sign-in e-mail: find a
+        decimal number of at most 11 digits for which the SHA-256 of
+        `<challenge>:<number>` starts with `bits` zero bits. A challenge is good
+        for one request until `expiresAt`.
+      responses:
+        "200": {description: A fresh challenge, content: {application/json: {schema: {$ref: "#/components/schemas/EmailSignInChallenge"}}}}
+        "404": {$ref: "#/components/responses/Problem"}
   /v1/account/auth/email:
     post:
       operationId: accountRequestEmailSignIn
@@ -4467,7 +4480,9 @@ paths:
         form cannot reveal who has an account. A known address receives a link
         to its customer; an unknown one a link that creates the customer when
         redeemed. The link lands on GET /v1/account/auth/link like a bot link.
-        Throttled per address and per client. Requires Content-Type
+        Throttled per address and per client. Needs a solved challenge from GET
+        /v1/account/auth/email/challenge; a missing, wrong, expired, or already
+        used one answers 403 proof_rejected. Requires Content-Type
         application/json and a same-origin request.
       requestBody:
         required: true
@@ -4475,10 +4490,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email]
+              required: [email, proof]
               properties:
                 email: {type: string, maxLength: 254}
                 locale: {type: string, enum: [ru, en]}
+                proof: {$ref: "#/components/schemas/EmailSignInProof"}
       responses:
         "202": {description: Accepted; a link was e-mailed if the address can receive one}
         "403": {$ref: "#/components/responses/Problem"}
@@ -10835,6 +10851,19 @@ components:
         username: {type: string}
         photo_url: {type: string}
       additionalProperties: true
+    EmailSignInChallenge:
+      type: object
+      required: [challenge, bits, expiresAt]
+      properties:
+        challenge: {type: string}
+        bits: {type: integer, description: Leading zero bits the hash must have.}
+        expiresAt: {type: string, format: date-time}
+    EmailSignInProof:
+      type: object
+      required: [challenge, solution]
+      properties:
+        challenge: {type: string, maxLength: 128}
+        solution: {type: string, maxLength: 11}
     MagicLinkRedeemInput:
       type: object
       required: [token]

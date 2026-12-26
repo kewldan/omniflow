@@ -15,6 +15,7 @@ import { ProviderMark } from "@/components/account/provider-mark";
 import { useBrandName } from "@/components/brand-name";
 import { TelegramLogo } from "@/components/icons/telegram";
 import { type ApiError, apiFetch, fetcher } from "@/lib/api";
+import { type PreparedProof, prepareEmailProof } from "@/lib/email-proof";
 import { rememberReferralCode } from "@/lib/referral";
 import { forgetAccountSession } from "@/lib/session-cache";
 import { safeNext } from "@/lib/sign-in-path";
@@ -364,15 +365,54 @@ function EmailSignIn() {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
+  // The API wants a small puzzle solved before it sends anything. Work on it
+  // starts when the field is focused, so it is done before the button is.
+  const prepared = useRef<Promise<PreparedProof> | null>(null);
+
+  function prepare() {
+    if (!prepared.current) {
+      const attempt = prepareEmailProof();
+      prepared.current = attempt;
+      // A failure here is met again, and shown, when the form is sent.
+      attempt.catch(() => {
+        if (prepared.current === attempt) {
+          prepared.current = null;
+        }
+      });
+    }
+    return prepared.current;
+  }
+
+  async function takeProof() {
+    let ready = await prepare();
+    if (Date.now() >= ready.staleAt) {
+      prepared.current = null;
+      ready = await prepare();
+    }
+    // Good for one request, whatever the answer to it.
+    prepared.current = null;
+    return ready.proof;
+  }
+
+  async function ask() {
+    const proof = await takeProof();
+    await apiFetch("/v1/account/auth/email", {
+      body: JSON.stringify({ email: email.trim(), locale, proof }),
+      method: "POST",
+    });
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setState("sending");
     try {
-      await apiFetch("/v1/account/auth/email", {
-        body: JSON.stringify({ email: email.trim(), locale }),
-        method: "POST",
+      await ask().catch((failure: ApiError) => {
+        // Expired while the device slept, say: one more try with a new one.
+        if (failure.code === "proof_rejected") {
+          return ask();
+        }
+        throw failure;
       });
       setState("sent");
     } catch (failure) {
@@ -406,6 +446,7 @@ function EmailSignIn() {
         id="sign-in-email"
         inputMode="email"
         onChange={(event) => setEmail(event.target.value)}
+        onFocus={() => void prepare().catch(() => undefined)}
         placeholder="name@example.com"
         type="email"
         value={email}

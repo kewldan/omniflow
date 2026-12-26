@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -287,6 +289,43 @@ func (handlers *AccountHandlers) holdsLiveSession(
 	return true
 }
 
+// emailSignInChallenge issues the puzzle a browser solves before it may ask for
+// a sign-in e-mail. It stores nothing, so it needs no limit of its own.
+func (handlers *AccountHandlers) emailSignInChallenge(writer http.ResponseWriter, request *http.Request) {
+	if !handlers.ready(writer, request) {
+		return
+	}
+	challenge, expires, err := handlers.auth.EmailSignInChallenge()
+	switch {
+	case errors.Is(err, customerauth.ErrMagicLinkUnavailable):
+		writeProblem(writer, request, http.StatusNotFound, "method_unavailable", "That sign-in method is not available")
+	case err != nil:
+		logRequestError(handlers.logger, request, "sign-in challenge failed", "error", err)
+		writeProblem(writer, request, http.StatusInternalServerError, "account_unavailable", "Sign-in is unavailable")
+	default:
+		writeJSON(writer, http.StatusOK, map[string]any{
+			"challenge": challenge, "bits": customerauthpg.EmailProofBits, "expiresAt": expires,
+		})
+	}
+}
+
+// spendEmailProof claims a challenge so that its answer sends one e-mail, not
+// many. Like the limits, it fails closed when the store is unreachable.
+func (handlers *AccountHandlers) spendEmailProof(request *http.Request, challenge string) bool {
+	if handlers.limiter == nil {
+		return true
+	}
+	digest := sha256.Sum256([]byte(challenge))
+	claimed, err := handlers.limiter.Once(
+		request.Context(), "account_email_proof", hex.EncodeToString(digest[:]), customerauthpg.EmailProofLifetime,
+	)
+	if err != nil {
+		handlers.logger.Warn("sign-in proof store unavailable", "error", err)
+		return false
+	}
+	return claimed
+}
+
 // requestEmailSignIn e-mails a one-time sign-in link.
 //
 // The answer is 202 whether or not the address belongs to a customer, so the
@@ -297,10 +336,19 @@ func (handlers *AccountHandlers) requestEmailSignIn(writer http.ResponseWriter, 
 		return
 	}
 	var body struct {
-		Email  string `json:"email"`
-		Locale string `json:"locale"`
+		Email  string                    `json:"email"`
+		Locale string                    `json:"locale"`
+		Proof  customerauthpg.EmailProof `json:"proof"`
 	}
 	if !decodeJSON(writer, request, &body) {
+		return
+	}
+	switch err := handlers.auth.CheckEmailProof(body.Proof); {
+	case errors.Is(err, customerauth.ErrMagicLinkUnavailable):
+		writeProblem(writer, request, http.StatusNotFound, "method_unavailable", "That sign-in method is not available")
+		return
+	case err != nil:
+		writeProblem(writer, request, http.StatusForbidden, "proof_rejected", "The sign-in check has expired or was not completed; try again")
 		return
 	}
 	requestContext := handlers.requestContext(request)
@@ -310,6 +358,10 @@ func (handlers *AccountHandlers) requestEmailSignIn(writer http.ResponseWriter, 
 	}
 	if !handlers.allowPrivacyRate(request, "account_email_signin", subject, 10, time.Hour) {
 		writeProblem(writer, request, http.StatusTooManyRequests, "rate_limited", "Too many sign-in e-mails were requested; try again later")
+		return
+	}
+	if !handlers.spendEmailProof(request, body.Proof.Challenge) {
+		writeProblem(writer, request, http.StatusForbidden, "proof_rejected", "The sign-in check has expired or was not completed; try again")
 		return
 	}
 	err := handlers.auth.RequestEmailSignIn(request.Context(), body.Email, body.Locale, requestContext)
