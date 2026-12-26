@@ -12,7 +12,7 @@ import type { OperatorLoad } from "./types";
  *
  * It lives in its own file so the charting library can be loaded on demand: it
  * is a quarter of a megabyte, this report sits behind a tab, and including it
- * in the support page's first load put that page over the performance budget.
+ * in the support page's first load would slow down everybody who never opens it.
  */
 export function OperatorWorkload({ operators }: { operators: OperatorLoad[] }) {
   const translate = useTranslations("admin.support.report");

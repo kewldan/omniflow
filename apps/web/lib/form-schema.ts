@@ -6,8 +6,8 @@ import { currencyExponent, parseMajorToMinor } from "./money";
  * Validation building blocks for the panels' forms.
  *
  * They are written against `zod/mini` rather than the full build because they
- * ship in the customer panel, which is held to a tight JavaScript budget and is
- * opened on a phone: the mini build is a fifth of the size for the same checks.
+ * ship in the customer panel, which is mostly opened on a
+ * phone: the mini build is a fifth of the size for the same checks.
  * `zodResolver` accepts either.
  *
  * Inputs stay strings in the form — that is what a text field holds — and each

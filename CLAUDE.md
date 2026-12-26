@@ -83,9 +83,7 @@ tooling.
   `gh workflow run integration.yml --ref main`, which the release process
   requires before merging a release PR. Run the affected tests locally before
   pushing a backend change. A newer push cancels the running CI.
-- The web bundle budget (`bun run build && bun run perf:budget`) caps admin
-  routes at 1300 kB and account routes at 1075 kB; heavy panel cards are loaded
-  with `next/dynamic`.
+- Heavy panel cards are loaded with `next/dynamic`. There is no bundle size limit.
 - `next dev` writes `apps/web/AGENTS.md` and touches `apps/web/next-env.d.ts`;
   do not commit the `next-env.d.ts` change.
 - Agents started with `isolation: "worktree"` branch from the HEAD at session

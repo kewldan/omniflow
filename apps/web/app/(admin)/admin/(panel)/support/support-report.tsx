@@ -16,7 +16,7 @@ import type { SupportReportData } from "./types";
  * The chart arrives after the report does.
  *
  * The charting library is a quarter of a megabyte and loading it with this page
- * put it over the performance budget. The five figures above render from the
+ * would hold up everything else on it. The five figures above render from the
  * same request without it, so it is fetched when this section renders rather
  * than when the page does. `ssr: false` because the chart measures its own
  * container, which has no size on the server.

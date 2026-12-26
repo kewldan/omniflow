@@ -1106,13 +1106,10 @@ Goal: reach feature parity with the customer-facing bot while taking advantage o
       reachable without a session; the same fixture debt bounds the rest
 - [x] Responsive testing for supported mobile, tablet, and desktop widths
 - [x] No duplicate business rules in React; API remains authoritative
-- [x] Performance budgets for JavaScript, images, server response, and core web
-      vitals — **JavaScript only.** `bun run perf:budget` fails the build when a
-      route's first-load JavaScript exceeds its area's ceiling, read from Next's
-      own per-route figures. Images, server response, and field core web vitals
-      are not measured, because they need a running installation with real
-      content and real clients; a number invented from a local build would read
-      as a gate that had passed
+- ~~Performance budgets for JavaScript, images, server response, and core web
+      vitals~~ — removed on 27 December 2026 at the owner's decision. The
+      JavaScript and font budgets existed and are gone; the rest was never
+      measured
 
 ### What v0.10 delivered
 

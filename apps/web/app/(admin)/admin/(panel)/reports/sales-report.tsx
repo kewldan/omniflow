@@ -24,9 +24,8 @@ import { formatMoney, type SalesReport } from "@/lib/operations";
  * The daily chart is loaded on demand.
  *
  * Recharts is the single heaviest dependency either panel pulls, and this screen
- * also carries the date picker's calendar. Together they put the route over the
- * first-load JavaScript budget, which is a gate rather than a guideline. Loading
- * the chart after the page means the tables — which carry the same figures, and
+ * also carries the date picker's calendar. Together they make a heavy first load.
+ * Loading the chart after the page means the tables — which carry the same figures, and
  * are the accessible equivalent the chart is required to have anyway — arrive
  * first.
  */
@@ -52,7 +51,7 @@ const PlanChart = dynamic(() => import("./daily-chart").then((module) => module.
  * answers silently describe different weeks.
  */
 // The channel report is lazy for the same reason payment health is: the page's
-// first-load budget is spent on the sales tab an operator arrives for.
+// first load is kept for the sales tab an operator arrives for.
 const ChannelReport = dynamic(() => import("./channels").then((module) => module.ChannelReport), {
   ssr: false,
 });
@@ -63,7 +62,7 @@ const PaymentHealthScreen = dynamic(
 );
 
 // Subscriptions and acquisition carry their own charts and tables, and are
-// loaded only when their tab is opened, for the same first-load budget.
+// loaded only when their tab is opened, for the same reason.
 const SubscriptionReportScreen = dynamic(
   () => import("./subscriptions").then((module) => module.SubscriptionReportScreen),
   { loading: () => <Skeleton className="h-96 w-full" />, ssr: false },

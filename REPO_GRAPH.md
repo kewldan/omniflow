@@ -210,6 +210,6 @@ Data goes through the shared typed transport over the Orval-generated client in
 | Go unit tests | `go test -race ./...` |
 | Integration (Docker) | `go test -tags integration -timeout 50m ./internal/integrationtest/` |
 | Web lint and format | `bun run check` |
-| Web unit tests, bundle budget | `cd apps/web && bun run test`, `bun run build && bun run perf:budget` |
+| Web unit tests | `cd apps/web && bun run test` |
 | Docs | `make docs-check` (Mintlify validate, broken links, `docs/scripts/check-russian-mirror.sh`) |
 | CI | `.github/workflows/ci.yml` |
