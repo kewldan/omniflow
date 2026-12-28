@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"html"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type pendingDirectMessage struct {
@@ -50,6 +53,19 @@ func (store *PostgresStore) finishDirectMessage(ctx context.Context, id string, 
 	}
 	_, err := store.pool.Exec(ctx, `UPDATE customer_direct_messages SET status = 'failed', error_code = $2 WHERE id = $1::uuid`, id, code)
 	return err
+}
+
+// recentDirectMessage returns the last operator message delivered to the
+// customer after since, and whether there was one.
+func (store *PostgresStore) recentDirectMessage(ctx context.Context, customerID string, since time.Time) (string, bool, error) {
+	var body string
+	err := store.pool.QueryRow(ctx, `SELECT body FROM customer_direct_messages
+		WHERE user_id = $1::uuid AND status = 'sent' AND sent_at > $2
+		ORDER BY sent_at DESC LIMIT 1`, customerID, since).Scan(&body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return body, err == nil, err
 }
 
 // deliverDirectMessages sends what operators wrote to customers from the

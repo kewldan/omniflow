@@ -645,6 +645,12 @@ func (app *App) HandleDefault(ctx context.Context, client *telegram.Bot, update 
 // resolved request should not be reopened by it.
 const freeTextWindow = 72 * time.Hour
 
+// directReplyWindow bounds how long a bare message is read as the answer to
+// something an operator wrote from the customer card. It is longer than
+// freeTextWindow because a personal question is often answered days later, and
+// there is no request yet that the answer could be looked up in.
+const directReplyWindow = 7 * 24 * time.Hour
+
 // freeTextTicket chooses the request a bare message continues: the most
 // recently active conversation that can still take a message, provided it was
 // active inside the window. A closed or merged request is never chosen, because
@@ -678,9 +684,11 @@ func chosenActivity(ticket Ticket) time.Time {
 }
 
 // continueRecentTicket appends a bare message to the customer's most recent
-// live request and reports whether it did. It declines — leaving the message to
-// the menu — when there is no such request, when the message carries nothing a
-// ticket can hold, or when the customer cannot be resolved.
+// live request and reports whether it did. With no such request, an answer to a
+// recent operator message opens one, named after what the operator wrote. It
+// declines — leaving the message to the menu — when there is neither, when the
+// message carries nothing a ticket can hold, or when the customer cannot be
+// resolved.
 func (app *App) continueRecentTicket(ctx context.Context, client *telegram.Bot, message *models.Message) bool {
 	body := message.Text
 	if body == "" {
@@ -700,11 +708,21 @@ func (app *App) continueRecentTicket(ctx context.Context, client *telegram.Bot, 
 		app.logger.Warn("support ticket lookup failed for a free-text message", "error", err)
 		return false
 	}
-	ticket, found := freeTextTicket(time.Now().UTC(), tickets)
+	now := time.Now().UTC()
+	ticket, found := freeTextTicket(now, tickets)
 	if !found {
-		return false
+		question, asked, lookupErr := app.customers.recentDirectMessage(ctx, session.Customer.ID, now.Add(-directReplyWindow))
+		if lookupErr != nil {
+			app.logger.Warn("direct message lookup failed for a free-text message", "error", lookupErr)
+			return false
+		}
+		if !asked {
+			return false
+		}
+		// No ID: the store continues an open request or creates one.
+		ticket = Ticket{Subject: truncateRunes(firstLine(question), 120)}
 	}
-	resolved, err := app.customers.AppendCustomerMessage(ctx, session.Customer.ID, ticket.ID, firstLine(body), body, message.ID, attachments)
+	resolved, err := app.customers.AppendCustomerMessage(ctx, session.Customer.ID, ticket.ID, ticketSubject(ticket, body), body, message.ID, attachments)
 	if _, final := supportSubmitOutcome(session.Locale, err); final {
 		// The request changed state between the read and the write. The menu
 		// is the honest answer, as it would have been a second earlier.
@@ -724,6 +742,15 @@ func (app *App) continueRecentTicket(ctx context.Context, client *telegram.Bot, 
 		Keyboard: keyboard(row(actionButton(text(session.Locale, "support.open"), "ticket:"+resolved)), row(callbackButton(text(session.Locale, "action.menu"), routeHome))),
 	}))
 	return true
+}
+
+// ticketSubject is the subject a request opened by a bare message gets: what the
+// operator wrote when the message answers it, or its own first line.
+func ticketSubject(ticket Ticket, body string) string {
+	if ticket.ID == "" && strings.TrimSpace(ticket.Subject) != "" {
+		return ticket.Subject
+	}
+	return firstLine(body)
 }
 
 // handleFlowMessage completes a multi-step flow — promo entry or a support
