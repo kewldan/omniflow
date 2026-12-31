@@ -1401,7 +1401,12 @@ func (app *App) dispatchCommerceAction(ctx context.Context, client *telegram.Bot
 		logger.Error("customer resolution failed", "error", err)
 		return false
 	}
-	session.TapKey = tapIdempotencyKey(chatID, messageID, query.Data, time.Now())
+	tapKey := tapIdempotencyKey(chatID, messageID, query.Data, time.Now())
+	if session.TapKey, err = app.commerce.orders.NextOrderKey(ctx, session.Customer.ID, tapKey); err != nil {
+		// The plain key is still safe: at worst it reaches a closed order.
+		logger.Error("order key lookup failed", "error", err)
+		session.TapKey = tapKey
+	}
 	if parts[0] == "invoice" {
 		if err := app.StarsInvoice(ctx, client, session, chatID, argumentOf(parts)); err != nil {
 			logger.Error("Telegram Stars invoice failed", "error", err)

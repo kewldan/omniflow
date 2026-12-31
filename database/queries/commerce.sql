@@ -398,6 +398,17 @@ SELECT * FROM orders WHERE id = $1;
 -- name: GetOrderByIdempotency :one
 SELECT * FROM orders WHERE user_id = $1 AND idempotency_key = $2;
 
+-- name: CountClosedOrdersForKey :one
+-- How many orders a repeatable key has already opened that closed unpaid. A
+-- key may carry a caller's prefix ("bot-reset:…") and the ":again:N" suffix a
+-- later attempt was given, so both are set aside before the comparison. A paid
+-- order is not counted: the same key must keep reaching it.
+SELECT count(*)::integer
+FROM orders
+WHERE user_id = sqlc.arg(user_id)
+  AND state IN ('cancelled', 'expired')
+  AND right(regexp_replace(idempotency_key, ':again:[0-9]+$', ''), char_length(sqlc.arg(key)::text)) = sqlc.arg(key)::text;
+
 -- name: GetOrderEntitlementSpec :one
 SELECT ol.plan_version_id, pv.duration_seconds, pv.traffic_allowance_bytes,
        pv.device_limit, pv.remnawave_squad_ids, pv.upgrade_policy,

@@ -386,6 +386,30 @@ func (q *Queries) CompleteWebhookEvent(ctx context.Context, arg CompleteWebhookE
 	return i, err
 }
 
+const countClosedOrdersForKey = `-- name: CountClosedOrdersForKey :one
+SELECT count(*)::integer
+FROM orders
+WHERE user_id = $1
+  AND state IN ('cancelled', 'expired')
+  AND right(regexp_replace(idempotency_key, ':again:[0-9]+$', ''), char_length($2::text)) = $2::text
+`
+
+type CountClosedOrdersForKeyParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Key    string      `json:"key"`
+}
+
+// How many orders a repeatable key has already opened that closed unpaid. A
+// key may carry a caller's prefix ("bot-reset:…") and the ":again:N" suffix a
+// later attempt was given, so both are set aside before the comparison. A paid
+// order is not counted: the same key must keep reaching it.
+func (q *Queries) CountClosedOrdersForKey(ctx context.Context, arg CountClosedOrdersForKeyParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countClosedOrdersForKey, arg.UserID, arg.Key)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPromoRedemptions = `-- name: CountPromoRedemptions :one
 SELECT count(*)::integer AS total_count,
        count(*) FILTER (WHERE r.user_id = $1)::integer AS customer_count,

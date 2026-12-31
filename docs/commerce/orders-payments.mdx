@@ -106,6 +106,10 @@ or `paid` directly, so a customer will not normally see it.
 Cancelling is idempotent: the statement accepts `cancelled` as a source state and the mutation row
 is upserted on `(order_id, action, idempotency_key)`, so a double-tap closes one order once.
 
+In the bot, an order is keyed on the button that opened it, so a double tap reaches one order. Once
+that order is cancelled or expired, the same button opens a new one: the key moves on by one for
+each order it already closed unpaid.
+
 **A closed order can still be paid.** A provider's checkout outlives the order that opened it: a
 CryptoBot invoice or a YooKassa page left open in another tab accepts money after the customer
 pressed **Cancel**, and a manual transfer can be approved after the window. Money that arrives is

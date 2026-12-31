@@ -155,6 +155,11 @@ func (service *Commerce) StartShopPurchase(
 	if err != nil {
 		return OrderSummary{}, err
 	}
+	key, err := service.orders.NextOrderKey(ctx, customerID, fmt.Sprintf("goods:%s:%s:%s:%d",
+		customerID, product.ID, normalized, quote.ExpiresAt.Unix()))
+	if err != nil {
+		return OrderSummary{}, err
+	}
 	order, err := service.orders.CreateGoodsOrder(ctx, commercepg.GoodsOrderInput{
 		CustomerID: customerID, ProductID: product.ID, Quantity: quantity,
 		Recipient: normalized, RecipientIsSelf: isSelf,
@@ -167,8 +172,7 @@ func (service *Commerce) StartShopPurchase(
 		OperatorPriced: product.OperatorPriced(),
 		StarQuantity:   product.StarQuantity * quantity,
 		Source:         "bot",
-		IdempotencyKey: fmt.Sprintf("goods:%s:%s:%s:%d",
-			customerID, product.ID, normalized, quote.ExpiresAt.Unix()),
+		IdempotencyKey: key,
 	})
 	if err != nil {
 		return OrderSummary{}, err
@@ -180,13 +184,17 @@ func (service *Commerce) StartShopPurchase(
 // dollars for a Steam top-up, whose recipient is then a Steam login. With
 // walletOnly it is paid from the wallet alone or not at all; without it the
 // wallet covers what it can and a payment settles the rest. `key` names the
-// review and the amount, so a double tap reaches the order the first tap made.
+// review and the amount, so a double tap reaches the order the first tap made —
+// unless that order was closed unpaid, in which case the tap opens a new one.
 func (service *Commerce) StartStarsPurchase(
 	ctx context.Context, customerID string, product ShopProduct, stars int,
 	recipient string, isSelf bool, quote ShopQuote, key string, walletOnly bool,
 ) (OrderSummary, error) {
 	normalized, err := goods.NormalizeRecipientFor(product.Kind, recipient)
 	if err != nil {
+		return OrderSummary{}, err
+	}
+	if key, err = service.orders.NextOrderKey(ctx, customerID, key); err != nil {
 		return OrderSummary{}, err
 	}
 	order, err := service.orders.CreateGoodsOrder(ctx, commercepg.GoodsOrderInput{

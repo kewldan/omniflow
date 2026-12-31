@@ -205,7 +205,8 @@ const tapClaimWindow = 10 * time.Second
 // tapKeyWindow is the span within which taps of the same button on the same
 // message share an idempotency key. It is the second line behind the claim: a
 // duplicate that slips past it — the limiter restarted, a handler that ran
-// longer than the claim — still reaches the order the first tap opened.
+// longer than the claim — still reaches the order the first tap opened. An
+// order that closed unpaid releases the key early; see NextOrderKey.
 const tapKeyWindow = 10 * time.Minute
 
 // claimCallback consumes a one-shot token for a consequential callback. A

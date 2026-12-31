@@ -330,6 +330,11 @@ type Querier interface {
 	CountBatchRedemptionsByCustomer(ctx context.Context, arg CountBatchRedemptionsByCustomerParams) (int64, error)
 	CountBlockedCustomers(ctx context.Context) (int64, error)
 	CountCannedResponseUse(ctx context.Context, responseID pgtype.UUID) error
+	// How many orders a repeatable key has already opened that closed unpaid. A
+	// key may carry a caller's prefix ("bot-reset:…") and the ":again:N" suffix a
+	// later attempt was given, so both are set aside before the comparison. A paid
+	// order is not counted: the same key must keep reaching it.
+	CountClosedOrdersForKey(ctx context.Context, arg CountClosedOrdersForKeyParams) (int32, error)
 	CountCustomerLegacyRecords(ctx context.Context, userID pgtype.UUID) ([]CountCustomerLegacyRecordsRow, error)
 	CountDormantCustomers(ctx context.Context) (int64, error)
 	CountDoubtfulSharedDevices(ctx context.Context, trustBelow int32) (int64, error)
