@@ -1440,7 +1440,7 @@ func (app *App) dispatchCommerceAction(ctx context.Context, client *telegram.Bot
 }
 
 func (app *App) replaceScreen(ctx context.Context, client *telegram.Bot, chatID int64, messageID int, view View, logger *slog.Logger) {
-	if _, err := client.EditMessageText(ctx, editParams(chatID, messageID, view)); err != nil && !harmlessTelegramError(err) {
+	if err := showScreen(ctx, client, chatID, messageID, view); err != nil {
 		logger.Error("telegram view edit failed", "error", err)
 	}
 }

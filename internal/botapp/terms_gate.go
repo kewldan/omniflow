@@ -105,7 +105,7 @@ func (app *App) termsMiddleware(next telegram.HandlerFunc) telegram.HandlerFunc 
 				return
 			}
 			view := app.loadView(ctx, from.ID, locale, routeHome)
-			_, _ = client.EditMessageText(ctx, editParams(chatID, query.Message.Message.ID, view))
+			_ = showScreen(ctx, client, chatID, query.Message.Message.ID, view)
 			return
 		}
 		if query != nil && termsPassThrough(query.Data) {
@@ -123,7 +123,7 @@ func (app *App) termsMiddleware(next telegram.HandlerFunc) telegram.HandlerFunc 
 		view := app.termsGateScreen(ctx, locale)
 		if query != nil {
 			_, _ = client.AnswerCallbackQuery(ctx, &telegram.AnswerCallbackQueryParams{CallbackQueryID: query.ID})
-			_, _ = client.EditMessageText(ctx, editParams(chatID, query.Message.Message.ID, view))
+			_ = showScreen(ctx, client, chatID, query.Message.Message.ID, view)
 			return
 		}
 		_, _ = client.SendMessage(ctx, sendParams(chatID, view))

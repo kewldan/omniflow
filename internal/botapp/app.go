@@ -1111,7 +1111,7 @@ func (app *App) HandleCallback(ctx context.Context, client *telegram.Bot, update
 		app.logger.Debug("telegram loading state edit failed", "error", err)
 	}
 	view := app.loadView(ctx, query.From.ID, locale, route)
-	if _, err := client.EditMessageText(ctx, editParams(message.Chat.ID, message.ID, view)); err != nil && !harmlessTelegramError(err) {
+	if err := showScreen(ctx, client, message.Chat.ID, message.ID, view); err != nil {
 		app.withCorrelation(update).Error("telegram view edit failed", "view", route, "error", err)
 	}
 }
@@ -1220,7 +1220,7 @@ func (app *App) handleAction(ctx context.Context, client *telegram.Bot, query *m
 		app.logError(ctx, "telegram action failed", "action", parts[0], "error", err)
 		view = actionErrorView(locale)
 	}
-	if _, editErr := client.EditMessageText(ctx, editParams(chatID, messageID, view)); editErr != nil && !harmlessTelegramError(editErr) {
+	if editErr := showScreen(ctx, client, chatID, messageID, view); editErr != nil {
 		app.logError(ctx, "telegram action view edit failed", "error", editErr)
 	}
 }

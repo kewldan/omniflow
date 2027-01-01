@@ -188,6 +188,30 @@ func harmlessTelegramError(err error) bool {
 	return err != nil && (messageNotModified(err) || chatClosed(err))
 }
 
+// messageHasNoText reports Telegram's refusal to edit the text of a message
+// that has none: a photo carries a caption, and an edit cannot turn it into a
+// text screen.
+func messageHasNoText(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no text in the message to edit")
+}
+
+// showScreen draws a screen in place of the message whose button was pressed.
+//
+// A button can also sit under a photo — a broadcast with a picture — and that
+// message cannot become a text screen. The screen is then sent as a new
+// message and the photo stays, so the promo code in its caption is still there
+// to copy. A refusal that is no malfunction is not returned.
+func showScreen(ctx context.Context, client *telegram.Bot, chatID int64, messageID int, view View) error {
+	_, err := client.EditMessageText(ctx, editParams(chatID, messageID, view))
+	if messageHasNoText(err) {
+		_, err = client.SendMessage(ctx, sendParams(chatID, view))
+	}
+	if harmlessTelegramError(err) {
+		return nil
+	}
+	return err
+}
+
 // Edit replaces the content of an existing message, tolerating Telegram's
 // "message is not modified" response, which is not an error for the customer.
 func (sender *Sender) Edit(ctx context.Context, chatID int64, messageID int, view View) error {
