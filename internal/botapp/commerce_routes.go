@@ -227,6 +227,9 @@ func (app *App) plansScreen(ctx context.Context, session commerceContext, forNew
 		}
 		plans = kept
 	}
+	for index, plan := range plans {
+		plans[index] = app.withPeriods(ctx, plan, "purchase")
+	}
 	return plansView(session.Locale, plans, app.settings.Currency, forNew)
 }
 
@@ -257,6 +260,11 @@ func (app *App) planScreen(ctx context.Context, session commerceContext, planVer
 			trialReason = reason
 		}
 	}
+	operation := "purchase"
+	if operations := planOperations(plan, holdingFrom(entitlement, time.Now()), forNew); len(operations) > 0 {
+		operation = operations[0]
+	}
+	plan = app.withPeriods(ctx, plan, operation)
 	return planView(session.Locale, plan, entitlement, app.configuredTerms(), trialReason, forNew)
 }
 

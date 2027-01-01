@@ -37,6 +37,9 @@ type Plan struct {
 	GracePeriod           time.Duration
 	TrialRule             commerce.TrialRule
 	RecurringCapable      bool
+	// Periods are the further periods the version is sold for, beside its own
+	// Duration. Only the catalogue screens fill them in; see withPeriods.
+	Periods []accountcheckout.PeriodChoice
 }
 
 const planColumns = `p.id::text, p.code, p.kind, p.sort_order, l.name, l.description,

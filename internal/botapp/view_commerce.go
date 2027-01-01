@@ -20,23 +20,36 @@ func plansView(locale Locale, plans []Plan, currency string, forNew bool) View {
 		return View{Text: text(locale, "plans.empty", currency), Keyboard: keyboard(row(callbackButton(text(locale, "action.back"), routeHome))), RetryRoute: routePlans}
 	}
 	lines := make([]string, 0, len(plans)+1)
-	lines = append(lines, text(locale, "plans.title"))
+	title := text(locale, "plans.title")
+	for _, plan := range plans {
+		if len(plan.Periods) > 0 {
+			title += " " + text(locale, "plans.pickPeriod")
+			break
+		}
+	}
+	lines = append(lines, title)
 	rows := make([][]models.InlineKeyboardButton, 0, len(plans)+1)
 	for _, plan := range plans {
 		badge := ""
-		if plan.Kind == "trial" {
-			badge = " " + text(locale, "plans.trialBadge")
+		// A trial named just "Free trial" would otherwise say it twice.
+		if trial := text(locale, "plans.trialBadge"); plan.Kind == "trial" {
+			badge = " " + trial
+			if mark, name, found := strings.Cut(trial, " "); found && strings.EqualFold(name, strings.TrimSpace(plan.Name)) {
+				badge = " " + mark
+			}
 		}
 		if plan.Highlighted {
 			badge += " " + text(locale, "plans.highlightBadge")
 		}
-		lines = append(lines, fmt.Sprintf("\n<b>%s</b>%s\n%s\n%s\n%s\n%s",
-			html.EscapeString(plan.Name), badge,
-			text(locale, "plans.duration", formatDuration(locale, plan.Duration)),
-			text(locale, "plans.traffic", trafficAllowance(locale, plan.TrafficAllowanceBytes)),
-			text(locale, "plans.devices", deviceAllowance(locale, plan.DeviceLimit)),
-			text(locale, "plans.price", formatMoney(plan.AmountMinor, plan.Currency))))
+		lines = append(lines, fmt.Sprintf("\n<b>%s</b>%s\n%s", html.EscapeString(plan.Name), badge, planFacts(locale, plan)))
 		label := text(locale, "plans.row", truncateRunes(plan.Name, 24), formatMoney(plan.AmountMinor, plan.Currency))
+		if choices := planPeriodChoices(plan, plan.Periods); len(choices) > 1 {
+			lowest := choices[0].amountMinor
+			for _, choice := range choices {
+				lowest = min(lowest, choice.amountMinor)
+			}
+			label = text(locale, "plans.rowFrom", truncateRunes(plan.Name, 24), formatMoney(lowest, plan.Currency))
+		}
 		if plan.Highlighted {
 			label = "🔥 " + label
 		}
@@ -44,6 +57,27 @@ func plansView(locale Locale, plans []Plan, currency string, forNew bool) View {
 	}
 	rows = append(rows, row(callbackButton(text(locale, "action.refresh"), routePlans), callbackButton(text(locale, "action.back"), routeHome)))
 	return View{Text: strings.Join(lines, "\n"), Keyboard: keyboard(rows...), RetryRoute: routePlans}
+}
+
+// planFacts is what a plan gives and costs. A plan sold for several periods
+// lists every one with its price: naming only its own period made the longer
+// ones, and an offer on them, look as if they did not exist.
+func planFacts(locale Locale, plan Plan) string {
+	traffic := text(locale, "plans.traffic", trafficAllowance(locale, plan.TrafficAllowanceBytes))
+	devices := text(locale, "plans.devices", deviceAllowance(locale, plan.DeviceLimit))
+	choices := planPeriodChoices(plan, plan.Periods)
+	if len(choices) == 1 {
+		return strings.Join([]string{
+			text(locale, "plans.duration", formatDuration(locale, plan.Duration)),
+			traffic, devices,
+			text(locale, "plans.price", formatMoney(plan.AmountMinor, plan.Currency)),
+		}, "\n")
+	}
+	lines := []string{traffic, devices, text(locale, "plans.periods")}
+	for _, choice := range choices {
+		lines = append(lines, "• "+periodPriceLabel(locale, choice, plan.Currency))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // planView shows one plan with its eligibility, policies, and the actions the
@@ -55,12 +89,7 @@ func planView(locale Locale, plan Plan, entitlement Entitlement, termsURL string
 	if description := strings.TrimSpace(plan.Description); description != "" {
 		sections = append(sections, html.EscapeString(description))
 	}
-	sections = append(sections, strings.Join([]string{
-		text(locale, "plans.duration", formatDuration(locale, plan.Duration)),
-		text(locale, "plans.traffic", trafficAllowance(locale, plan.TrafficAllowanceBytes)),
-		text(locale, "plans.devices", deviceAllowance(locale, plan.DeviceLimit)),
-		text(locale, "plans.price", formatMoney(plan.AmountMinor, plan.Currency)),
-	}, "\n"))
+	sections = append(sections, planFacts(locale, plan))
 	policies := []string{
 		text(locale, "plan.policyUpgrade", policyLabel(locale, plan.UpgradePolicy)),
 		text(locale, "plan.policyDowngrade", policyLabel(locale, plan.DowngradePolicy)),

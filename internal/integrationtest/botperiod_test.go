@@ -31,6 +31,14 @@ func TestTheBotSellsTheVersionsPeriods(t *testing.T) {
 	const buyer = int64(770001)
 	customerID := flow.customerOf(ctx, t, buyer)
 
+	// The catalogue and the plan name every period before the picker does.
+	for _, screen := range []string{"nav:plans", "act:plan:" + versionID} {
+		flow.tap(ctx, buyer, 9, screen)
+		if shown := flow.telegram.lastScreen(t).Fields["text"]; !strings.Contains(shown, "3 months — 499 ₽ 🔥 best price") || !strings.Contains(shown, "7 days — 79 ₽") {
+			t.Fatalf("%s does not list the periods: %s", screen, shown)
+		}
+	}
+
 	flow.tap(ctx, buyer, 10, "act:buy:"+versionID+":purchase")
 	picker := flow.telegram.lastScreen(t)
 	buttons := picker.callbacks(t)

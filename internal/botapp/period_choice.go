@@ -30,23 +30,51 @@ type periodChoiceRow struct {
 	highlighted bool
 }
 
-// periodPickerView asks for the period. chosen is the period already on the
-// checkout, -1 for none yet.
-func periodPickerView(locale Locale, plan Plan, offer accountcheckout.PeriodOffer, chosen int, back string) View {
+// planPeriodChoices is the version's own period and the further ones it
+// sells, shortest first.
+func planPeriodChoices(plan Plan, periods []accountcheckout.PeriodChoice) []periodChoiceRow {
 	choices := []periodChoiceRow{{days: 0, duration: plan.Duration, amountMinor: plan.AmountMinor}}
-	for _, choice := range offer.Choices {
+	for _, choice := range periods {
 		choices = append(choices, periodChoiceRow{
 			days: choice.Days, duration: time.Duration(choice.Days) * 24 * time.Hour,
 			amountMinor: choice.AmountMinor, highlighted: choice.Highlighted,
 		})
 	}
 	sort.SliceStable(choices, func(i, j int) bool { return choices[i].duration < choices[j].duration })
+	return choices
+}
+
+// periodPriceLabel names a period and its price, marking the highlighted one.
+func periodPriceLabel(locale Locale, choice periodChoiceRow, currency string) string {
+	label := text(locale, "period.option", formatDuration(locale, choice.duration), formatMoney(choice.amountMinor, currency))
+	if choice.highlighted {
+		label = text(locale, "period.best", label)
+	}
+	return label
+}
+
+// withPeriods fills in the further periods a plan is sold for, in the
+// installation currency. A lookup failure leaves the plan with its own.
+func (app *App) withPeriods(ctx context.Context, plan Plan, operation string) Plan {
+	if plan.Kind == "trial" {
+		return plan
+	}
+	offer, err := app.commerce.PlanPeriods(ctx, plan.PlanVersionID, app.settings.Currency, operation)
+	if err != nil {
+		app.logger.Warn("plan period lookup failed", "error", err)
+		return plan
+	}
+	plan.Periods = offer.Choices
+	return plan
+}
+
+// periodPickerView asks for the period. chosen is the period already on the
+// checkout, -1 for none yet.
+func periodPickerView(locale Locale, plan Plan, offer accountcheckout.PeriodOffer, chosen int, back string) View {
+	choices := planPeriodChoices(plan, offer.Choices)
 	rows := make([][]models.InlineKeyboardButton, 0, len(choices)+1)
 	for _, choice := range choices {
-		label := text(locale, "period.option", formatDuration(locale, choice.duration), formatMoney(choice.amountMinor, offer.Currency))
-		if choice.highlighted {
-			label = text(locale, "period.best", label)
-		}
+		label := periodPriceLabel(locale, choice, offer.Currency)
 		if choice.days == chosen {
 			label = "✅ " + label
 		}

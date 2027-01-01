@@ -8,6 +8,7 @@ import (
 
 	telegram "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+	"github.com/omniflow/omniflow/internal/accountcheckout"
 	"github.com/omniflow/omniflow/internal/commerce"
 	"github.com/omniflow/omniflow/internal/remnawave"
 )
@@ -41,6 +42,36 @@ func TestPlansViewComparesPeriodTrafficDevicesAndPrice(t *testing.T) {
 	}
 	if strings.Contains(view.Text, "Pro <plan>") {
 		t.Fatalf("plan name was not escaped: %s", view.Text)
+	}
+}
+
+// A plan sold for several periods lists every one with its price, on the
+// catalogue and on the plan, and its button names the lowest price.
+func TestPlansViewListsEveryPeriodOfAPlan(t *testing.T) {
+	t.Parallel()
+	standard := Plan{
+		PlanVersionID: "11111111-1111-1111-1111-111111111111", Name: "Стандартный", Kind: "one_time",
+		Duration: 30 * 24 * time.Hour, Currency: "RUB", AmountMinor: 22900,
+		Periods: []accountcheckout.PeriodChoice{
+			{Days: 7, AmountMinor: 6900}, {Days: 90, AmountMinor: 49900, Highlighted: true}, {Days: 180, AmountMinor: 94900},
+		},
+	}
+	trial := Plan{
+		PlanVersionID: "22222222-2222-2222-2222-222222222222", Name: "Пробный период", Kind: "trial",
+		Duration: 3 * 24 * time.Hour, Currency: "RUB",
+	}
+	list := "• 7 дней — 69 ₽\n• 1 месяц — 229 ₽\n• 3 месяца — 499 ₽ 🔥 лучшая цена\n• 6 месяцев — 949 ₽"
+	catalogue := plansView(LocaleRussian, []Plan{trial, standard}, "RUB", false)
+	for _, fragment := range []string{list, "Срок вы выберете перед оплатой", "<b>Пробный период</b> 🎁\n"} {
+		if !strings.Contains(catalogue.Text, fragment) {
+			t.Fatalf("the catalogue is missing %q: %s", fragment, catalogue.Text)
+		}
+	}
+	if label := catalogue.Keyboard.InlineKeyboard[1][0].Text; label != "Стандартный · от 69 ₽" {
+		t.Fatalf("plan button = %q, want the lowest price", label)
+	}
+	if detail := planView(LocaleRussian, standard, Entitlement{}, "", "", false); !strings.Contains(detail.Text, list) {
+		t.Fatalf("the plan is missing its periods: %s", detail.Text)
 	}
 }
 

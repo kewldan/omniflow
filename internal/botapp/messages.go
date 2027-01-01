@@ -117,8 +117,11 @@ var catalog = map[string]phrase{
 		en: "The sign-in link could not be created. Please try again."},
 
 	// Catalog.
-	"plans.title": {ru: "🛒 <b>Тарифы</b>\n\nВыберите тариф. Все цены указаны за один период и без скрытых платежей.",
-		en: "🛒 <b>Plans</b>\n\nChoose a plan. Every price covers one full period with no hidden fees."},
+	"plans.title": {ru: "🛒 <b>Тарифы</b>\n\nВыберите тариф. Цена указана за весь срок, без скрытых платежей.",
+		en: "🛒 <b>Plans</b>\n\nChoose a plan. Every price covers the whole period with no hidden fees."},
+	"plans.pickPeriod": {ru: "Срок вы выберете перед оплатой.", en: "You choose the period before paying."},
+	"plans.periods":    {ru: "🗓 Сроки и цены:", en: "🗓 Periods and prices:"},
+	"plans.rowFrom":    {ru: "%s · от %s", en: "%s · from %s"},
 	"plans.empty": {ru: "🛒 <b>Тарифы</b>\n\nСейчас нет доступных тарифов в валюте %s. Загляните позже или напишите в поддержку.",
 		en: "🛒 <b>Plans</b>\n\nNo plans are available in %s right now. Check back later or contact support."},
 	"plans.row":        {ru: "%s · %s", en: "%s · %s"},
