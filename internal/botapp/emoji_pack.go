@@ -76,6 +76,11 @@ const (
 	variation  = '\uFE0F'
 	joiner     = '\u200D'
 	keycapMark = '\u20E3'
+	// Telegram refuses a custom emoji laid over anything but an emoji, so the
+	// pieces of a drawn bar stand on these rather than on the bar's characters.
+	barOnEmoji  = "🟦"
+	barTipEmoji = "🔹"
+	barOffEmoji = "⬜"
 	// maxCustomEmoji is how many custom emoji Telegram renders in a message.
 	maxCustomEmoji = 100
 )
@@ -247,11 +252,11 @@ func (pack *EmojiPack) dressBar(source string) (string, int) {
 		}
 		switch {
 		case cell < filled-1 || filled == barCells:
-			out.WriteString(customEmoji(on, string(barFilled)))
+			out.WriteString(customEmoji(on, barOnEmoji))
 		case cell == filled-1:
-			out.WriteString(customEmoji(tip, string(barFilled)))
+			out.WriteString(customEmoji(tip, barTipEmoji))
 		default:
-			out.WriteString(customEmoji(off, string(barEmpty)))
+			out.WriteString(customEmoji(off, barOffEmoji))
 		}
 	}
 	return out.String(), size

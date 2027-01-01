@@ -85,6 +85,10 @@ func TestEmojiPackDrawsTheBar(t *testing.T) {
 			t.Errorf("bar for %s = %s, want %s", test.left, got, test.ids)
 		}
 	}
+	// Telegram answers ENTITY_TEXT_INVALID to a custom emoji over a plain character.
+	if got := pack.dressText(progressBar(9*day, 30*day)); strings.ContainsAny(got, "■□") {
+		t.Errorf("a bar piece stands on a character that is not an emoji: %q", got)
+	}
 	if got := pack.dressText("■□■□"); got != "■□■□" {
 		t.Errorf("a shorter run was redrawn: %q", got)
 	}
