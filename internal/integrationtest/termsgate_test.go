@@ -108,3 +108,48 @@ func TestTermsGateRecordsPrivacyConsent(t *testing.T) {
 		t.Fatalf("one acceptance recorded %q, want privacy and terms", purposes)
 	}
 }
+
+// Accepting opens the section the gate interrupted: a customer who pressed a
+// broadcast's "plans" button lands on the plans, not the main menu.
+func TestTermsGateAcceptOpensTheInterruptedSection(t *testing.T) {
+	ctx := context.Background()
+	harness := newHarness(t)
+	flow := newBotFlow(ctx, t, harness)
+	lastEdit := func() map[string]string {
+		t.Helper()
+		flow.telegram.mutex.Lock()
+		defer flow.telegram.mutex.Unlock()
+		for index := len(flow.telegram.requests) - 1; index >= 0; index-- {
+			if request := flow.telegram.requests[index]; request.Method == "editMessageText" {
+				return request.Fields
+			}
+		}
+		t.Fatal("no message was edited")
+		return nil
+	}
+	flow.say(ctx, 713003, "/start")
+	customer := flow.customerOf(ctx, t, 713003)
+	flow.tap(ctx, 713003, 1, "nav:home")
+	home := lastEdit()["text"]
+	flow.tap(ctx, 713003, 1, "nav:plans")
+	plans := lastEdit()["text"]
+	if plans == home {
+		t.Fatalf("the plans and the main menu read the same: %q", plans)
+	}
+	if _, err := harness.pool.Exec(ctx, `UPDATE installation_settings SET document = '{"requireTerms": true, "termsVersion": "7"}' WHERE section = 'marketing'`); err != nil {
+		t.Fatal(err)
+	}
+
+	flow.tap(ctx, 713003, 2, "nav:plans")
+	gateScreen := lastEdit()
+	if !strings.Contains(gateScreen["text"], "Terms of service") || !strings.Contains(gateScreen["reply_markup"], `"act:terms-accept:nav:plans"`) {
+		t.Fatalf("the press showed %q with %s, want the gate leading to the plans", gateScreen["text"], gateScreen["reply_markup"])
+	}
+	flow.tap(ctx, 713003, 2, "act:terms-accept:nav:plans")
+	if blocked, _, err := termsgate.New(harness.pool).Blocked(ctx, customer); err != nil || blocked {
+		t.Fatalf("blocked = %v (%v), want false after accepting", blocked, err)
+	}
+	if got := lastEdit()["text"]; got != plans {
+		t.Fatalf("accepting opened %q, want the plans %q", got, plans)
+	}
+}
