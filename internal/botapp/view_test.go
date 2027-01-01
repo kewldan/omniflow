@@ -13,7 +13,7 @@ import (
 	"github.com/omniflow/omniflow/internal/remnawave"
 )
 
-func TestHomeViewEscapesDynamicContent(t *testing.T) {
+func TestHomeViewShowsTheTrafficAllowance(t *testing.T) {
 	t.Parallel()
 	view := homeView(LocaleEnglish, time.UTC, remnawave.User{
 		Username:          `<admin&friend>`,
@@ -22,11 +22,33 @@ func TestHomeViewEscapesDynamicContent(t *testing.T) {
 		ExpireAt:          time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC),
 		Traffic:           remnawave.UserTraffic{UsedBytes: 5 * 1024 * 1024 * 1024},
 	})
-	if strings.Contains(view.Text, `<admin&friend>`) || !strings.Contains(view.Text, `&lt;admin&amp;friend&gt;`) {
-		t.Fatalf("dynamic HTML was not escaped: %s", view.Text)
+	if strings.Contains(view.Text, `admin`) {
+		t.Fatalf("the panel's technical username reached the customer: %s", view.Text)
 	}
 	if !strings.Contains(view.Text, "■■■■■□□□□□ 50%") {
 		t.Fatalf("traffic progress is missing: %s", view.Text)
+	}
+}
+
+func TestHomeViewCountsDownAnActiveSubscription(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	cases := []struct {
+		status string
+		left   time.Duration
+		want   string
+		bar    bool
+	}{
+		{"ACTIVE", 62*day + time.Hour, "■■■■■■■■■■\nЕщё 62 дня, до <b>", true},
+		{"ACTIVE", 8*day + time.Hour, "■■■□□□□□□□\nЕщё 8 дней, до <b>", true},
+		{"ACTIVE", 5*time.Hour + time.Minute, "■□□□□□□□□□\nЕщё 5 часов, до <b>", true},
+		{"EXPIRED", -day, "🔴 <b>Истекла</b>\n📅 До: <b>", false},
+	}
+	for _, test := range cases {
+		view := homeView(LocaleRussian, time.UTC, remnawave.User{Status: test.status, ExpireAt: time.Now().Add(test.left)})
+		if !strings.Contains(view.Text, test.want) || strings.Contains(view.Text, "■") != test.bar {
+			t.Errorf("%s with %s left: %s", test.status, test.left, view.Text)
+		}
 	}
 }
 
@@ -186,7 +208,7 @@ func TestLoadViewAutoLinksExactTelegramMatch(t *testing.T) {
 	if store.linkedTelegram != 123456789 || store.linkedRemnawave != 44 {
 		t.Fatalf("identity was not persisted: %#v", store)
 	}
-	if !strings.Contains(view.Text, "linked") {
+	if !strings.Contains(view.Text, "🟢 <b>Active</b>") {
 		t.Fatalf("linked account view was not rendered: %s", view.Text)
 	}
 }

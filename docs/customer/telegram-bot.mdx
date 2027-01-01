@@ -183,11 +183,10 @@ A pinned message can also be shown on `/start`. The fields are described in
 
 ## The main menu
 
-The home screen shows the account status, a traffic bar, the expiry date, and —
-when the subscription is not simply healthy — a lifecycle notice in place of
-"Choose an action".
+The home screen shows the account status, the expiry date, a traffic line, and —
+when the subscription is not simply healthy — a lifecycle notice below them.
 
-Status is one of `🟢 Active`, `⚪️ Disabled`, `🟠 Limited`, `🔴 Expired`, or
+Status is one of `🟢 Subscription active`, `⚪️ Disabled`, `🟠 Limited`, `🔴 Expired`, or
 `⚪️ Unknown`. Traffic renders as a ten-block bar with a percentage, or as
 `📡 Traffic: <used> · unlimited` when the plan has no limit.
 
@@ -225,6 +224,43 @@ web panel as a Mini App. `♻️ Restore subscription` always stays first and
   `🎁 Invite` works regardless, because the referral code belongs to the
   customer, not to the VPN user.
 </Note>
+
+While a subscription is active, the home screen shows how much time is left as a bar and in words.
+The bar stays full until the last 30 days and then empties with them.
+
+### Custom emoji
+
+The bot's texts use ordinary emoji. An operator can replace them with custom emoji from their own
+set through the `emojiPack` field of the `bot` settings document:
+
+```json
+{
+  "emojiPack": {
+    "text": {"🎁": "5368324170671202286", "♻️": "5368324170671202287", "🔄": "5368324170671202287"},
+    "buttons": {"♻️": "5368324170671202301"},
+    "headings": [
+      {"prefix": "🎉 <b>All set</b>", "emoji": "✅", "ids": ["5368324170671202310", "5368324170671202311"], "rest": ""}
+    ],
+    "bar": {
+      "leftOn": "…", "leftTip": "…", "leftOff": "…",
+      "middleOn": "…", "middleTip": "…", "middleOff": "…",
+      "rightOn": "…", "rightOff": "…"
+    }
+  }
+}
+```
+
+| Field | What it does |
+| --- | --- |
+| `text` | Ordinary emoji → custom emoji identifier inside a message. Several emoji may share one identifier |
+| `buttons` | The same for an emoji that opens an inline button's label. It becomes the button's icon and leaves the label |
+| `headings` | Replaces the exact beginning of a message, `prefix`, with a strip of custom emoji and `rest`. `emoji` is what each piece shows in a system notification |
+| `bar` | The pieces of the remaining-time and traffic bars: left end, middle, and right end — filled, at the tip, and empty |
+
+Only private chats are dressed; operator groups keep ordinary emoji. Telegram accepts custom emoji
+only if the bot's owner has Telegram Premium or the bot has an extra username bought on Fragment. If
+it refuses a message, the bot sends the same message with ordinary emoji and stops trying the custom
+ones for 15 minutes.
 
 ## Subscription and traffic
 

@@ -221,7 +221,7 @@ var catalog = map[string]phrase{
 	"games.result.streak":         {ru: "Серия: %d дн.", en: "Streak: %d days"},
 	"games.result.right":          {ru: "✅ Верно!", en: "✅ Right!"},
 	"games.result.wrong":          {ru: "❌ Неверно.", en: "❌ Wrong."},
-	"winback.body": {ru: "🔥 <b>Скидка %d%% на возвращение</b>\n\nДействует %d ч и применится сама при оплате.",
+	"winback.body": {ru: "🔥 <b>Скидка %d%% на возвращение</b>\n\n⏳ Действует %d ч. Вводить ничего не нужно: скидка применится сама при оплате.",
 		en: "🔥 <b>%d%% off to come back</b>\n\nIt lasts %d h and applies by itself at checkout."},
 	"winback.renew":    {ru: "♻️ Вернуться со скидкой %d%%", en: "♻️ Come back with %d%% off"},
 	"winback.renewFor": {ru: "♻️ Вернуться за %s вместо %s", en: "♻️ Come back for %s, not %s"},
@@ -372,8 +372,8 @@ var catalog = map[string]phrase{
 	"payment.succeeded":   {ru: "✅ <b>Оплата получена</b>\n\nЗаказ <code>%s</code> оплачен. Готовим подписку…", en: "✅ <b>Payment received</b>\n\nOrder <code>%s</code> is paid. Preparing your subscription…"},
 	"payment.provisioning": {ru: "⚙️ <b>Активируем подписку</b>\n\nОплата получена, доступ настраивается. Это занимает до минуты — обновите экран.",
 		en: "⚙️ <b>Activating your subscription</b>\n\nPayment received and access is being provisioned. This takes up to a minute — refresh to check."},
-	"payment.completed": {ru: "🎉 <b>Готово</b>\n\nПодписка активна. Откройте раздел подключения, чтобы добавить её в приложение.",
-		en: "🎉 <b>All set</b>\n\nYour subscription is active. Open the connect screen to add it to your app."},
+	"payment.completed": {ru: "🎉 <b>Готово</b>\n\n<b>Подписка активна</b>\n\n🚀 Если устройство ещё не подключено, добавьте подписку в приложение.",
+		en: "🎉 <b>All set</b>\n\n<b>Your subscription is active</b>\n\n🚀 If a device is not connected yet, add the subscription to its app."},
 	// A provisioning run that has needed more than one attempt, and one that
 	// gave up. Neither names the worker's error code: that is operator
 	// vocabulary, and the customer's next move is the same either way.
@@ -385,14 +385,14 @@ var catalog = map[string]phrase{
 	// ever moves a subscription order past paid; a top-up, a gift, and a shop
 	// purchase stay at paid for good, so "activating" would be shown forever.
 	"payment.topupCredited": {ru: "✅ <b>Кошелёк пополнен</b>\n\nНа баланс зачислено <b>%s</b>.", en: "✅ <b>Wallet topped up</b>\n\n<b>%s</b> was credited to your wallet."},
-	"payment.giftPaid":      {ru: "🎁 <b>Подарок оплачен</b>\n\nЕго можно активировать кодом, который вы сохранили.", en: "🎁 <b>Gift paid</b>\n\nIt can be redeemed with the code you saved."},
+	"payment.giftPaid":      {ru: "🎁 <b>Подарок оплачен</b>\n\n🔑 Отправьте получателю код, который вы сохранили: он активирует подарок в этом боте.", en: "🎁 <b>Gift paid</b>\n\n🔑 Send the code you saved to the recipient: it redeems the gift in this bot."},
 	"payment.giftState":     {ru: "Код <code>••%s</code> · %s", en: "Code <code>••%s</code> · %s"},
 	"payment.goodsPaid":     {ru: "✅ <b>Покупка оплачена</b>\n\nДоставка идёт на указанный аккаунт.", en: "✅ <b>Purchase paid</b>\n\nDelivery is on its way to the account you named."},
 	"payment.addonApplying": {ru: "⚙️ <b>Подключаем дополнение</b>\n\nОплата получена, дополнение применяется к подписке. Это занимает до минуты — обновите экран.",
 		en: "⚙️ <b>Applying your add-on</b>\n\nPayment received and the add-on is being applied to your subscription. This takes up to a minute — refresh to check."},
 	"payment.addonApplied": {ru: "🎉 <b>Дополнение подключено</b>\n\nОно уже действует на вашей подписке.", en: "🎉 <b>Add-on applied</b>\n\nIt is already active on your subscription."},
-	"payment.failed": {ru: "⚠️ <b>Оплата не прошла</b>\n\nДеньги не списаны или будут возвращены платёжным сервисом. Попробуйте другой способ оплаты или напишите в поддержку.",
-		en: "⚠️ <b>Payment did not go through</b>\n\nNothing was charged, or the provider will return it. Try another method or contact support."},
+	"payment.failed": {ru: "❌ <b>Оплата не прошла</b>\n\nЕсли деньги списались, платёжный сервис их вернёт. Попробуйте другой способ или напишите нам.",
+		en: "❌ <b>Payment did not go through</b>\n\nIf you were charged, the provider will return the money. Try another method or write to us."},
 	"payment.cancelled": {ru: "🚫 <b>Заказ отменён</b>\n\nОплата не производилась.", en: "🚫 <b>Order cancelled</b>\n\nNothing was charged."},
 	"payment.expired": {ru: "⌛ <b>Срок оплаты истёк</b>\n\nЗаказ закрыт, деньги не списаны. Оформите новый заказ, когда будете готовы.",
 		en: "⌛ <b>Payment window closed</b>\n\nThe order was closed and nothing was charged. Create a new order whenever you are ready."},

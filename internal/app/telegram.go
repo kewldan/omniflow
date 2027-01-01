@@ -21,6 +21,19 @@ type TelegramObserver func(method, outcome string)
 // apply. An observer wraps the transport, so every outbound call — a reply, a
 // broadcast, an operator notice — is counted in one place.
 func TelegramOptions(transport config.TelegramTransportConfig, observe ...TelegramObserver) []telegram.Option {
+	var observer TelegramObserver
+	if len(observe) > 0 {
+		observer = observe[0]
+	}
+	return TelegramOptionsWrapped(transport, observer, nil)
+}
+
+// TelegramOptionsWrapped is TelegramOptions with the caller's own round tripper
+// over the transport. The observer sits below it, so a request the wrapper
+// repeats is counted each time it is sent.
+func TelegramOptionsWrapped(
+	transport config.TelegramTransportConfig, observer TelegramObserver, wrap func(http.RoundTripper) http.RoundTripper,
+) []telegram.Option {
 	var options []telegram.Option
 	if transport.APIURL != "" {
 		options = append(options, telegram.WithServerURL(transport.APIURL))
@@ -31,15 +44,17 @@ func TelegramOptions(transport config.TelegramTransportConfig, observe ...Telegr
 			roundTripper = &http.Transport{Proxy: http.ProxyURL(proxy), ForceAttemptHTTP2: true}
 		}
 	}
-	var observer TelegramObserver
-	if len(observe) > 0 {
-		observer = observe[0]
-	}
 	if observer != nil {
 		if roundTripper == nil {
 			roundTripper = http.DefaultTransport
 		}
 		roundTripper = observingTransport{next: roundTripper, observe: observer}
+	}
+	if wrap != nil {
+		if roundTripper == nil {
+			roundTripper = http.DefaultTransport
+		}
+		roundTripper = wrap(roundTripper)
 	}
 	if roundTripper != nil {
 		// The long-poll request waits up to a minute for updates, so the

@@ -61,6 +61,12 @@ All of this is on `/admin/settings/integrations` and applies within a minute, wi
   the label. Colours work in every bot. A custom emoji shows only if the bot's owner
   has Telegram Premium or the bot has an extra username bought on Fragment; otherwise Telegram
   refuses the whole menu, so leave the emoji empty unless you are sure.
+- **Your own emoji.** The `emojiPack` field of the `bot` settings document replaces the ordinary
+  emoji in the bot's messages and buttons with your custom emoji, draws the remaining-time bar as
+  one strip, and can turn a message heading into a picture cut into emoji. It has no panel screen:
+  set it with `PUT /v1/panel/settings/bot`. The format is in
+  [Telegram bot](/customer/telegram-bot#custom-emoji). The same Telegram condition applies, but
+  here a refused message is sent again with ordinary emoji.
 - **Custom buttons.** The **Bot menu and wording** card adds your own menu buttons that open an
   `https` link or a Mini App.
 - **Welcome.** The **Marketing** section holds a welcome text sent once on a customer's first

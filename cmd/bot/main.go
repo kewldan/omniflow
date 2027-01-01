@@ -96,7 +96,8 @@ func main() {
 	if cfg.Webhook.Enabled {
 		options = append(options, telegram.WithWebhookSecretToken(cfg.Webhook.SecretToken))
 	}
-	options = append(options, app.TelegramOptions(cfg.TelegramTransport, metrics.ObserveTelegramSend)...)
+	options = append(options, app.TelegramOptionsWrapped(cfg.TelegramTransport, metrics.ObserveTelegramSend,
+		func(next http.RoundTripper) http.RoundTripper { return botapp.EmojiPackTransport(next, logger) })...)
 	client, err := telegram.New(cfg.TelegramToken, options...)
 	if err != nil {
 		logger.Error("telegram client initialization failed", "error", err)

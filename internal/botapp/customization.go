@@ -38,6 +38,9 @@ type customization struct {
 	// styles colour main-menu buttons by entry key. Empty keeps Telegram's
 	// default look.
 	styles map[string]MenuStyle
+	// emoji dresses outgoing messages in custom emoji. Nil sends the texts as
+	// they are written.
+	emoji *EmojiPack
 }
 
 var currentCustomization atomic.Pointer[customization]
@@ -103,6 +106,7 @@ func parseCustomization(section installsettings.Document) customization {
 	next.cabinetOnly = section.Bool("cabinetOnly", false) && next.miniApp != ""
 	next.layout = parseMenuLayout(section["menuLayout"])
 	next.styles = parseMenuStyles(section["menuStyles"])
+	next.emoji = parseEmojiPack(section["emojiPack"])
 	return next
 }
 

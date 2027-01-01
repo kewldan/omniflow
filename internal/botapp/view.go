@@ -81,16 +81,43 @@ func homeMenuView(locale Locale, zone *time.Location, user remnawave.User, menu 
 	status := statusLabel(locale, user.Status)
 	traffic := trafficLine(locale, user.Traffic.UsedBytes, user.TrafficLimitBytes)
 	expires := formatDate(locale, zone, user.ExpireAt)
-	var body string
+	until := fmt.Sprintf("📅 Until: <b>%s</b>", expires)
 	if locale == LocaleRussian {
-		body = fmt.Sprintf("🌊 <b>Omniflow</b>\n\n%s\n\n👤 <b>%s</b>\n%s\n📅 До: <b>%s</b>\n\nВыберите действие:", status, html.EscapeString(user.Username), traffic, expires)
-	} else {
-		body = fmt.Sprintf("🌊 <b>Omniflow</b>\n\n%s\n\n👤 <b>%s</b>\n%s\n📅 Until: <b>%s</b>\n\nChoose an action:", status, html.EscapeString(user.Username), traffic, expires)
+		until = fmt.Sprintf("📅 До: <b>%s</b>", expires)
 	}
+	left := time.Until(user.ExpireAt)
+	if strings.EqualFold(user.Status, "ACTIVE") && left > 0 {
+		status, until = activeSubscriptionLines(locale, left, expires)
+	}
+	body := fmt.Sprintf("🌊 <b>Omniflow</b>\n\n%s\n%s\n\n%s", status, until, traffic)
 	if notice != "" {
-		body = fmt.Sprintf("🌊 <b>Omniflow</b>\n\n%s\n\n👤 <b>%s</b>\n%s\n📅 %s\n\n%s", status, html.EscapeString(user.Username), traffic, expires, notice)
+		body += "\n\n" + notice
 	}
 	return View{Text: body, Keyboard: commerceMainKeyboard(locale, menu), RetryRoute: routeHome}
+}
+
+// remainingBarSpan is how much time a full remaining-time bar stands for. The
+// bar stays full until the last month and then runs out with it, so it says how
+// soon to renew whatever period was bought.
+const remainingBarSpan = 30 * 24 * time.Hour
+
+// activeSubscriptionLines are the status and the time left of a working
+// subscription. Less than a day is written in hours.
+func activeSubscriptionLines(locale Locale, left time.Duration, expires string) (string, string) {
+	remaining := formatRemaining(locale, left)
+	if locale == LocaleRussian {
+		return "🟢 <b>Подписка активна</b>", fmt.Sprintf("%s\nЕщё %s, до <b>%s</b>", progressBar(left, remainingBarSpan), remaining, expires)
+	}
+	return "🟢 <b>Subscription active</b>", fmt.Sprintf("%s\n%s left, until <b>%s</b>", progressBar(left, remainingBarSpan), remaining, expires)
+}
+
+// formatRemaining counts whole days, unlike formatDuration, which names a plan
+// period and turns thirty days into a month.
+func formatRemaining(locale Locale, left time.Duration) string {
+	if days := int(left / (24 * time.Hour)); days >= 1 {
+		return plural(locale, days, phrase{ru: "%d день", en: "%d day"}, phrase{ru: "%d дня", en: "%d days"}, phrase{ru: "%d дней", en: "%d days"})
+	}
+	return plural(locale, max(int(left.Hours()), 1), phrase{ru: "%d час", en: "%d hour"}, phrase{ru: "%d часа", en: "%d hours"}, phrase{ru: "%d часов", en: "%d hours"})
 }
 
 func subscriptionView(locale Locale, zone *time.Location, subscription remnawave.Subscription) View {
@@ -558,7 +585,7 @@ func trafficLine(locale Locale, used, limit int64) string {
 	}
 	ratio := math.Min(1, math.Max(0, float64(used)/float64(limit)))
 	filled := int(math.Round(ratio * 10))
-	bar := strings.Repeat("■", filled) + strings.Repeat("□", 10-filled)
+	bar := strings.Repeat(string(barFilled), filled) + strings.Repeat(string(barEmpty), barCells-filled)
 	return fmt.Sprintf("📡 <b>%s</b>\n%s %d%%", formatBytes(used)+" / "+formatBytes(limit), bar, int(math.Round(ratio*100)))
 }
 
