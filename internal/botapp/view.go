@@ -101,9 +101,20 @@ func homeMenuView(locale Locale, zone *time.Location, user remnawave.User, menu 
 // soon to renew whatever period was bought.
 const remainingBarSpan = 30 * 24 * time.Hour
 
+// endlessAfter is how far away an end date has to be to mean "never": Remnawave
+// has no empty date, so access without an end is given one decades ahead.
+const endlessAfter = 10 * 365 * 24 * time.Hour
+
 // activeSubscriptionLines are the status and the time left of a working
-// subscription. Less than a day is written in hours.
+// subscription. Less than a day is written in hours, and a subscription without
+// an end has nothing to count down.
 func activeSubscriptionLines(locale Locale, left time.Duration, expires string) (string, string) {
+	if left > endlessAfter {
+		if locale == LocaleRussian {
+			return "🟢 <b>Подписка активна</b>", "Бессрочно"
+		}
+		return "🟢 <b>Subscription active</b>", "No end date"
+	}
 	remaining := formatRemaining(locale, left)
 	if locale == LocaleRussian {
 		return "🟢 <b>Подписка активна</b>", fmt.Sprintf("%s\nЕщё %s, до <b>%s</b>", progressBar(left, remainingBarSpan), remaining, expires)
